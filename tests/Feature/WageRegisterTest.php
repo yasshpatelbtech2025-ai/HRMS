@@ -150,6 +150,18 @@ class WageRegisterTest extends TestCase
         $this->assertEquals(385.64, $this->amount($result['employer'], 'employer_esi'));
     }
 
+    public function test_wages_are_rounded_from_the_exact_amounts_like_the_sheet(): void
+    {
+        // Rahul Bharatbhai Thakor, SS0859: 13,039 + 2,082.3452 + 1,086.1487 = 16,207.49 → ₹16,207,
+        // though the lines shown to the paisa (13,039 + 2,082.35 + 1,086.15) add up to 16,207.50.
+        $employee = $this->employee('Helper', 501.50, ['basic' => 13039, 'hra' => 2082.35]);
+        $result = $this->calculate($employee, $this->attendance());
+
+        $this->assertEquals(-0.50, $this->amount($result['earnings'], 'round_off'));
+        $this->assertEquals(17207, $result['gross'], 'wages ₹16,207 + PH ₹1,000');
+        $this->assertEquals(15337, $result['net']);
+    }
+
     public function test_overtime_is_paid_at_double_the_hourly_basic(): void
     {
         $employee = $this->employee('Helper', 501.50, ['basic' => 13039]);

@@ -160,12 +160,13 @@ class PayrollCalculator
             default => $paidDays / $daysInMonth,
         };
 
+        $unrounded = []; // earnings before rounding to paise, for the wage register's wages
         if ($employee->pay_frequency === 'hourly') {
             $rate = (float) $employee->hourly_rate;
-            $earnings[] = $this->line('basic', 'BASIC', $rate * ($hoursWorked + $paidLeave * (float) ($employee->daily_hour ?: 8)));
+            $earnings[] = $this->line('basic', 'BASIC', $unrounded[] = $rate * ($hoursWorked + $paidLeave * (float) ($employee->daily_hour ?: 8)));
         } else {
             if ($employee->pay_frequency === 'daily' && ! $elements->has('basic') && $employee->daily_rate) {
-                $earnings[] = $this->line('basic', 'BASIC', (float) $employee->daily_rate * $paidDays);
+                $earnings[] = $this->line('basic', 'BASIC', $unrounded[] = (float) $employee->daily_rate * $paidDays);
             }
 
             foreach ($grossElements as $element) {
@@ -179,6 +180,7 @@ class PayrollCalculator
                     default => $amount * $factor,
                 };
                 $earnings[] = $this->line($element, config("employee.gross_elements.{$element}"), $earned);
+                $unrounded[] = $earned;
             }
         }
 
@@ -192,13 +194,15 @@ class PayrollCalculator
                 ? ["BONUS ({$percent}% of minimum wage)", $factor === null ? $minimumWage * $paidDays : $minimumWage * self::WORKING_DAYS * $factor]
                 : ["BONUS ({$percent}% of Basic)", $earnedBasic];
             $earnings[] = $this->line('bonus', $label, $base * $monthly('bonus') / 100);
+            $unrounded[] = $base * $monthly('bonus') / 100;
         }
 
-        // The wage register pays wages in whole rupees.
+        // The wage register pays wages in whole rupees: the elements' exact
+        // amounts are added up and rounded, as on the wage sheet.
         $wages = round(array_sum(array_column($earnings, 'amount')), 2);
-        if ($register && round($wages) != $wages) {
-            $earnings[] = $this->line('round_off', 'ROUND OFF', round($wages) - $wages);
-            $wages = round($wages);
+        if ($register && round(array_sum($unrounded)) != $wages) {
+            $earnings[] = $this->line('round_off', 'ROUND OFF', round(array_sum($unrounded)) - $wages);
+            $wages = round(array_sum($unrounded));
         }
 
         // Overtime, priced per hour from basic or gross.
