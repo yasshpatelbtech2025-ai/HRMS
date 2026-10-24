@@ -11,6 +11,7 @@
             'probation_period_months' => ['Employee Prohibition Period ? (In Months)', 'number'],
             'notice_period_days' => ['Employee Notice Period ? (In Days)', 'number'],
             'salary_structure' => ['Employee Salary Structure ?', \App\Http\Controllers\PayrollSettingController::STRUCTURES],
+            'calculation_method' => ['Salary Calculation Method ?', \App\Http\Controllers\PayrollSettingController::CALCULATION_METHODS],
             'bonus_frequency' => ['Employee Bouns Paid Frequency ?', \App\Http\Controllers\PayrollSettingController::BONUS_FREQUENCIES],
             'tax_deduction' => ['Employee Tax Deducation ?', $yesNo],
             'lwf_paid_by_company' => ['LWF Contribution by Company ?', $yesNo],
@@ -60,6 +61,9 @@
                                         <option value="{{ $option }}" @selected((string) $value($field) === (string) $option)>{{ __($label) }}</option>
                                     @endforeach
                                 </select>
+                            @endif
+                            @if ($field === 'calculation_method')
+                                <p class="mt-1 text-xs text-gray-500">{{ __('Wage register: bonus on each position\'s minimum wage, wages and net pay in whole rupees, PH present hours and overtime at Basic ÷ 26 ÷ daily hours, PF on wages up to ₹15,000 for everyone (employer 13%), ESI on ESI wages + PH + OT when ESI wages are ₹21,000 or less.') }}</p>
                             @endif
                             @if ($field === 'salary_structure')
                                 <p class="mt-1 text-xs text-gray-500">{{ __('New Structure limits salary elements to Basic, Allowance and Bonus, with Basic at least half of gross.') }}</p>

@@ -5,16 +5,21 @@ namespace Tests\Feature;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\PayrollSetting;
+use App\Models\Payslip;
 use App\Models\Position;
+use App\Models\SalarySheet;
 use App\Models\Shift;
+use App\Models\User;
+use App\Services\Invoice\PayrollInvoiceLines;
 use App\Services\Payroll\PayrollCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Payroll reproduces Srympex's wage register: rows from the Amneal wage
- * sheet for September 2026 (Form 17), worked out to the same rupees.
+ * A company on the wage register calculation (Configs › Payroll) is paid as
+ * on Srympex's Form 17 wage sheet: rows from the Amneal sheet for September
+ * 2026, worked out to the same rupees.
  */
 class WageRegisterTest extends TestCase
 {
@@ -33,7 +38,9 @@ class WageRegisterTest extends TestCase
         parent::setUp();
         $this->month = CarbonImmutable::parse('2026-09-01');
         $this->company = Company::factory()->create(['establishment_name' => 'Amneal Pharmaceuticals Pvt. Ltd.']);
-        $this->setting = PayrollSetting::create(['company_id' => $this->company->id, 'bonus_frequency' => 'monthly']);
+        $this->setting = PayrollSetting::create([
+            'company_id' => $this->company->id, 'calculation_method' => 'wage_register', 'bonus_frequency' => 'monthly', 'esi_effect_on' => 'basic',
+        ]);
         // Holiday work is paid as overtime; overtime and PH hours at double rate on basic.
         $this->shift = Shift::factory()->for($this->company)->create([
             'wo_ph_work_pay' => 'ot', 'ot_effect_on' => 'basic', 'ot_rate' => 'double', 'ph_ot_effect_on' => 'basic', 'ph_ot_rate' => 'double',
@@ -165,5 +172,44 @@ class WageRegisterTest extends TestCase
         $this->assertNull(collect($result['deductions'])->firstWhere('key', 'esi'));
         $this->assertEquals(1832.6, $this->amount($result['earnings'], 'bonus'), '8.33% of earned basic without a minimum wage');
         $this->assertEquals(1800, $this->amount($result['deductions'], 'pf'));
+    }
+    public function test_invoice_lines_follow_the_wage_sheet(): void
+    {
+        $sheet = SalarySheet::create(['company_id' => $this->company->id, 'month' => '2026-09-01', 'generated_at' => now()]);
+        foreach ([
+            [$this->employee('Fitter', 522.50, ['basic' => 17285, 'hra' => 10370.93, 'conveyance' => 3982.33]), []],
+            [$this->employee('Helper', 501.50, ['basic' => 13039, 'hra' => 3982.33]), [2, 3, 4, 5, 7]],
+        ] as [$employee, $absent]) {
+            $result = $this->calculate($employee, $this->attendance($absent));
+            Payslip::create([
+                'salary_sheet_id' => $sheet->id, 'company_id' => $this->company->id, 'employee_id' => $employee->id, 'month' => '2026-09-01',
+                'pay_frequency' => 'monthly', 'attendance' => $result['attendance'], 'earnings' => $result['earnings'], 'deductions' => $result['deductions'],
+                'employer' => $result['employer'], 'gross_earnings' => $result['gross'], 'total_deductions' => $result['deduction_total'], 'net_pay' => $result['net'],
+            ]);
+        }
+
+        $this->assertSame([
+            ['description' => 'Manpower Supply Charges Sep 26', 'amount' => 47860.0], // wages ₹32,770 + ₹15,090
+            ['description' => 'PH Present Wages Sep 26', 'amount' => 2328.0],
+            ['description' => 'Employers PF Contribution @ 13%', 'amount' => 3363.0], // ₹1,950 + ₹1,412.58
+            ['description' => 'Employers ESIC @ 3.25%', 'amount' => 991.0], // ₹604.92 + ₹385.64
+        ], PayrollInvoiceLines::for($this->company, $this->month)['lines']);
+    }
+
+    public function test_the_method_is_chosen_per_company_in_configs(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $other = Company::factory()->create();
+
+        $this->get(route('configs.payroll', ['company' => $this->company->uuid]))->assertOk()
+            ->assertSee('Salary Calculation Method ?')->assertSee('Wage register (Form 17, as for Amneal)');
+
+        $this->put(route('configs.payroll.update', $other), [
+            'salary_structure' => 'old', 'calculation_method' => 'wage_register', 'bonus_frequency' => 'yearly', 'tax_deduction' => 0,
+            'lwf_paid_by_company' => 0, 'pf_effect_on' => 'basic', 'esi_effect_on' => 'gross',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertTrue(PayrollSetting::where('company_id', $other->id)->sole()->usesWageRegister());
+        $this->assertFalse(PayrollSetting::make()->usesWageRegister(), 'companies stay on the standard calculation unless chosen');
     }
 }

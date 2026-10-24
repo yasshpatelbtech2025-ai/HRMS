@@ -82,19 +82,18 @@ class SalaryGenerationTest extends TestCase
         $this->assertEquals(2800, $payslip->amount('earnings', 'hra'));
         $this->assertEquals(932.96, $payslip->amount('earnings', 'bonus'), '8.33% of earned basic, paid monthly');
         $this->assertEquals(300, collect($payslip->earnings)->firstWhere('label', 'ARREARS')['amount']);
-        $this->assertEquals(0.04, $payslip->amount('earnings', 'round_off'), 'wages ₹14,932.96 paid as ₹14,933');
-        $this->assertEquals(15233, $payslip->gross_earnings);
+        $this->assertEquals(15232.96, $payslip->gross_earnings);
 
         $this->assertEquals(1344, $payslip->amount('deductions', 'pf'), '12% of 11,200');
-        $this->assertEquals(84, $payslip->amount('deductions', 'esi'), '0.75% of earned basic 11,200');
+        $this->assertEquals(105, $payslip->amount('deductions', 'esi'), '0.75% of 14,000');
         $this->assertEquals(200, $payslip->amount('deductions', 'pt'));
         $this->assertEquals(1000, collect($payslip->deductions)->firstWhere('label', 'SALARY ADVANCE')['amount']);
         $this->assertEquals(500, collect($payslip->deductions)->first(fn ($l) => str_starts_with($l['label'], 'LOAN LN-0001'))['amount']);
         $this->assertEquals(150, collect($payslip->deductions)->firstWhere('label', 'Canteen Allowance')['amount']);
-        $this->assertEquals(3278, $payslip->total_deductions);
-        $this->assertEquals(11955, $payslip->net_pay, '15,233 − 3,278, rounded to the rupee');
+        $this->assertEquals(3299, $payslip->total_deductions);
+        $this->assertEquals(11933.96, $payslip->net_pay);
 
-        $this->assertEquals(364, $payslip->amount('employer', 'employer_esi'), '3.25% of 11,200');
+        $this->assertEquals(455, $payslip->amount('employer', 'employer_esi'), '3.25% of 14,000');
         $this->assertEquals(933, $payslip->amount('employer', 'employer_eps'));
     }
 
@@ -111,7 +110,7 @@ class SalaryGenerationTest extends TestCase
 
         $this->get(route('payroll.approval', $sheet))->assertOk()
             ->assertSeeInOrder(['Approve salary', 'Salary Approval', 'PI Industry', 'September 2026'])
-            ->assertSeeInOrder(['Gopal Bhat', '28', '2', '11,200.00', '2,800.00', '932.96', '300.00', '15,233.00', '1,344.00', '84.00', '200.00', '1,000.00', '500.00', '150.00', '3,278.00', '11,955.00']);
+            ->assertSeeInOrder(['Gopal Bhat', '28', '2', '11,200.00', '2,800.00', '932.96', '300.00', '15,232.96', '1,344.00', '105.00', '200.00', '1,000.00', '500.00', '150.00', '3,299.00', '11,933.96']);
 
         $this->put(route('payroll.approve', $sheet))->assertSessionHas('status');
         $this->assertTrue($sheet->fresh()->isApproved());
@@ -151,13 +150,13 @@ class SalaryGenerationTest extends TestCase
 
         $this->get(route('payroll.salaries', ['salary_month' => '2026-09']))->assertOk()
             ->assertSeeInOrder(['Employee salary', 'Sl', 'Company name', 'Employee name', 'Salary month', 'Total salary', 'Action'])
-            ->assertSeeInOrder(['PI Industry', 'Gopal Bhat', '2026-09', '11,955.00', 'Payslip', 'Download pay slip', 'Regenerate']);
+            ->assertSeeInOrder(['PI Industry', 'Gopal Bhat', '2026-09', '11,933.96', 'Payslip', 'Download pay slip', 'Regenerate']);
 
         $this->get(route('payroll.payslips.show', $payslip))->assertOk()
             ->assertSeeInOrder(['PI Industry', 'Pay slip for the month of September 2026', 'Draft', 'Gopal Bhat', '0001'], false)
             ->assertSeeInOrder(['Earnings', 'Amount', 'Deductions', 'Amount', 'BASIC', '11,200.00', 'PF', '1,344.00'])
-            ->assertSee('Net pay: ₹ 11,955.00', false)
-            ->assertSee('Rupees Eleven Thousand Nine Hundred Fifty-Five Only');
+            ->assertSee('Net pay: ₹ 11,933.96', false)
+            ->assertSee('Rupees Eleven Thousand Nine Hundred Thirty-Three and Ninety-Six Paise Only');
 
         $this->get(route('payroll.chart.export', SalarySheet::sole()))->assertOk()->assertDownload();
         $this->post(route('payroll.generate'), ['company_id' => $this->company->id, 'salary_month' => '2026-12'])->assertSessionHasErrors('salary_month');

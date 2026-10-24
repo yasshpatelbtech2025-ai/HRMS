@@ -13,8 +13,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Works out one employee's salary for a month from their salary structure,
- * the month's attendance and the company's payroll settings, following
- * Srympex's wage register (Form 17, as on the Amneal wage sheet).
+ * the month's attendance and the company's payroll settings.
  *
  * Paid days
  *   P + ½·HD + COFF + paid leave, plus week-offs and holidays. Daily-rate
@@ -28,43 +27,45 @@ use Illuminate\Support\Collection;
  *                        entered at Salary Generate (attendance not counted)
  * Daily-rate employees' elements are per day (× days paid); hourly-rate
  * employees get rate × hours worked. Performance and joining bonus are paid
- * in full.
- *   Bonus      Bonus % of the designation's minimum wage (per day × 26),
- *              pro-rated like the other elements, when bonus is paid
- *              monthly; % of earned basic when the designation has none
- *   Wages      the elements and bonus, rounded to the rupee (ROUND OFF line)
- *   PH wages   hours worked on a holiday × the PH hourly rate
- *   Overtime   other overtime hours × the OT hourly rate
- * Hourly rates are basic (or gross, per the shift) ÷ 26 ÷ daily hours,
- * × 2 when the shift's rate is double, rounded to the rupee.
+ * in full; Bonus % is a share of earned basic when bonus is paid monthly.
+ * Overtime: hours × (basic or gross per hour, per the shift) × 1 or 2;
+ * public-holiday overtime uses the shift's holiday overtime rule.
  *
- * Deductions
- *   PF   12% of PF wages (earned basic or gross per Configs › Payroll,
- *        rounded to the rupee) up to ₹15,000. Employer 13%: EPS 8.33% (up to
- *        ₹1,250), EPF the rest of 12%, and 1% admin and EDLI
- *   ESI  0.75% of ESI wages + PH wages + overtime when ESI wages (earned
- *        basic or gross per Configs › Payroll) are ₹21,000 or less;
- *        employer 3.25%. Not rounded
- *   PT   ₹200 when wages are ₹12,000 or more
+ * Deductions (the old system's thresholds by organisation size)
+ *   PF   12% of earned basic or gross (Configs › Payroll), for organisations
+ *        over 20 people, when the full monthly amount is ₹15,000 or less
+ *   ESI  0.75% of earned gross + overtime, for organisations over 10 people,
+ *        when the full monthly gross is ₹21,000 or less (employer 3.25%)
+ *   PT   ₹200 when earned gross is ₹12,000 or more, organisations over 20
  *   LWF  ₹6 employee / ₹12 employer in June and December, organisations
  *        over 10 (all ₹18 by the employer when it pays the employee's share)
  *   VPF % of earned basic, notice period recovery, salary advances due,
  *   loan installments and salary adjustments.
  *   TDS when the company deducts tax (Configs › Payroll): see IncomeTax.
  *
- * Net pay is rounded to the rupee.
+ * Wage register (Configs › Payroll › Salary calculation method), as on the
+ * Form 17 wage sheet Srympex keeps for Amneal; otherwise as above:
+ *   Bonus      Bonus % of the designation's minimum wage × 26, pro-rated
+ *              like the other elements (% of earned basic without one)
+ *   Wages      the elements and bonus, rounded to the rupee (ROUND OFF line)
+ *   PH wages   hours worked on a holiday × the PH hourly rate, a line of
+ *              their own; other overtime × the OT hourly rate
+ *              Hourly rates: basic (or gross, per the shift) ÷ 26 ÷ daily
+ *              hours, × 1 or 2, rounded to the rupee
+ *   PF   12% of PF wages (rounded) up to ₹15,000, whatever the pay or the
+ *        organisation's size; employer 13% (EPS, EPF and 1% admin & EDLI)
+ *   ESI  0.75% of ESI wages (earned basic or gross) + PH wages + overtime
+ *        when ESI wages are ₹21,000 or less; employer 3.25%; not rounded
+ *   PT   ₹200 when wages are ₹12,000 or more
+ *   Net pay is rounded to the rupee.
  */
 class PayrollCalculator
 {
     /** Gross elements paid in full rather than pro-rated. */
     private const FIXED_ELEMENTS = ['performance_bonus', 'joining_bonus'];
 
-    /** Working days in a month, for daily and hourly rates. */
+    /** Working days in a month, for the wage register's daily and hourly rates. */
     private const WORKING_DAYS = 26;
-
-    private const PF_WAGE_CEILING = 15000;
-
-    private const ESI_WAGE_LIMIT = 21000;
 
     /** @var array{month: string, ids: Collection, rules: Collection, adjustments: Collection, advances: Collection, loans: Collection}|null from preload() */
     private ?array $preloaded = null;
@@ -120,6 +121,7 @@ class PayrollCalculator
      */
     public function calculate(Employee $employee, CarbonImmutable $month, array $attendance, PayrollSetting $setting, int $organisationSize, ?float $payableDays = null): array
     {
+        $register = $setting->usesWageRegister();
         $shift = $employee->shift;
         $elements = $employee->salaryElements->keyBy('element');
         $monthly = fn (string $e) => (float) ($elements[$e]->monthly ?? 0);
@@ -137,9 +139,8 @@ class PayrollCalculator
         $unpaidLeave = $count('LEAVE') - $paidLeave;
         $lop = $count('A');
         $notEmployed = $days->whereNull('status')->count();
-        // Overtime on a holiday worked is paid as PH present hours.
-        $phHours = round($days->filter(fn ($d) => $d['holiday'] && in_array($d['status'], ['P', 'HD'], true))->sum('ot'), 2);
-        $otHours = round($days->sum('ot') - $phHours, 2);
+        $otHours = round($days->sum('ot'), 2);
+        $holidayOtHours = round($days->filter(fn ($d) => $d['holiday'] && in_array($d['status'], $register ? ['P', 'HD'] : ['P'], true))->sum('ot'), 2);
         $hoursWorked = round($days->sum('hours'), 2);
         $paysOffDays = $employee->pay_frequency === 'monthly' || ($shift?->pay_daily_rate_on_wo_ph ?? false);
         $paidDays = $present + $halfDays / 2 + $compOffs + $paidLeave + ($paysOffDays ? $weekOffs + $holidays : 0);
@@ -186,33 +187,46 @@ class PayrollCalculator
 
         if ($setting->bonus_frequency === 'monthly' && $monthly('bonus') > 0) {
             $percent = rtrim(rtrim(number_format($monthly('bonus'), 2), '0'), '.');
-            $minimumWage = (float) $employee->position?->minimum_wage;
-            [$label, $base] = $minimumWage > 0 && $employee->pay_frequency !== 'hourly'
+            $minimumWage = $register && $employee->pay_frequency !== 'hourly' ? (float) $employee->position?->minimum_wage : 0;
+            [$label, $base] = $minimumWage > 0
                 ? ["BONUS ({$percent}% of minimum wage)", $factor === null ? $minimumWage * $paidDays : $minimumWage * self::WORKING_DAYS * $factor]
                 : ["BONUS ({$percent}% of Basic)", $earnedBasic];
             $earnings[] = $this->line('bonus', $label, $base * $monthly('bonus') / 100);
         }
 
-        // Wages are paid in whole rupees.
-        $unrounded = round(array_sum(array_column($earnings, 'amount')), 2);
-        $wages = round($unrounded);
-        if ($wages != $unrounded) {
-            $earnings[] = $this->line('round_off', 'ROUND OFF', $wages - $unrounded);
+        // The wage register pays wages in whole rupees.
+        $wages = round(array_sum(array_column($earnings, 'amount')), 2);
+        if ($register && round($wages) != $wages) {
+            $earnings[] = $this->line('round_off', 'ROUND OFF', round($wages) - $wages);
+            $wages = round($wages);
         }
 
-        // PH present hours and overtime, priced per hour from basic or gross.
-        $perHour = fn (string $basis, string $rate) => round($this->hourlyRate(
-            $employee,
-            $basis === 'gross' ? collect(config('employee.gross_salary_elements'))->sum($monthly) : ($monthly('basic') ?: (float) $employee->daily_rate),
-        ) * ($rate === 'double' ? 2 : 1));
-        if ($phHours > 0) {
-            $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$phHours} hrs)", round($phHours * $perHour($shift->ph_ot_effect_on ?? 'basic', $shift->ph_ot_rate ?? 'regular')));
-        }
-        if ($otHours > 0) {
-            $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)", round($otHours * $perHour($shift->ot_effect_on ?? 'basic', $shift->ot_rate ?? 'regular')));
+        // Overtime, priced per hour from basic or gross.
+        if ($otHours > 0 && $shift) {
+            $basis = fn (string $on) => $on === 'gross'
+                ? collect(config('employee.gross_salary_elements'))->sum($monthly)
+                : ($monthly('basic') ?: (float) $employee->daily_rate);
+            $multiplier = fn (string $rate) => $rate === 'double' ? 2 : 1;
+            $regular = $otHours - $holidayOtHours;
+
+            if ($register) {
+                // PH present hours are paid on a line of their own; rates are rounded to the rupee.
+                $perHour = fn (string $on, string $rate) => round($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
+                if ($holidayOtHours > 0) {
+                    $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", round($holidayOtHours * $perHour($shift->ph_ot_effect_on, $shift->ph_ot_rate)));
+                }
+                if ($regular > 0) {
+                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", round($regular * $perHour($shift->ot_effect_on, $shift->ot_rate)));
+                }
+                $otHours = $regular;
+            } else {
+                $perHour = fn (string $on) => $this->hourlyRate($employee, $basis($on), $daysInMonth);
+                $otPay = $regular * $perHour($shift->ot_effect_on) * $multiplier($shift->ot_rate)
+                    + $holidayOtHours * $perHour($shift->ph_ot_effect_on) * $multiplier($shift->ph_ot_rate);
+                $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)", $otPay);
+            }
         }
         $phWages = $this->sum($earnings, ['ph_wages']);
-        $overtime = $this->sum($earnings, ['overtime']);
 
         // Variable bonus rules for the month.
         $rules = $this->preloaded('rules', $employee, $month, $employee->company_id)
@@ -229,30 +243,49 @@ class PayrollCalculator
         }
 
         $gross = round(array_sum(array_column($earnings, 'amount')), 2);
+        $overtime = $this->sum($earnings, ['overtime']);
 
         // Deductions.
         $deductions = [];
         $employer = [];
+        $fullBasic = $employee->pay_frequency === 'monthly' ? $monthly('basic') : ($monthly('basic') ?: (float) $employee->daily_rate) * 26;
+        $fullGross = $employee->pay_frequency === 'monthly'
+            ? collect(config('employee.gross_salary_elements'))->sum($monthly)
+            : $earnedGross;
 
-        $pfWages = round($setting->pf_effect_on === 'gross' ? $earnedGross : $earnedBasic);
-        if ($pfWages > 0) {
-            $pfBase = min($pfWages, self::PF_WAGE_CEILING);
+        $pfOnGross = $setting->pf_effect_on === 'gross';
+        if ($register) {
+            $pfBase = min(round($pfOnGross ? $earnedGross : $earnedBasic), 15000);
+        } else {
+            $pfBase = $organisationSize > 20 && ($pfOnGross ? $fullGross : $fullBasic) <= 15000 ? ($pfOnGross ? $earnedGross : $earnedBasic) : 0;
+        }
+        if ($pfBase > 0) {
             $pf = round($pfBase * 0.12);
             $deductions[] = $this->line('pf', 'PF', $pf);
             $eps = min(round($pfBase * 0.0833), 1250);
             $employer[] = $this->line('employer_eps', 'Employer EPS (8.33%)', $eps);
             $employer[] = $this->line('employer_epf', 'Employer EPF (3.67%)', $pf - $eps);
-            $employer[] = $this->line('employer_pf_admin', 'Employer PF admin & EDLI (1%)', $pfBase * 0.13 - $pf);
+            if ($register) {
+                $employer[] = $this->line('employer_pf_admin', 'Employer PF admin & EDLI (1%)', $pfBase * 0.13 - $pf);
+            }
         }
 
-        $esiWages = $setting->esi_effect_on === 'gross' ? $earnedGross : $earnedBasic;
-        $esiBase = $esiWages + $phWages + $overtime;
-        if ($esiWages <= self::ESI_WAGE_LIMIT && $esiBase > 0) {
-            $deductions[] = $this->line('esi', 'Employee State Insurance (ESI)', $esiBase * 0.0075);
-            $employer[] = $this->line('employer_esi', 'Employer ESI (3.25%)', $esiBase * 0.0325);
+        if ($register) {
+            $esiWages = $setting->esi_effect_on === 'basic' ? $earnedBasic : $earnedGross;
+            $esiBase = $esiWages + $phWages + $overtime;
+            if ($esiWages <= 21000 && $esiBase > 0) {
+                $deductions[] = $this->line('esi', 'Employee State Insurance (ESI)', $esiBase * 0.0075);
+                $employer[] = $this->line('employer_esi', 'Employer ESI (3.25%)', $esiBase * 0.0325);
+            }
+        } else {
+            $esiBase = ($setting->esi_effect_on === 'basic' ? $earnedBasic : $earnedGross) + $overtime;
+            if ($organisationSize > 10 && $fullGross <= 21000 && $esiBase > 0) {
+                $deductions[] = $this->line('esi', 'Employee State Insurance (ESI)', ceil($esiBase * 0.0075));
+                $employer[] = $this->line('employer_esi', 'Employer ESI (3.25%)', ceil($esiBase * 0.0325));
+            }
         }
 
-        if ($wages >= 12000) {
+        if ($register ? $wages >= 12000 : $organisationSize > 20 && $gross >= 12000) {
             $deductions[] = $this->line('pt', 'PROF TAX', 200);
         }
 
@@ -312,29 +345,29 @@ class PayrollCalculator
                 'days_in_month' => $daysInMonth, 'paid_days' => $paidDays, 'present' => $present, 'half_days' => $halfDays,
                 'lop' => $lop, 'week_offs' => $weekOffs, 'holidays' => $holidays, 'paid_leave' => $paidLeave,
                 'unpaid_leave' => $unpaidLeave, 'comp_offs' => $compOffs, 'not_employed' => $notEmployed,
-                'hours' => $hoursWorked, 'ot_hours' => $otHours, 'ph_hours' => $phHours,
-            ],
+                'hours' => $hoursWorked, 'ot_hours' => $otHours,
+            ] + ($register ? ['ph_hours' => $holidayOtHours] : []),
             'earnings' => $earnings,
             'deductions' => $deductions,
             'employer' => $employer,
             'gross' => $gross,
             'deduction_total' => $deductionTotal,
-            'net' => round($gross - $deductionTotal),
+            'net' => $register ? round($gross - $deductionTotal) : round($gross - $deductionTotal, 2),
         ];
     }
 
     /**
-     * Per-hour value of a monthly (or, for daily-rate staff, daily) amount,
-     * a month being 26 working days.
+     * Per-hour value of a monthly (or, for daily-rate staff, daily) amount
+     * over the given days.
      */
-    private function hourlyRate(Employee $employee, float $amount): float
+    private function hourlyRate(Employee $employee, float $amount, int $days): float
     {
         $hours = (float) ($employee->daily_hour ?: 8);
 
         return match ($employee->pay_frequency) {
             'hourly' => (float) $employee->hourly_rate,
             'daily' => $amount / $hours,
-            default => $amount / self::WORKING_DAYS / $hours,
+            default => $amount / $days / $hours,
         };
     }
 

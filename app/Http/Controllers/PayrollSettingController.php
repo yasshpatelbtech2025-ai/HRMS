@@ -21,6 +21,8 @@ class PayrollSettingController extends Controller
 
     public const BONUS_FREQUENCIES = ['yearly' => 'Yearly', 'monthly' => 'Monthly'];
 
+    public const CALCULATION_METHODS = ['standard' => 'Standard', 'wage_register' => 'Wage register (Form 17, as for Amneal)'];
+
     public function index(Request $request): View
     {
         $companies = Company::with('parent')->orderBy('establishment_name')->get();
@@ -40,6 +42,7 @@ class PayrollSettingController extends Controller
             'probation_period_months' => ['nullable', 'integer', 'min:0', 'max:60'],
             'notice_period_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'salary_structure' => ['required', Rule::in(array_keys(self::STRUCTURES))],
+            'calculation_method' => ['sometimes', 'required', Rule::in(array_keys(self::CALCULATION_METHODS))],
             'bonus_frequency' => ['required', Rule::in(array_keys(self::BONUS_FREQUENCIES))],
             'tax_deduction' => ['required', 'boolean'],
             'lwf_paid_by_company' => ['required', 'boolean'],
