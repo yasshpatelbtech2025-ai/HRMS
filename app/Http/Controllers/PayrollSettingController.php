@@ -21,17 +21,18 @@ class PayrollSettingController extends Controller
 
     public const BONUS_FREQUENCIES = ['yearly' => 'Yearly', 'monthly' => 'Monthly'];
 
-    public const CALCULATION_METHODS = ['standard' => 'Standard', 'wage_register' => 'Wage register (Form 17, as for Amneal)'];
-
     public function index(Request $request): View
     {
         $companies = Company::with('parent')->orderBy('establishment_name')->get();
         $company = $companies->firstWhere('uuid', $request->query('company')) ?? $companies->first();
+        $methods = PayrollSetting::whereIn('company_id', $companies->pluck('id'))->pluck('calculation_method', 'company_id');
 
         return view('configs.payroll', [
             'companies' => $companies,
             'company' => $company,
             'setting' => $company ? PayrollSetting::firstOrNew(['company_id' => $company->id]) : null,
+            // Which companies use each salary calculation method (no setting yet = standard).
+            'methodCompanies' => $companies->groupBy(fn (Company $c) => $methods[$c->id] ?? 'standard')->map->pluck('establishment_name'),
             'rules' => $company ? PayrollRule::where('company_id', $company->id)->orderByDesc('month')->orderBy('name')->get() : collect(),
         ]);
     }
@@ -42,7 +43,7 @@ class PayrollSettingController extends Controller
             'probation_period_months' => ['nullable', 'integer', 'min:0', 'max:60'],
             'notice_period_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'salary_structure' => ['required', Rule::in(array_keys(self::STRUCTURES))],
-            'calculation_method' => ['sometimes', 'required', Rule::in(array_keys(self::CALCULATION_METHODS))],
+            'calculation_method' => ['sometimes', 'required', Rule::in(array_keys(config('salary_methods.methods')))],
             'bonus_frequency' => ['required', Rule::in(array_keys(self::BONUS_FREQUENCIES))],
             'tax_deduction' => ['required', 'boolean'],
             'lwf_paid_by_company' => ['required', 'boolean'],

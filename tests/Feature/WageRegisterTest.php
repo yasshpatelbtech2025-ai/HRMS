@@ -223,5 +223,30 @@ class WageRegisterTest extends TestCase
 
         $this->assertTrue(PayrollSetting::where('company_id', $other->id)->sole()->usesWageRegister());
         $this->assertFalse(PayrollSetting::make()->usesWageRegister(), 'companies stay on the standard calculation unless chosen');
+
+        $this->put(route('configs.payroll.update', $other), ['calculation_method' => 'made_up'] + [
+            'salary_structure' => 'old', 'bonus_frequency' => 'yearly', 'tax_deduction' => 0, 'lwf_paid_by_company' => 0, 'pf_effect_on' => 'basic', 'esi_effect_on' => 'gross',
+        ])->assertSessionHasErrors('calculation_method');
+    }
+
+    public function test_the_page_compares_the_methods_and_who_uses_them(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $plain = Company::factory()->create(['establishment_name' => 'PI Industry']);
+
+        $this->get(route('configs.payroll', ['company' => $plain->uuid]))->assertOk()
+            ->assertSee('Compare the methods')
+            ->assertSeeInOrder(['Rule', 'Standard', 'Used by: PI Industry', 'Wage register (Form 17, as for Amneal)', 'From Amneal Wage sheet for 26-27.xlsx', 'Used by: Amneal Pharmaceuticals Pvt. Ltd.'])
+            // Paid days are worked out alike; the bonus is not.
+            ->assertSeeInOrder(['Paid days', 'Present + ½ half days', 'Monthly bonus', 'Differs', 'Bonus % of earned Basic.', 'minimum wage per day × 26'], false);
+    }
+
+    public function test_every_method_describes_every_rule(): void
+    {
+        foreach (config('salary_methods.methods') as $key => $method) {
+            $this->assertSame(array_keys(config('salary_methods.rules')), array_keys($method['rules']), "{$key} describes each rule, in order");
+            $this->assertNotEmpty($method['label']);
+            $this->assertNotEmpty($method['summary']);
+        }
     }
 }
