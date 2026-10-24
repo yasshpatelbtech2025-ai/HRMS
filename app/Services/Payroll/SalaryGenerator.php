@@ -178,7 +178,7 @@ class SalaryGenerator
             ->when($employeeId, fn ($q) => $q->whereKey($employeeId))
             ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $month->endOfMonth()))
             ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>', $month))
-            ->with(['shift', 'salaryElements'])
+            ->with(['shift', 'salaryElements', 'position'])
             ->orderBy('employee_code')->get();
 
         return [

@@ -25,6 +25,7 @@
                         <th class="w-16 px-5 py-3">{{ __('Sl') }}</th>
                         <x-sort-header column="company" default>{{ __('Company name') }}</x-sort-header>
                         <x-sort-header column="name">{{ __('Position name') }}</x-sort-header>
+                        <th class="px-5 py-3 text-right">{{ __('Minimum wage / day') }}</th>
                         <x-sort-header column="status">{{ __('Status') }}</x-sort-header>
                         <th class="px-5 py-3">{{ __('Action') }}</th>
                     </tr>
@@ -35,6 +36,7 @@
                             <td class="px-5 py-3 text-gray-500">{{ $positions->firstItem() + $loop->index }}</td>
                             <td class="px-5 py-3">{{ $position->company->label }}</td>
                             <td class="px-5 py-3 font-medium text-gray-900">{{ $position->name }}</td>
+                            <td class="px-5 py-3 text-right tabular-nums">{{ $position->minimum_wage !== null ? number_format((float) $position->minimum_wage, 2) : '-' }}</td>
                             <td class="px-5 py-3"><x-status-badge :active="$position->is_active" /></td>
                             <td class="px-5 py-3">
                                 <x-row-actions :edit-modal="'edit-position-'.$position->uuid"
@@ -48,9 +50,9 @@
                         </tr>
                     @empty
                         @if (request('search'))
-                            <x-empty-state colspan="5" icon="search" :title="__('No positions match your search.')">{{ __('Try a different name.') }}</x-empty-state>
+                            <x-empty-state colspan="6" icon="search" :title="__('No positions match your search.')">{{ __('Try a different name.') }}</x-empty-state>
                         @else
-                            <x-empty-state colspan="5" icon="users" :title="__('No positions yet')">
+                            <x-empty-state colspan="6" icon="users" :title="__('No positions yet')">
                                 {{ __('Positions are the designations employees hold.') }}
                                 <x-slot name="action"><x-add-button modal="create-position">{{ __('Add position') }}</x-add-button></x-slot>
                             </x-empty-state>

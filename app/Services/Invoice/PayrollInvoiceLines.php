@@ -9,12 +9,14 @@ use Carbon\CarbonImmutable;
 
 /**
  * Suggested invoice lines from a company's salary sheet for a month, as on
- * the Excel invoice: manpower supply, public holidays, employer PF and ESIC
- * carry the service charge; overtime is added after it.
+ * the wage register's invoice: wages, PH present wages, employer PF and
+ * ESIC carry the service charge; overtime is added after it.
  *
- *   Manpower supply  earnings (without overtime) for days other than PH
- *   PH               earnings (without overtime) × PH days ÷ paid days
- *   Employer PF      PF wages × 13% (PF wages = employee PF ÷ 12%)
+ *   Manpower supply  earnings without PH present wages and overtime
+ *   PH               PH present wages (hours worked on a holiday)
+ *   Employer PF      the employer PF (13%) on the payslips; payslips made
+ *                    before the 1% admin line was added: PF wages × 13%
+ *                    (PF wages = employee PF ÷ 12%)
  *   Employer ESIC    the employer ESI (3.25%) on the payslips
  *   OT charges       overtime earnings
  *
@@ -30,19 +32,19 @@ class PayrollInvoiceLines
             return null;
         }
 
-        $amount = fn (array $lines, string $key) => collect($lines)->where('key', $key)->sum('amount');
+        $amount = fn (array $lines, string ...$keys) => collect($lines)->whereIn('key', $keys)->sum('amount');
         $wages = $holidayPay = $pf = $esi = $overtime = 0.0;
 
         foreach ($sheet->payslips()->get() as $payslip) {
             /** @var Payslip $payslip */
             $ot = $amount($payslip->earnings, 'overtime');
-            $earned = (float) $payslip->gross_earnings - $ot;
-            $paidDays = (float) ($payslip->attendance['paid_days'] ?? 0);
-            $ph = $paidDays > 0 ? $earned * (float) ($payslip->attendance['holidays'] ?? 0) / $paidDays : 0;
+            $ph = $amount($payslip->earnings, 'ph_wages');
 
-            $wages += $earned - $ph;
+            $wages += (float) $payslip->gross_earnings - $ot - $ph;
             $holidayPay += $ph;
-            $pf += $amount($payslip->deductions, 'pf') / 0.12 * config('invoice.pf_rate') / 100;
+            $pf += collect($payslip->employer)->contains('key', 'employer_pf_admin')
+                ? $amount($payslip->employer, 'employer_eps', 'employer_epf', 'employer_pf_admin')
+                : $amount($payslip->deductions, 'pf') / 0.12 * config('invoice.pf_rate') / 100;
             $esi += $amount($payslip->employer, 'employer_esi');
             $overtime += $ot;
         }
@@ -54,7 +56,7 @@ class PayrollInvoiceLines
             'sheet' => $sheet,
             'lines' => collect([
                 $line("Manpower Supply Charges {$label}", $wages),
-                $line("PH for {$label}", $holidayPay),
+                $line("PH Present Wages {$label}", $holidayPay),
                 $line('Employers PF Contribution @ '.config('invoice.pf_rate').'%', $pf),
                 $line('Employers ESIC @ 3.25%', $esi),
             ])->filter(fn ($l) => $l['amount'] > 0)->values()->all(),

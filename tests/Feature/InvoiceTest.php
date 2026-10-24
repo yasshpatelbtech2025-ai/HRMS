@@ -94,21 +94,21 @@ class InvoiceTest extends TestCase
             'salary_sheet_id' => $sheet->id, 'company_id' => $this->company->id, 'employee_id' => Employee::factory()->create(['company_id' => $this->company->id])->id,
             'month' => '2026-08-01', 'pay_frequency' => 'monthly', 'total_deductions' => 0, 'net_pay' => 0,
         ]);
-        // 31 days, 1 holiday paid: ₹31,000 earned → ₹1,000 is the holiday's share; PF ₹1,200 = 12% of ₹10,000.
-        $payslip(['attendance' => ['paid_days' => 31, 'holidays' => 1], 'gross_earnings' => 31500,
-            'earnings' => [['key' => 'basic', 'amount' => 31000], ['key' => 'overtime', 'amount' => 500]],
+        // ₹1,000 PH present wages (a holiday worked) and ₹500 overtime; PF ₹1,200 = 12% of ₹10,000 on a payslip from before the 1% admin line.
+        $payslip(['attendance' => ['paid_days' => 31, 'holidays' => 0], 'gross_earnings' => 31500,
+            'earnings' => [['key' => 'basic', 'amount' => 30000], ['key' => 'ph_wages', 'amount' => 1000], ['key' => 'overtime', 'amount' => 500]],
             'deductions' => [['key' => 'pf', 'amount' => 1200]], 'employer' => [['key' => 'employer_esi', 'amount' => 0]]]);
         $payslip(['attendance' => ['paid_days' => 20, 'holidays' => 0], 'gross_earnings' => 12000,
             'earnings' => [['key' => 'basic', 'amount' => 12000]],
-            'deductions' => [], 'employer' => [['key' => 'employer_esi', 'amount' => 390]]]);
+            'deductions' => [['key' => 'pf', 'amount' => 1304]], 'employer' => [['key' => 'employer_eps', 'amount' => 905], ['key' => 'employer_epf', 'amount' => 399], ['key' => 'employer_pf_admin', 'amount' => 108.58], ['key' => 'employer_esi', 'amount' => 390]]]);
 
         $this->get(route('invoice.create', ['company' => $this->company->uuid, 'month' => '2026-08']))->assertOk()
             ->assertSee('Filled from the salary sheet for August 2026')
             ->assertViewHas('invoice', fn (Invoice $invoice) => $invoice->customer_name === 'Thermax Onsite'
                 && $invoice->lines == [
                     ['description' => 'Manpower Supply Charges Aug 26', 'amount' => 42000.0],
-                    ['description' => 'PH for Aug 26', 'amount' => 1000.0],
-                    ['description' => 'Employers PF Contribution @ 13%', 'amount' => 1300.0], // 13% of ₹10,000
+                    ['description' => 'PH Present Wages Aug 26', 'amount' => 1000.0],
+                    ['description' => 'Employers PF Contribution @ 13%', 'amount' => 2713.0], // 13% of ₹10,000 + ₹1,412.58 on the payslip
                     ['description' => 'Employers ESIC @ 3.25%', 'amount' => 390.0],
                 ]
                 && $invoice->extra_lines == [['description' => 'Manpower Supply OT Charges Aug 26', 'amount' => 500.0]]);

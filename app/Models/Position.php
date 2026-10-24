@@ -11,14 +11,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['company_id', 'name', 'details', 'is_active'])]
+#[Fillable(['company_id', 'name', 'details', 'minimum_wage', 'is_active'])]
 class Position extends Model
 {
     use Auditable, BelongsToCompany, HasFactory, HasUuids, Trashable;
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'minimum_wage' => 'decimal:2'];
     }
 
     public function uniqueIds(): array

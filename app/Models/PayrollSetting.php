@@ -25,7 +25,7 @@ class PayrollSetting extends Model
         'tax_deduction' => false,
         'lwf_paid_by_company' => false,
         'pf_effect_on' => 'basic',
-        'esi_effect_on' => 'gross',
+        'esi_effect_on' => 'basic',
     ];
 
     protected function casts(): array

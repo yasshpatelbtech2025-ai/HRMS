@@ -43,6 +43,11 @@
             <x-text-input id="{{ $modal }}-details" name="details" class="block w-full" :value="$value('details')" :placeholder="__('Position details')" required autocomplete="off" />
         </x-form-row>
 
+        <x-form-row :label="__('Minimum wage per day (₹)')" for="{{ $modal }}-minimum_wage" :messages="$error('minimum_wage')">
+            <x-text-input id="{{ $modal }}-minimum_wage" name="minimum_wage" type="number" step="0.01" min="0" class="block w-full" :value="$value('minimum_wage')" placeholder="501.50" autocomplete="off" />
+            <p class="mt-1 text-xs text-gray-500">{{ __('The monthly advance bonus is paid on this: Bonus % × minimum wage × 26, pro-rated to paid days.') }}</p>
+        </x-form-row>
+
         <x-form-row :label="__('Is active')" required :messages="$error('is_active')">
             <div class="flex gap-6 pt-2 text-sm text-gray-700">
                 <label class="inline-flex items-center gap-2"><input type="radio" name="is_active" value="1" @checked($active === '1') class="text-brand-600 focus:ring-brand-500"> {{ __('Active') }}</label>

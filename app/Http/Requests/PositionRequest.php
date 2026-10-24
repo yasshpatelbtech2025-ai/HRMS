@@ -18,6 +18,7 @@ class PositionRequest extends FormRequest
             'company_id' => $position ? ['prohibited'] : ['required', 'integer', new AccessibleCompany('id'), Rule::exists('companies', 'id')->whereNull('deleted_at')],
             'name' => ['required', 'string', 'max:255', Rule::unique('positions')->where('company_id', $companyId)->whereNull('deleted_at')->ignore($position)],
             'details' => ['required', 'string', 'max:255'],
+            'minimum_wage' => ['nullable', 'numeric', 'min:0', 'max:99999'],
             'is_active' => ['required', 'boolean'],
         ];
     }
