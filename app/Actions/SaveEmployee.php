@@ -55,6 +55,9 @@ class SaveEmployee
                 $employee->pay_frequency = PayrollSetting::basisFor($companyId);
             }
 
+            // The weekly off is no longer on the form: a new employee's is Sunday unless their shift roster says otherwise.
+            $employee->weekly_leave_day ??= 'sunday';
+
             if (! $employee->exists || $employee->isDirty('company_id')) {
                 $employee->employee_code = Employee::nextCodeFor($companyId);
             }

@@ -148,6 +148,8 @@ class SalaryBasisTest extends TestCase
 
         $following = app(SaveEmployee::class)(new Employee, $data(null));
         $this->assertTrue($following->follows_company_basis);
+        $this->assertSame('sunday', $following->weekly_leave_day, 'the weekly off defaults to Sunday');
+        $this->assertSame('new', $following->fresh()->tax_regime);
         $this->assertSame('daily', $following->pay_frequency, 'the company is on daily');
 
         $own = app(SaveEmployee::class)(new Employee, $data('monthly'));
@@ -193,6 +195,10 @@ class SalaryBasisTest extends TestCase
             ->assertSee('salary[basic][daily]', false)
             ->assertDontSee('Monthly salary calculation type')
             ->assertDontSee('Select Deduction Elements')->assertDontSee('salary[vpf]', false);
+
+        foreach (['daily_rate', 'daily_hour', 'tax_regime', 'weekly_leave_day'] as $field) {
+            $this->get(route('employees.create'))->assertDontSee("name=\"{$field}\"", false);
+        }
     }
 
     public function test_the_page_offers_the_basis_and_compares_monthly_with_daily(): void

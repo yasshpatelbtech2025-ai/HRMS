@@ -30,7 +30,6 @@
             'shift' => (string) old('shift_id', $e->shift_id ?? ''),
             'payFrequency' => old('pay_frequency', ($e->follows_company_basis ?? true) ? '' : $e->pay_frequency),
             'hourlyRate' => old('hourly_rate', $e->hourly_rate ?? ''),
-            'dailyRate' => old('daily_rate', $e->daily_rate ?? ''),
             'isDisabled' => (string) (int) old('is_disabled', $e->is_disabled ?? 0),
             'permanentSame' => (bool) old('permanent_address_is_present', $e->permanent_address_is_present ?? false),
             'addresses' => $addresses,

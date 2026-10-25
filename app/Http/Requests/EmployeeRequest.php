@@ -28,7 +28,6 @@ class EmployeeRequest extends FormRequest
             'ifsc_code' => $upper($this->input('ifsc_code')),
             'permanent_address_is_present' => $this->boolean('permanent_address_is_present'),
             'is_disabled' => $this->boolean('is_disabled'),
-            'tax_regime' => $this->input('tax_regime') ?: 'new',
             'family' => collect($this->input('family', []))
                 ->map(fn ($member) => is_array($member) ? ['aadhar_card_no' => $digits($member['aadhar_card_no'] ?? null)] + $member : $member)
                 ->all(),

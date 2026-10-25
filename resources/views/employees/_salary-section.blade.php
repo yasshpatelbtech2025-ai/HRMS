@@ -2,7 +2,7 @@
     Salary info section of the employee form. Expects the employeeForm
     Alpine scope plus $e, $grossLabels, $cell.
 --}}
-<x-form-section :title="__('Salary info')" :fields="['pay_frequency', 'hourly_rate', 'daily_rate', 'daily_hour', 'tax_regime', 'weekly_leave_day', 'salary']">
+<x-form-section :title="__('Salary info')" :fields="['pay_frequency', 'hourly_rate', 'salary']">
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {{-- Blank follows the company's salary basis (Configs › Payroll); a frequency of its own overrides it. --}}
         <x-select-field name="pay_frequency" :label="__('Pay frequency')" x-model="payFrequency">
@@ -14,12 +14,6 @@
         <div x-show="frequency === 'hourly'">
             <x-field name="hourly_rate" type="number" step="0.01" min="0" :label="__('Hourly rate')" x-model="hourlyRate" />
         </div>
-        <div x-show="frequency === 'daily'">
-            <x-field name="daily_rate" type="number" step="0.01" min="0" :label="__('Daily rate')" x-model="dailyRate" />
-        </div>
-        <x-field name="daily_hour" type="number" step="0.5" min="0" max="24" :label="__('Daily hour')" :value="$e->daily_hour ?? 8" />
-        <x-select-field name="tax_regime" :label="__('Tax regime')" :value="$e->tax_regime ?? 'new'" :options="config('employee.tax_regimes')" />
-        <x-select-field name="weekly_leave_day" :label="__('Weekly leave day')" :value="$e->weekly_leave_day" :placeholder="__('Select day')" :options="config('employee.weekdays')" />
     </div>
 
     <h3 class="mt-6 text-sm font-semibold text-gray-900">{{ __('Salary structure:') }}</h3>

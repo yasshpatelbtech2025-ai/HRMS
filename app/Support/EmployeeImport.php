@@ -43,10 +43,7 @@ class EmployeeImport
         'MICR Code' => 'micr_code',
         'Pay frequency * (Monthly/Daily/Hourly)' => 'pay_frequency',
         'Basic (monthly)' => 'basic_monthly',
-        'Daily rate' => 'daily_rate',
         'Hourly rate' => 'hourly_rate',
-        'Daily hour *' => 'daily_hour',
-        'Weekly leave day *' => 'weekly_leave_day',
     ];
 
     public function __construct(private Company $company) {}
@@ -155,11 +152,8 @@ class EmployeeImport
             'ip_number' => $row['ip_number'] ?? null,
             'pay_frequency' => $lookup(config('employee.pay_frequencies'), $row['pay_frequency'] ?? null),
             'salary' => ['basic' => ['monthly' => $row['basic_monthly'] ?? null]],
-            'daily_rate' => $row['daily_rate'] ?? null,
             'hourly_rate' => $row['hourly_rate'] ?? null,
-            'daily_hour' => $row['daily_hour'] ?? null,
             'tax_regime' => 'new',
-            'weekly_leave_day' => $lookup(config('employee.weekdays'), $row['weekly_leave_day'] ?? null),
             'permanent_address_is_present' => false,
             'is_disabled' => false,
         ];
@@ -187,7 +181,6 @@ class EmployeeImport
             'Gender' => array_map(fn ($g) => $g->label(), Gender::cases()),
             'Blood Group' => config('employee.blood_groups'),
             'Pay frequency' => array_values(config('employee.pay_frequencies')),
-            'Weekly leave day' => array_values(config('employee.weekdays')),
         ];
     }
 }
