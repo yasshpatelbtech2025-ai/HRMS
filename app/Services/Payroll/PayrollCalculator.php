@@ -52,12 +52,19 @@ use Illuminate\Support\Collection;
  *              their own; other overtime × the OT hourly rate
  *              Hourly rates: basic (or gross, per the shift) ÷ 26 ÷ daily
  *              hours, × 1 or 2, rounded to the rupee
- *   PF   12% of PF wages (rounded) up to ₹15,000, whatever the pay or the
- *        organisation's size; employer 13% (EPS, EPF and 1% admin & EDLI)
+ *   PF   12% of PF wages (rounded) up to the PF wage ceiling (₹15,000;
+ *        ₹25,000 from October 2026), whatever the pay or the organisation's
+ *        size; employer 13% (EPS, EPF and 1% admin & EDLI)
  *   ESI  0.75% of ESI wages (earned basic or gross) + PH wages + overtime
  *        when ESI wages are ₹21,000 or less; employer 3.25%; not rounded
  *   PT   ₹200 when wages are ₹12,000 or more
  *   Net pay is rounded to the rupee.
+ * Daily-rate employees on the wage register, as on the daily wage sheets
+ * (Marico, GHCL, Micron and the other Thermax sites):
+ *   Wages and net pay to the paisa, not rounded; hourly rates not rounded
+ *   PF   12% of earned basic up to the ceiling, rounded up; employer 13%,
+ *        rounded up
+ *   ESI  when basic per day is ₹21,000 ÷ 26 (₹808) or less, rounded
  */
 class PayrollCalculator
 {
@@ -122,6 +129,7 @@ class PayrollCalculator
     public function calculate(Employee $employee, CarbonImmutable $month, array $attendance, PayrollSetting $setting, int $organisationSize, ?float $payableDays = null): array
     {
         $register = $setting->usesWageRegister();
+        $daily = $register && $employee->pay_frequency === 'daily'; // the daily wage sheets' rules
         $shift = $employee->shift;
         $elements = $employee->salaryElements->keyBy('element');
         $monthly = fn (string $e) => (float) ($elements[$e]->monthly ?? 0);
@@ -200,7 +208,7 @@ class PayrollCalculator
         // The wage register pays wages in whole rupees: the elements' exact
         // amounts are added up and rounded, as on the wage sheet.
         $wages = round(array_sum(array_column($earnings, 'amount')), 2);
-        if ($register && round(array_sum($unrounded)) != $wages) {
+        if ($register && ! $daily && round(array_sum($unrounded)) != $wages) {
             $earnings[] = $this->line('round_off', 'ROUND OFF', round(array_sum($unrounded)) - $wages);
             $wages = round(array_sum($unrounded));
         }
@@ -214,13 +222,15 @@ class PayrollCalculator
             $regular = $otHours - $holidayOtHours;
 
             if ($register) {
-                // PH present hours are paid on a line of their own; rates are rounded to the rupee.
-                $perHour = fn (string $on, string $rate) => round($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
+                // PH present hours are paid on a line of their own; rates and amounts are rounded
+                // to the rupee, except for daily-rate employees.
+                $whole = fn (float $amount) => $daily ? $amount : round($amount);
+                $perHour = fn (string $on, string $rate) => $whole($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
                 if ($holidayOtHours > 0) {
-                    $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", round($holidayOtHours * $perHour($shift->ph_ot_effect_on, $shift->ph_ot_rate)));
+                    $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", $whole($holidayOtHours * $perHour($shift->ph_ot_effect_on, $shift->ph_ot_rate)));
                 }
                 if ($regular > 0) {
-                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", round($regular * $perHour($shift->ot_effect_on, $shift->ot_rate)));
+                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", $whole($regular * $perHour($shift->ot_effect_on, $shift->ot_rate)));
                 }
                 $otHours = $regular;
             } else {
@@ -258,28 +268,32 @@ class PayrollCalculator
             : $earnedGross;
 
         $pfOnGross = $setting->pf_effect_on === 'gross';
+        $ceiling = self::pfWageCeiling($month);
         if ($register) {
-            $pfBase = min(round($pfOnGross ? $earnedGross : $earnedBasic), 15000);
+            $pfWages = $pfOnGross ? $earnedGross : $earnedBasic;
+            $pfBase = min($daily ? $pfWages : round($pfWages), $ceiling);
         } else {
             $pfBase = $organisationSize > 20 && ($pfOnGross ? $fullGross : $fullBasic) <= 15000 ? ($pfOnGross ? $earnedGross : $earnedBasic) : 0;
         }
         if ($pfBase > 0) {
-            $pf = round($pfBase * 0.12);
+            $pf = $daily ? ceil($pfBase * 0.12) : round($pfBase * 0.12);
             $deductions[] = $this->line('pf', 'PF', $pf);
             $eps = min(round($pfBase * 0.0833), 1250);
             $employer[] = $this->line('employer_eps', 'Employer EPS (8.33%)', $eps);
             $employer[] = $this->line('employer_epf', 'Employer EPF (3.67%)', $pf - $eps);
             if ($register) {
-                $employer[] = $this->line('employer_pf_admin', 'Employer PF admin & EDLI (1%)', $pfBase * 0.13 - $pf);
+                $employer[] = $this->line('employer_pf_admin', 'Employer PF admin & EDLI (1%)', ($daily ? ceil($pfBase * 0.13) : $pfBase * 0.13) - $pf);
             }
         }
 
         if ($register) {
             $esiWages = $setting->esi_effect_on === 'basic' ? $earnedBasic : $earnedGross;
             $esiBase = $esiWages + $phWages + $overtime;
-            if ($esiWages <= 21000 && $esiBase > 0) {
-                $deductions[] = $this->line('esi', 'Employee State Insurance (ESI)', $esiBase * 0.0075);
-                $employer[] = $this->line('employer_esi', 'Employer ESI (3.25%)', $esiBase * 0.0325);
+            // Daily-rate employees qualify on their basic per day, ₹21,000 ÷ 26 (₹808) or less.
+            $eligible = $daily ? $monthly('basic') <= round(21000 / self::WORKING_DAYS) : $esiWages <= 21000;
+            if ($eligible && $esiBase > 0) {
+                $deductions[] = $this->line('esi', 'Employee State Insurance (ESI)', $daily ? round($esiBase * 0.0075) : $esiBase * 0.0075);
+                $employer[] = $this->line('employer_esi', 'Employer ESI (3.25%)', $daily ? round($esiBase * 0.0325) : $esiBase * 0.0325);
             }
         } else {
             $esiBase = ($setting->esi_effect_on === 'basic' ? $earnedBasic : $earnedGross) + $overtime;
@@ -356,8 +370,15 @@ class PayrollCalculator
             'employer' => $employer,
             'gross' => $gross,
             'deduction_total' => $deductionTotal,
-            'net' => $register ? round($gross - $deductionTotal) : round($gross - $deductionTotal, 2),
+            'net' => $register && ! $daily ? round($gross - $deductionTotal) : round($gross - $deductionTotal, 2),
         ];
+    }
+
+    /** The PF wage ceiling for a salary month (config salary_methods.pf_wage_ceilings). */
+    public static function pfWageCeiling(CarbonImmutable $month): float
+    {
+        return (float) collect(config('salary_methods.pf_wage_ceilings'))
+            ->filter(fn ($amount, string $from) => $month->gte(CarbonImmutable::parse($from)))->last();
     }
 
     /**

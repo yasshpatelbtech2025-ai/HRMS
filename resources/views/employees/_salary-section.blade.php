@@ -4,11 +4,17 @@
 --}}
 <x-form-section :title="__('Salary info')" :fields="['pay_frequency', 'hourly_rate', 'daily_rate', 'daily_hour', 'tax_regime', 'monthly_salary_calculation', 'weekly_leave_day', 'salary']">
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <x-select-field name="pay_frequency" :label="__('Pay frequency')" :options="config('employee.pay_frequencies')" x-model="payFrequency" />
-        <div x-show="payFrequency === 'hourly'">
+        {{-- Blank follows the company's salary basis (Configs › Payroll); a frequency of its own overrides it. --}}
+        <x-select-field name="pay_frequency" :label="__('Pay frequency')" x-model="payFrequency">
+            <option value="" x-text="@js(__('Company default')) + ' (' + (companyBasis === 'daily' ? @js(__('Daily')) : @js(__('Monthly'))) + ')'">{{ __('Company default') }}</option>
+            @foreach (config('employee.pay_frequencies') as $frequency => $frequencyLabel)
+                <option value="{{ $frequency }}">{{ __($frequencyLabel) }}</option>
+            @endforeach
+        </x-select-field>
+        <div x-show="frequency === 'hourly'">
             <x-field name="hourly_rate" type="number" step="0.01" min="0" :label="__('Hourly rate')" x-model="hourlyRate" />
         </div>
-        <div x-show="payFrequency === 'daily'">
+        <div x-show="frequency === 'daily'">
             <x-field name="daily_rate" type="number" step="0.01" min="0" :label="__('Daily rate')" x-model="dailyRate" />
         </div>
         <x-field name="daily_hour" type="number" step="0.5" min="0" max="24" :label="__('Daily hour')" :value="$e->daily_hour ?? 8" />
@@ -62,7 +68,7 @@
                             <tr x-show="isShown(@js($key))" @if ($key !== 'basic') style="display: none;" @endif>
                                 <td class="px-3 py-2 font-medium text-gray-700">
                                     {{ $label }}
-                                    @if ($key === 'basic')<span class="text-red-600" x-show="payFrequency === 'monthly'">*</span>@endif
+                                    @if ($key === 'basic')<span class="text-red-600" x-show="frequency === 'monthly'">*</span>@endif
                                 </td>
                                 <td class="px-3 py-2">
                                     <input type="number" step="0.01" min="0" name="salary[{{ $key }}][monthly]" x-model="salary.{{ $key }}.monthly" x-on:input="monthlyChanged(@js($key))"

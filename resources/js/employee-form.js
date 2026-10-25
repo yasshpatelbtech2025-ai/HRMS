@@ -38,6 +38,15 @@ export function employeeForm(config) {
             return this.lookups.officers.filter((o) => String(o.company_id) === String(this.company));
         },
 
+        // The selected company's salary basis (Configs › Payroll), and the pay frequency in effect:
+        // the employee's own, or the company's when left on "Company default".
+        get companyBasis() {
+            return this.lookups.companies.find((c) => String(c.id) === String(this.company))?.basis ?? 'monthly';
+        },
+        get frequency() {
+            return this.payFrequency || this.companyBasis;
+        },
+
         // Picking another company or department clears choices that no longer belong to it.
         companyChanged() {
             if (!this.departments.some((d) => String(d.id) === String(this.department))) this.department = '';
@@ -128,9 +137,9 @@ export function employeeForm(config) {
             const size = company.employees_count + 1;
             let basis;
             let gross;
-            if (this.payFrequency === 'daily') {
+            if (this.frequency === 'daily') {
                 basis = gross = num(this.dailyRate) * 30;
-            } else if (this.payFrequency === 'hourly') {
+            } else if (this.frequency === 'hourly') {
                 basis = gross = num(this.hourlyRate) * 8 * 30;
             } else {
                 basis = num(this.salary.basic?.monthly);

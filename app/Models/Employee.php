@@ -44,6 +44,7 @@ class Employee extends Model
             'can_punch_in_hybrid_mode' => 'boolean',
             'permanent_address_is_present' => 'boolean',
             'is_disabled' => 'boolean',
+            'follows_company_basis' => 'boolean',
             'no_of_kids' => 'integer',
             'hourly_rate' => 'decimal:2',
             'daily_rate' => 'decimal:2',

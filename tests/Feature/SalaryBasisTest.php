@@ -1,0 +1,174 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\SaveEmployee;
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\PayrollSetting;
+use App\Models\Position;
+use App\Models\Shift;
+use App\Models\User;
+use App\Services\Payroll\PayrollCalculator;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Configs › Payroll › Salary basis: a company pays monthly or daily and its
+ * employees follow it unless they have a pay frequency of their own. On the
+ * wage register, daily-rate employees are paid as on the daily wage sheets
+ * (Marico, GHCL, Micron and the other Thermax sites, October 2026 formulas).
+ */
+class SalaryBasisTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Company $company;
+
+    private PayrollSetting $setting;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->company = Company::factory()->create(['establishment_name' => 'Thermax Ltd C/O Marico Ltd']);
+        $this->setting = PayrollSetting::create([
+            'company_id' => $this->company->id, 'calculation_method' => 'wage_register', 'salary_basis' => 'daily',
+            'bonus_frequency' => 'monthly', 'esi_effect_on' => 'basic',
+        ]);
+    }
+
+    /** @param  array<string, float>  $salary  elements per day */
+    private function dailyEmployee(array $salary): Employee
+    {
+        $shift = Shift::factory()->for($this->company)->create([
+            'wo_ph_work_pay' => 'ot', 'pay_daily_rate_on_wo_ph' => false,
+            'ot_effect_on' => 'basic', 'ot_rate' => 'double', 'ph_ot_effect_on' => 'basic', 'ph_ot_rate' => 'double',
+        ]);
+        $employee = Employee::factory()->create([
+            'company_id' => $this->company->id, 'shift_id' => $shift->id, 'pay_frequency' => 'daily', 'daily_hour' => 8,
+            'position_id' => Position::factory()->for($this->company)->create(['name' => 'Helper', 'minimum_wage' => 513.50])->id,
+        ]);
+        foreach ($salary + ['bonus' => 8.33] as $element => $amount) {
+            $employee->salaryElements()->create(['element' => $element, 'monthly' => $amount, 'yearly' => 0]);
+        }
+
+        return $employee->fresh(['shift', 'salaryElements', 'position']);
+    }
+
+    /** October 2026, Sundays off, the first $present working days present with 8 hours and the given overtime on the 2nd. */
+    private function october(int $present, float $ot = 0): array
+    {
+        $days = [];
+        $worked = 0;
+        for ($day = CarbonImmutable::parse('2026-10-01'); $day->month === 10; $day = $day->addDay()) {
+            $status = $day->isSunday() ? 'WO' : ($worked++ < $present ? 'P' : 'A');
+            $days[$day->toDateString()] = [
+                'status' => $status, 'leavePaid' => false, 'holiday' => null,
+                'hours' => $status === 'P' ? 8.0 : 0.0, 'ot' => $day->day === 2 ? $ot : 0.0,
+            ];
+        }
+
+        return ['days' => $days, 'totals' => []];
+    }
+
+    private function amount(array $lines, string $key): float
+    {
+        return (float) collect($lines)->firstWhere('key', $key)['amount'];
+    }
+
+    public function test_a_daily_rate_employee_is_paid_as_on_the_daily_wage_sheet(): void
+    {
+        // Helper on ₹513.50 basic and ₹126.65 HRA a day, 25 days present, 10 hours overtime.
+        $employee = $this->dailyEmployee(['basic' => 513.50, 'hra' => 126.65]);
+        $result = app(PayrollCalculator::class)->calculate($employee, CarbonImmutable::parse('2026-10-01'), $this->october(25, 10), $this->setting, 7);
+
+        $this->assertEquals(25, $result['attendance']['paid_days'], 'week-offs are not paid on the daily sheets');
+        $this->assertEquals(12837.50, $this->amount($result['earnings'], 'basic'), '513.50 × 25');
+        $this->assertEquals(3166.25, $this->amount($result['earnings'], 'hra'));
+        $this->assertEquals(1069.36, $this->amount($result['earnings'], 'bonus'), '8.33% of the ₹513.50 minimum wage × 25');
+        $this->assertNull(collect($result['earnings'])->firstWhere('key', 'round_off'), 'daily wages are not rounded');
+        $this->assertEquals(1283.75, $this->amount($result['earnings'], 'overtime'), '10 hrs × 513.50 ÷ 8 × 2 = 128.375, not rounded');
+        $this->assertEquals(18356.86, $result['gross']);
+
+        $this->assertEquals(1541, $this->amount($result['deductions'], 'pf'), 'ROUNDUP(12% of 12,837.50)');
+        $this->assertEquals(106, $this->amount($result['deductions'], 'esi'), 'ROUND(0.75% of 12,837.50 + 1,283.75): basic ₹513.50 a day is under ₹808');
+        $this->assertEquals(200, $this->amount($result['deductions'], 'pt'));
+        $this->assertEquals(16509.86, $result['net'], 'net pay is not rounded');
+
+        $employerPf = $this->amount($result['employer'], 'employer_eps') + $this->amount($result['employer'], 'employer_epf') + $this->amount($result['employer'], 'employer_pf_admin');
+        $this->assertEquals(1669, $employerPf, 'ROUNDUP(13% of 12,837.50)');
+        $this->assertEquals(459, $this->amount($result['employer'], 'employer_esi'));
+    }
+
+    public function test_esi_stops_when_basic_per_day_is_over_808(): void
+    {
+        $employee = $this->dailyEmployee(['basic' => 820]);
+        $result = app(PayrollCalculator::class)->calculate($employee, CarbonImmutable::parse('2026-10-01'), $this->october(20), $this->setting, 7);
+
+        $this->assertNull(collect($result['deductions'])->firstWhere('key', 'esi'));
+        $this->assertEquals(1968, $this->amount($result['deductions'], 'pf'), '12% of ₹16,400');
+    }
+
+    public function test_the_pf_wage_ceiling_moved_to_25000_from_october_2026(): void
+    {
+        $this->assertEquals(15000, PayrollCalculator::pfWageCeiling(CarbonImmutable::parse('2026-09-01')));
+        $this->assertEquals(25000, PayrollCalculator::pfWageCeiling(CarbonImmutable::parse('2026-10-01')));
+
+        $employee = $this->dailyEmployee(['basic' => 900]);
+        $result = app(PayrollCalculator::class)->calculate($employee, CarbonImmutable::parse('2026-10-01'), $this->october(26), $this->setting, 7);
+        $this->assertEquals(2808, $this->amount($result['deductions'], 'pf'), '12% of ₹23,400, under the new ceiling');
+    }
+
+    public function test_employees_follow_the_company_basis_unless_they_have_their_own(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $following = Employee::factory()->create(['company_id' => $this->company->id, 'pay_frequency' => 'daily', 'follows_company_basis' => true]);
+        $own = Employee::factory()->create(['company_id' => $this->company->id, 'pay_frequency' => 'daily', 'follows_company_basis' => false]);
+
+        $this->put(route('configs.payroll.update', $this->company), [
+            'salary_structure' => 'old', 'calculation_method' => 'wage_register', 'salary_basis' => 'monthly', 'bonus_frequency' => 'monthly',
+            'tax_deduction' => 0, 'lwf_paid_by_company' => 0, 'pf_effect_on' => 'basic', 'esi_effect_on' => 'basic',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('monthly', $this->setting->fresh()->salary_basis);
+        $this->assertSame('monthly', $following->fresh()->pay_frequency, 'on "Company default"');
+        $this->assertSame('daily', $own->fresh()->pay_frequency, 'the per-employee override is kept');
+
+        $this->put(route('configs.payroll.update', $this->company), ['salary_basis' => 'weekly'] + [
+            'salary_structure' => 'old', 'bonus_frequency' => 'monthly', 'tax_deduction' => 0, 'lwf_paid_by_company' => 0, 'pf_effect_on' => 'basic', 'esi_effect_on' => 'basic',
+        ])->assertSessionHasErrors('salary_basis');
+    }
+
+    public function test_an_employee_saved_without_a_pay_frequency_follows_the_company(): void
+    {
+        $data = fn (?string $frequency) => ['company_id' => $this->company->id, 'pay_frequency' => $frequency, 'country' => 'India']
+            + Employee::factory()->make()->only(['first_name', 'last_name', 'email', 'phone', 'gender', 'date_of_birth', 'date_of_joining', 'country', 'status', 'employment_type']);
+
+        $following = app(SaveEmployee::class)(new Employee, $data(null));
+        $this->assertTrue($following->follows_company_basis);
+        $this->assertSame('daily', $following->pay_frequency, 'the company is on daily');
+
+        $own = app(SaveEmployee::class)(new Employee, $data('monthly'));
+        $this->assertFalse($own->follows_company_basis);
+        $this->assertSame('monthly', $own->pay_frequency);
+    }
+
+    public function test_the_page_offers_the_basis_and_compares_monthly_with_daily(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('configs.payroll', ['company' => $this->company->uuid]))->assertOk()
+            ->assertSee('Salary basis ?')
+            ->assertSeeInOrder(['Wage register (Form 17, as for Amneal) · Monthly', 'Wage register (Form 17, as for Amneal) · Daily'])
+            ->assertSee('Each element is a rate per day × paid days.');
+    }
+
+    public function test_every_daily_rule_is_a_known_rule(): void
+    {
+        foreach (config('salary_methods.methods') as $key => $method) {
+            $this->assertEmpty(array_diff_key($method['daily_rules'] ?? [], config('salary_methods.rules')), "{$key}'s daily rules");
+        }
+        $this->assertSame(['monthly', 'daily'], array_keys(config('salary_methods.bases')));
+    }
+}

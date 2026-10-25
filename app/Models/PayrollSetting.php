@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A company's payroll settings (Configs › Payroll).
  */
 #[Fillable([
-    'company_id', 'probation_period_months', 'notice_period_days', 'salary_structure', 'calculation_method', 'bonus_frequency',
+    'company_id', 'probation_period_months', 'notice_period_days', 'salary_structure', 'calculation_method', 'salary_basis', 'bonus_frequency',
     'tax_deduction', 'lwf_paid_by_company', 'pf_effect_on', 'esi_effect_on',
 ])]
 class PayrollSetting extends Model
@@ -22,6 +22,7 @@ class PayrollSetting extends Model
     protected $attributes = [
         'salary_structure' => 'old',
         'calculation_method' => 'standard',
+        'salary_basis' => 'monthly',
         'bonus_frequency' => 'yearly',
         'tax_deduction' => false,
         'lwf_paid_by_company' => false,
@@ -43,6 +44,12 @@ class PayrollSetting extends Model
     public function usesWageRegister(): bool
     {
         return $this->calculation_method === 'wage_register';
+    }
+
+    /** The company's salary basis, monthly or daily; what its employees follow unless they have their own. */
+    public static function basisFor(int $companyId): string
+    {
+        return static::where('company_id', $companyId)->value('salary_basis') ?? 'monthly';
     }
 
     public function company(): BelongsTo

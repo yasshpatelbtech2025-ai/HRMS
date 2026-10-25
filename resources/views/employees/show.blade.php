@@ -93,7 +93,7 @@
             __('Sub Department') => $e->subDepartment?->name,
             __('Designation') => $e->position?->name,
             __('Employee Type') => $e->employment_type?->label(),
-            __('Pay Frequency') => config('employee.pay_frequencies')[$e->pay_frequency] ?? '',
+            __('Pay Frequency') => (config('employee.pay_frequencies')[$e->pay_frequency] ?? '').($e->follows_company_basis ? ' ('.__('company default').')' : ''),
             __('Hourly Rate') => $e->hourly_rate,
             __('Daily Rate') => $e->daily_rate,
             __('Working Place') => config('employee.working_places')[$e->working_place] ?? '',

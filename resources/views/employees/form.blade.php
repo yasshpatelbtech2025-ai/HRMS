@@ -28,7 +28,7 @@
             'position' => (string) old('position_id', $e->position_id ?? ''),
             'officer' => (string) old('reporting_officer_id', $e->reporting_officer_id ?? ''),
             'shift' => (string) old('shift_id', $e->shift_id ?? ''),
-            'payFrequency' => old('pay_frequency', $e->pay_frequency ?? 'monthly'),
+            'payFrequency' => old('pay_frequency', ($e->follows_company_basis ?? true) ? '' : $e->pay_frequency),
             'hourlyRate' => old('hourly_rate', $e->hourly_rate ?? ''),
             'dailyRate' => old('daily_rate', $e->daily_rate ?? ''),
             'isDisabled' => (string) (int) old('is_disabled', $e->is_disabled ?? 0),
@@ -40,7 +40,7 @@
             'deductionsShown' => collect($deductionLabels)->keys()->filter($hasAmount)->values(),
         ];
         $lookups = [
-            'companies' => $companies->map(fn ($c) => ['id' => $c->id, 'employees_count' => $c->employees_count, 'structure' => $c->payrollSetting?->salary_structure ?? 'old']),
+            'companies' => $companies->map(fn ($c) => ['id' => $c->id, 'employees_count' => $c->employees_count, 'structure' => $c->payrollSetting?->salary_structure ?? 'old', 'basis' => $c->payrollSetting?->salary_basis ?? 'monthly']),
             'departments' => $departments,
             'subDepartments' => $subDepartments,
             'positions' => $positions,

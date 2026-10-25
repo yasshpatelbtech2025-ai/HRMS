@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Rules\AccessibleCompany;
 use App\Models\Company;
+use App\Models\Employee;
 use App\Models\PayrollRule;
 use App\Models\PayrollSetting;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,8 @@ class PayrollSettingController extends Controller
     public const STRUCTURES = ['old' => 'Old Structure', 'new' => 'New Structure'];
 
     public const BONUS_FREQUENCIES = ['yearly' => 'Yearly', 'monthly' => 'Monthly'];
+
+    public const SALARY_BASES = ['monthly' => 'Monthly', 'daily' => 'Daily'];
 
     public function index(Request $request): View
     {
@@ -44,6 +47,7 @@ class PayrollSettingController extends Controller
             'notice_period_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'salary_structure' => ['required', Rule::in(array_keys(self::STRUCTURES))],
             'calculation_method' => ['sometimes', 'required', Rule::in(array_keys(config('salary_methods.methods')))],
+            'salary_basis' => ['sometimes', 'required', Rule::in(array_keys(self::SALARY_BASES))],
             'bonus_frequency' => ['required', Rule::in(array_keys(self::BONUS_FREQUENCIES))],
             'tax_deduction' => ['required', 'boolean'],
             'lwf_paid_by_company' => ['required', 'boolean'],
@@ -51,7 +55,11 @@ class PayrollSettingController extends Controller
             'esi_effect_on' => ['required', Rule::in(array_keys(config('attendance.effect_on')))],
         ], [], ['probation_period_months' => 'probation period', 'notice_period_days' => 'notice period']);
 
-        PayrollSetting::updateOrCreate(['company_id' => $company->id], $data);
+        $setting = PayrollSetting::updateOrCreate(['company_id' => $company->id], $data);
+
+        // Employees without a pay frequency of their own follow the company's salary basis.
+        Employee::where('company_id', $company->id)->where('follows_company_basis', true)
+            ->where('pay_frequency', '!=', $setting->salary_basis)->update(['pay_frequency' => $setting->salary_basis]);
 
         return redirect()->route('configs.payroll', ['company' => $company->uuid])
             ->with('status', __('Payroll settings for :company saved.', ['company' => $company->establishment_name]));

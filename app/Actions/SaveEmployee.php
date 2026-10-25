@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Models\Company;
 use App\Models\Employee;
+use App\Models\PayrollSetting;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,12 @@ class SaveEmployee
             $employee->fill(Arr::except($data, [
                 'addresses', 'qualifications', 'experiences', 'family', 'salary', 'photo_data', ...array_keys(self::FILES),
             ]));
+
+            // No pay frequency of their own: the employee follows the company's salary basis (Configs › Payroll).
+            $employee->follows_company_basis = blank($data['pay_frequency'] ?? null);
+            if ($employee->follows_company_basis) {
+                $employee->pay_frequency = PayrollSetting::basisFor($companyId);
+            }
 
             if (! $employee->exists || $employee->isDirty('company_id')) {
                 $employee->employee_code = Employee::nextCodeFor($companyId);

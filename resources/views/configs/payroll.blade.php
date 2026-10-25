@@ -48,24 +48,50 @@
                 @method('PUT')
                 <h3 class="text-center text-xl font-semibold text-gray-900">{{ $company->establishment_name }}</h3>
 
-                {{-- The salary calculation method, with every method's rules side by side so HR can see how they differ. --}}
+                {{-- The salary basis (monthly or daily) and calculation method, with every method's rules side by side so HR can see how they differ. --}}
                 @php
                     $methods = config('salary_methods.methods');
+                    $bases = config('salary_methods.bases');
                     $chosen = $value('calculation_method') ?? 'standard';
+                    $chosenBasis = $value('salary_basis') ?? 'monthly';
+                    // A method with rules of its own for daily-rate staff is compared as a monthly and a daily column.
+                    $columns = collect($methods)->flatMap(fn ($method, $key) => isset($method['daily_rules'])
+                        ? [
+                            ['method' => $key, 'basis' => 'monthly', 'label' => __($method['label']).' · '.__('Monthly'), 'source' => $method['source'], 'rules' => $method['rules']],
+                            ['method' => $key, 'basis' => 'daily', 'label' => __($method['label']).' · '.__('Daily'), 'source' => null, 'rules' => $method['daily_rules'] + $method['rules']],
+                        ]
+                        : [['method' => $key, 'basis' => null, 'label' => __($method['label']), 'source' => $method['source'], 'rules' => $method['rules']]]);
+                    $selected = fn (array $column) => 'method === '.\Illuminate\Support\Js::from($column['method']).($column['basis'] ? ' && basis === '.\Illuminate\Support\Js::from($column['basis']) : '');
                 @endphp
-                <div x-data="{ method: @js($chosen) }" class="rounded-lg border border-gray-200 p-4">
-                    <label for="payroll-calculation_method" class="mb-2 block text-sm font-semibold text-gray-900">{{ __('Salary Calculation Method ?') }}</label>
-                    <select id="payroll-calculation_method" name="calculation_method" x-model="method" class="{{ $select }} max-w-md">
-                        @foreach ($methods as $key => $method)
-                            <option value="{{ $key }}" @selected($chosen === $key)>{{ __($method['label']) }}</option>
+                <div x-data="{ method: @js($chosen), basis: @js($chosenBasis) }" class="space-y-4 rounded-lg border border-gray-200 p-4">
+                    <div>
+                        <label for="payroll-salary_basis" class="mb-2 block text-sm font-semibold text-gray-900">{{ __('Salary basis ?') }}</label>
+                        <select id="payroll-salary_basis" name="salary_basis" x-model="basis" class="{{ $select }} max-w-md">
+                            @foreach ($bases as $key => $basis)
+                                <option value="{{ $key }}" @selected($chosenBasis === $key)>{{ __($basis['label']) }}</option>
+                            @endforeach
+                        </select>
+                        @foreach ($bases as $key => $basis)
+                            <p x-show="basis === @js($key)" @unless ($chosenBasis === $key) style="display: none" @endunless class="mt-2 text-sm text-gray-600">{{ __($basis['summary']) }}</p>
                         @endforeach
-                    </select>
-                    @foreach ($methods as $key => $method)
-                        <p x-show="method === @js($key)" @unless ($chosen === $key) style="display: none" @endunless class="mt-2 text-sm text-gray-600">{{ __($method['summary']) }}</p>
-                    @endforeach
-                    <x-input-error class="mt-1" :messages="$errors->get('calculation_method')" />
+                        <p class="mt-1 text-xs text-gray-500">{{ __('Employees on "Company default" follow this; an employee given a pay frequency of their own keeps it.') }}</p>
+                        <x-input-error class="mt-1" :messages="$errors->get('salary_basis')" />
+                    </div>
 
-                    <details class="mt-4" @if ($errors->has('calculation_method')) open @endif>
+                    <div>
+                        <label for="payroll-calculation_method" class="mb-2 block text-sm font-semibold text-gray-900">{{ __('Salary Calculation Method ?') }}</label>
+                        <select id="payroll-calculation_method" name="calculation_method" x-model="method" class="{{ $select }} max-w-md">
+                            @foreach ($methods as $key => $method)
+                                <option value="{{ $key }}" @selected($chosen === $key)>{{ __($method['label']) }}</option>
+                            @endforeach
+                        </select>
+                        @foreach ($methods as $key => $method)
+                            <p x-show="method === @js($key)" @unless ($chosen === $key) style="display: none" @endunless class="mt-2 text-sm text-gray-600">{{ __($method['summary']) }}</p>
+                        @endforeach
+                        <x-input-error class="mt-1" :messages="$errors->get('calculation_method')" />
+                    </div>
+
+                    <details @if ($errors->has('calculation_method')) open @endif>
                         <summary class="cursor-pointer text-sm font-medium text-brand-700">{{ __('Compare the methods') }}</summary>
                         <p class="mt-2 text-xs text-gray-500">{{ __('Highlighted rows are where the methods differ. Pick the method whose rules match the company\'s own wage sheet.') }}</p>
                         <div class="mt-3 overflow-x-auto">
@@ -73,22 +99,24 @@
                                 <thead class="bg-gray-50 text-left align-top text-gray-700">
                                     <tr>
                                         <th class="px-3 py-2 font-semibold">{{ __('Rule') }}</th>
-                                        @foreach ($methods as $key => $method)
-                                            <th class="min-w-56 px-3 py-2" x-bind:class="method === @js($key) && 'bg-brand-50'">
-                                                <span class="block font-semibold text-gray-900">{{ __($method['label']) }}</span>
-                                                @if ($method['source'])
-                                                    <span class="block text-xs font-normal text-gray-500">{{ __('From :sheet', ['sheet' => $method['source']]) }}</span>
+                                        @foreach ($columns as $column)
+                                            <th class="min-w-56 px-3 py-2" x-bind:class="{{ $selected($column) }} && 'bg-brand-50'">
+                                                <span class="block font-semibold text-gray-900">{{ $column['label'] }}</span>
+                                                @if ($column['source'])
+                                                    <span class="block text-xs font-normal text-gray-500">{{ __('From :sheet', ['sheet' => $column['source']]) }}</span>
                                                 @endif
-                                                <span class="block text-xs font-normal text-gray-500">
-                                                    {{ __('Used by: :companies', ['companies' => ($methodCompanies[$key] ?? collect())->implode(', ') ?: __('no company yet')]) }}
-                                                </span>
+                                                @unless ($column['basis'] === 'daily')
+                                                    <span class="block text-xs font-normal text-gray-500">
+                                                        {{ __('Used by: :companies', ['companies' => ($methodCompanies[$column['method']] ?? collect())->implode(', ') ?: __('no company yet')]) }}
+                                                    </span>
+                                                @endunless
                                             </th>
                                         @endforeach
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-gray-100 align-top">
                                     @foreach (config('salary_methods.rules') as $rule => $ruleLabel)
-                                        @php $differs = collect($methods)->pluck("rules.{$rule}")->unique()->count() > 1; @endphp
+                                        @php $differs = $columns->pluck("rules.{$rule}")->unique()->count() > 1; @endphp
                                         <tr @class(['bg-amber-50' => $differs])>
                                             <th class="whitespace-nowrap px-3 py-2 text-left font-medium text-gray-900">
                                                 {{ __($ruleLabel) }}
@@ -96,8 +124,8 @@
                                                     <span class="inline-block rounded bg-white px-2 text-xs font-medium uppercase tracking-wide text-amber-800 ring-1 ring-amber-200">{{ __('Differs') }}</span>
                                                 @endif
                                             </th>
-                                            @foreach ($methods as $key => $method)
-                                                <td class="px-3 py-2 text-gray-700" x-bind:class="method === @js($key) && 'bg-brand-50'">{{ __($method['rules'][$rule] ?? '-') }}</td>
+                                            @foreach ($columns as $column)
+                                                <td class="px-3 py-2 text-gray-700" x-bind:class="{{ $selected($column) }} && 'bg-brand-50'">{{ __($column['rules'][$rule] ?? '-') }}</td>
                                             @endforeach
                                         </tr>
                                     @endforeach
