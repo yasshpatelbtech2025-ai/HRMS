@@ -121,7 +121,6 @@ class EmployeeRequest extends FormRequest
             'daily_rate' => $money,
             'daily_hour' => ['nullable', 'numeric', 'min:0', 'max:24'],
             'tax_regime' => ['nullable', Rule::in(array_keys(config('employee.tax_regimes')))],
-            'monthly_salary_calculation' => ['nullable', Rule::in(array_keys(config('employee.monthly_salary_calculations')))],
             'weekly_leave_day' => ['nullable', Rule::in(array_keys(config('employee.weekdays')))],
             'salary' => ['nullable', 'array:'.implode(',', array_keys($this->salaryElements()))],
 
@@ -141,6 +140,7 @@ class EmployeeRequest extends FormRequest
         }
 
         foreach (array_keys($this->salaryElements()) as $element) {
+            $rules["salary.{$element}.daily"] = $money;
             $rules["salary.{$element}.monthly"] ??= $money;
             $rules["salary.{$element}.yearly"] = $money;
         }

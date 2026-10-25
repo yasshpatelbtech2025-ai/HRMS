@@ -49,9 +49,10 @@ class SalaryBasisTest extends TestCase
             'company_id' => $this->company->id, 'shift_id' => $shift->id, 'pay_frequency' => 'daily', 'daily_hour' => 8,
             'position_id' => Position::factory()->for($this->company)->create(['name' => 'Helper', 'minimum_wage' => 513.50])->id,
         ]);
-        foreach ($salary + ['bonus' => 8.33] as $element => $amount) {
-            $employee->salaryElements()->create(['element' => $element, 'monthly' => $amount, 'yearly' => 0]);
+        foreach ($salary as $element => $amount) {
+            $employee->salaryElements()->create(['element' => $element, 'daily' => $amount]);
         }
+        $employee->salaryElements()->create(['element' => 'bonus', 'monthly' => 8.33, 'yearly' => 0]);
 
         return $employee->fresh(['shift', 'salaryElements', 'position']);
     }
@@ -152,6 +153,45 @@ class SalaryBasisTest extends TestCase
         $own = app(SaveEmployee::class)(new Employee, $data('monthly'));
         $this->assertFalse($own->follows_company_basis);
         $this->assertSame('monthly', $own->pay_frequency);
+    }
+
+    public function test_daily_staff_enter_daily_amounts_and_monthly_staff_monthly_ones(): void
+    {
+        $data = fn (string $frequency, array $salary) => ['company_id' => $this->company->id, 'pay_frequency' => $frequency, 'country' => 'India', 'salary' => $salary]
+            + Employee::factory()->make()->only(['first_name', 'last_name', 'email', 'phone', 'gender', 'date_of_birth', 'date_of_joining', 'status', 'employment_type']);
+
+        // Daily: the day's amount is kept; monthly is × 26 and yearly × 12. Bonus stays a %.
+        $daily = app(SaveEmployee::class)(new Employee, $data('daily', [
+            'basic' => ['daily' => '513.50', 'monthly' => '1', 'yearly' => '1'], 'bonus' => ['monthly' => '8.33'],
+        ]))->salaryElements->keyBy('element');
+        $this->assertEquals([513.5, 13351, 160212], [(float) $daily['basic']->daily, (float) $daily['basic']->monthly, (float) $daily['basic']->yearly]);
+        $this->assertEquals([0, 8.33], [(float) $daily['bonus']->daily, (float) $daily['bonus']->monthly]);
+
+        // Monthly: the month's amount is kept; daily is ÷ 26.
+        $monthly = app(SaveEmployee::class)(new Employee, $data('monthly', [
+            'hra' => ['daily' => '999', 'monthly' => '10370.93', 'yearly' => ''],
+        ]))->salaryElements->keyBy('element');
+        $this->assertEquals([398.8819, 10370.93, 124451.16], [(float) $monthly['hra']->daily, (float) $monthly['hra']->monthly, (float) $monthly['hra']->yearly]);
+    }
+
+    public function test_an_employee_moved_from_monthly_to_daily_is_paid_the_daily_amount(): void
+    {
+        $employee = $this->dailyEmployee([]);
+        $employee->salaryElements()->create(['element' => 'basic', 'monthly' => 13351, 'yearly' => 160212]);
+        $employee->update(['pay_frequency' => 'daily']);
+
+        $result = app(PayrollCalculator::class)->calculate($employee->fresh(['shift', 'salaryElements', 'position']), CarbonImmutable::parse('2026-10-01'), $this->october(26), $this->setting, 7);
+        $this->assertEquals(13351, $this->amount($result['earnings'], 'basic'), '₹13,351 a month is ₹513.50 a day × 26 days');
+    }
+
+    public function test_the_salary_info_has_a_daily_column_and_no_calculation_type(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('employees.create'))->assertOk()
+            ->assertSeeInOrder(['Salary structure:', 'Daily (value)', 'Monthly (value)', 'Yearly (value)'])
+            ->assertSee('salary[basic][daily]', false)
+            ->assertDontSee('Monthly salary calculation type');
     }
 
     public function test_the_page_offers_the_basis_and_compares_monthly_with_daily(): void

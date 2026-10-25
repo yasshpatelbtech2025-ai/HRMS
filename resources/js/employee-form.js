@@ -11,7 +11,11 @@ const NEW_STRUCTURE_ELEMENTS = ['basic', 'allowance', 'bonus'];
 
 const ADDRESS_FIELDS = ['address_line_1', 'address_line_2', 'city', 'village', 'taluka', 'district', 'state', 'country'];
 
+// Working days in a month: a daily amount × 26 = the monthly amount.
+const WORKING_DAYS = 26;
+
 const round2 = (value) => Math.round(value * 100) / 100;
+const round4 = (value) => Math.round(value * 10000) / 10000;
 const num = (value) => parseFloat(value) || 0;
 
 export function employeeForm(config) {
@@ -104,17 +108,29 @@ export function employeeForm(config) {
                 shown.push(element);
             } else {
                 shown.splice(index, 1);
-                this.salary[element] = { monthly: '', yearly: '' };
+                this.salary[element] = { daily: '', monthly: '', yearly: '' };
             }
+        },
+        // Daily, monthly and yearly amounts move together: monthly = daily × 26 working days, yearly = monthly × 12.
+        // Gross elements other than bonus (a percentage of basic) have a daily amount.
+        hasDaily(element) {
+            return element !== 'bonus' && element in this.grossLabels;
+        },
+        dailyChanged(element) {
+            const daily = this.salary[element].daily;
+            this.salary[element].monthly = daily === '' ? '' : round2(num(daily) * WORKING_DAYS);
+            this.salary[element].yearly = daily === '' ? '' : round2(num(daily) * WORKING_DAYS * 12);
         },
         monthlyChanged(element) {
             if (element === 'bonus') return; // a percentage of basic
             const monthly = this.salary[element].monthly;
             this.salary[element].yearly = monthly === '' ? '' : round2(num(monthly) * 12);
+            if (this.hasDaily(element)) this.salary[element].daily = monthly === '' ? '' : round4(num(monthly) / WORKING_DAYS);
         },
         yearlyChanged(element) {
             const yearly = this.salary[element].yearly;
             this.salary[element].monthly = yearly === '' ? '' : round2(num(yearly) / 12);
+            if (this.hasDaily(element)) this.salary[element].daily = yearly === '' ? '' : round4(num(yearly) / 12 / WORKING_DAYS);
         },
 
         get grossMonthly() {
@@ -127,8 +143,9 @@ export function employeeForm(config) {
          * 20; ESI 0.75% of gross when gross is ₹21,000 or less, organisations
          * over 10; Prof Tax ₹200 when gross is ₹12,000 or more, organisations
          * over 20; LWF ₹6 in June and December, organisations over 10. Daily
-         * and hourly rates are converted to a month of 30 days (8 hours a day
-         * for hourly).
+         * salary elements are already a month of 26 days; a bare daily or
+         * hourly rate is converted to a month of 30 days (8 hours a day for
+         * hourly).
          */
         get statutory() {
             const company = this.lookups.companies.find((c) => String(c.id) === String(this.company));
@@ -137,7 +154,7 @@ export function employeeForm(config) {
             const size = company.employees_count + 1;
             let basis;
             let gross;
-            if (this.frequency === 'daily') {
+            if (this.frequency === 'daily' && !num(this.salary.basic?.monthly)) {
                 basis = gross = num(this.dailyRate) * 30;
             } else if (this.frequency === 'hourly') {
                 basis = gross = num(this.hourlyRate) * 8 * 30;

@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Models\Company;
 use App\Models\Employee;
+use App\Models\EmployeeSalaryElement;
 use App\Models\PayrollSetting;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -166,6 +167,15 @@ class SaveEmployee
         $employee->salaryElements()->delete();
 
         foreach ($elements as $element => $amounts) {
+            // A daily-rate employee's salary is entered per day; monthly and yearly follow (× 26, × 12).
+            if ($employee->pay_frequency === 'daily' && EmployeeSalaryElement::hasDailyAmount($element) && filled($amounts['daily'] ?? null)) {
+                if ((float) $amounts['daily'] > 0) {
+                    $employee->salaryElements()->create(['element' => $element, 'daily' => (float) $amounts['daily']]);
+                }
+
+                continue;
+            }
+
             $monthly = (float) ($amounts['monthly'] ?? 0);
             // Bonus is a percentage of basic, so it has no yearly amount.
             $yearly = match (true) {

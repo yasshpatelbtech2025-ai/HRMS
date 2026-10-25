@@ -3,6 +3,7 @@
 namespace App\Services\Payroll;
 
 use App\Models\Employee;
+use App\Models\EmployeeSalaryElement;
 use App\Models\Loan;
 use App\Models\PayrollRule;
 use App\Models\PayrollSetting;
@@ -132,7 +133,10 @@ class PayrollCalculator
         $daily = $register && $employee->pay_frequency === 'daily'; // the daily wage sheets' rules
         $shift = $employee->shift;
         $elements = $employee->salaryElements->keyBy('element');
-        $monthly = fn (string $e) => (float) ($elements[$e]->monthly ?? 0);
+        // An element's amount: per day for daily-rate employees (their elements' daily amounts),
+        // otherwise per month. Bonus is a % either way.
+        $perDay = $employee->pay_frequency === 'daily';
+        $monthly = fn (string $e) => (float) ($perDay && EmployeeSalaryElement::hasDailyAmount($e) ? ($elements[$e]->daily ?? 0) : ($elements[$e]->monthly ?? 0));
         $daysInMonth = $month->daysInMonth;
         $days = collect($attendance['days']);
 

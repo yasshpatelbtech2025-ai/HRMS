@@ -46,7 +46,6 @@ class EmployeeImport
         'Daily rate' => 'daily_rate',
         'Hourly rate' => 'hourly_rate',
         'Daily hour *' => 'daily_hour',
-        'Monthly salary calculation type *' => 'monthly_salary_calculation',
         'Weekly leave day *' => 'weekly_leave_day',
     ];
 
@@ -160,7 +159,6 @@ class EmployeeImport
             'hourly_rate' => $row['hourly_rate'] ?? null,
             'daily_hour' => $row['daily_hour'] ?? null,
             'tax_regime' => 'new',
-            'monthly_salary_calculation' => $lookup(array_map(fn ($label) => Str::before($label, ' —'), config('employee.monthly_salary_calculations')), $row['monthly_salary_calculation'] ?? null),
             'weekly_leave_day' => $lookup(config('employee.weekdays'), $row['weekly_leave_day'] ?? null),
             'permanent_address_is_present' => false,
             'is_disabled' => false,
@@ -189,7 +187,6 @@ class EmployeeImport
             'Gender' => array_map(fn ($g) => $g->label(), Gender::cases()),
             'Blood Group' => config('employee.blood_groups'),
             'Pay frequency' => array_values(config('employee.pay_frequencies')),
-            'Monthly salary calculation type' => array_map(fn ($label) => Str::before($label, ' —'), array_values(config('employee.monthly_salary_calculations'))),
             'Weekly leave day' => array_values(config('employee.weekdays')),
         ];
     }

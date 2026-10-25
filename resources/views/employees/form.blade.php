@@ -11,6 +11,7 @@
         $deductionLabels = config('employee.deduction_elements');
         $savedSalary = $e->relationLoaded('salaryElements') ? $e->salaryElements->keyBy('element') : collect();
         $salary = collect($grossLabels + $deductionLabels)->map(fn ($label, $key) => [
+            'daily' => old("salary.{$key}.daily", (float) ($savedSalary[$key]->daily ?? 0) ? (string) (float) $savedSalary[$key]->daily : ''),
             'monthly' => old("salary.{$key}.monthly", $savedSalary[$key]->monthly ?? ''),
             'yearly' => old("salary.{$key}.yearly", $key === 'bonus' ? '' : ($savedSalary[$key]->yearly ?? '')),
         ]);
