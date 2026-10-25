@@ -191,7 +191,8 @@ class SalaryBasisTest extends TestCase
         $this->get(route('employees.create'))->assertOk()
             ->assertSeeInOrder(['Salary structure:', 'Daily (value)', 'Monthly (value)', 'Yearly (value)'])
             ->assertSee('salary[basic][daily]', false)
-            ->assertDontSee('Monthly salary calculation type');
+            ->assertDontSee('Monthly salary calculation type')
+            ->assertDontSee('Select Deduction Elements')->assertDontSee('salary[vpf]', false);
     }
 
     public function test_the_page_offers_the_basis_and_compares_monthly_with_daily(): void

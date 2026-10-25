@@ -2,7 +2,7 @@
  * Alpine components for the Add / Edit employee form.
  *
  * employeeForm: company-dependent pickers, address copying, experience rows
- * and the salary structure with its statutory deduction preview.
+ * and the salary structure.
  * photoCapture: choose or take the profile photo, compressed in the browser.
  */
 
@@ -23,7 +23,6 @@ export function employeeForm(config) {
         ...config.state,
         lookups: config.lookups,
         grossLabels: config.grossLabels,
-        deductionLabels: config.deductionLabels,
         grossSalaryElements: config.grossSalaryElements,
 
         get departments() {
@@ -96,10 +95,10 @@ export function employeeForm(config) {
             return this.lookups.companies.find((c) => String(c.id) === String(this.company))?.structure === 'new';
         },
         offered(element) {
-            return !this.newStructure || NEW_STRUCTURE_ELEMENTS.includes(element) || element in this.deductionLabels;
+            return !this.newStructure || NEW_STRUCTURE_ELEMENTS.includes(element);
         },
         isShown(element) {
-            return element === 'basic' || this.grossShown.includes(element) || this.deductionsShown.includes(element);
+            return element === 'basic' || this.grossShown.includes(element);
         },
         toggleElement(list, element) {
             const shown = this[list];
@@ -135,45 +134,6 @@ export function employeeForm(config) {
 
         get grossMonthly() {
             return this.grossSalaryElements.reduce((sum, element) => sum + num(this.salary[element]?.monthly), 0);
-        },
-
-        /**
-         * Employee-side statutory deductions, as Payroll works them out: PF
-         * 12% of basic when basic is ₹15,000 or less, for organisations over
-         * 20; ESI 0.75% of gross when gross is ₹21,000 or less, organisations
-         * over 10; Prof Tax ₹200 when gross is ₹12,000 or more, organisations
-         * over 20; LWF ₹6 in June and December, organisations over 10. Daily
-         * salary elements are already a month of 26 days; a bare daily or
-         * hourly rate is converted to a month of 30 days (8 hours a day for
-         * hourly).
-         */
-        get statutory() {
-            const company = this.lookups.companies.find((c) => String(c.id) === String(this.company));
-            if (!company) return null;
-
-            const size = company.employees_count + 1;
-            let basis;
-            let gross;
-            if (this.frequency === 'daily' && !num(this.salary.basic?.monthly)) {
-                basis = gross = num(this.dailyRate) * 30;
-            } else if (this.frequency === 'hourly') {
-                basis = gross = num(this.hourlyRate) * 8 * 30;
-            } else {
-                basis = num(this.salary.basic?.monthly);
-                gross = this.grossMonthly;
-            }
-
-            const pf = size > 20 && basis <= 15000 ? Math.round(basis * 0.12) : 0;
-            const esi = size > 10 && gross <= 21000 ? Math.ceil(gross * 0.0075) : 0;
-            const pt = size > 20 && gross >= 12000 ? 200 : 0;
-            const lwf = size > 10 ? 12 : 0; // ₹6 in June and December
-
-            return [
-                { label: 'PF', monthly: pf, yearly: pf * 12 },
-                { label: 'Employee State Insurance (ESI)', monthly: esi, yearly: esi * 12 },
-                { label: 'PROF TAX', monthly: pt, yearly: pt * 12 },
-                { label: 'LABOUR WELFARE FUND', monthly: lwf / 12, yearly: lwf },
-            ];
         },
 
         money(value) {

@@ -8,9 +8,8 @@
         $editing = $e->exists;
         $addressTypes = config('employee.address_types');
         $grossLabels = config('employee.gross_elements');
-        $deductionLabels = config('employee.deduction_elements');
         $savedSalary = $e->relationLoaded('salaryElements') ? $e->salaryElements->keyBy('element') : collect();
-        $salary = collect($grossLabels + $deductionLabels)->map(fn ($label, $key) => [
+        $salary = collect($grossLabels)->map(fn ($label, $key) => [
             'daily' => old("salary.{$key}.daily", (float) ($savedSalary[$key]->daily ?? 0) ? (string) (float) $savedSalary[$key]->daily : ''),
             'monthly' => old("salary.{$key}.monthly", $savedSalary[$key]->monthly ?? ''),
             'yearly' => old("salary.{$key}.yearly", $key === 'bonus' ? '' : ($savedSalary[$key]->yearly ?? '')),
@@ -38,7 +37,6 @@
             'experiences' => array_values($experiences ?: [['company_name' => '', 'designation' => '', 'salary' => '', 'total_years_worked' => '', 'reason_of_leaving' => '']]),
             'salary' => $salary,
             'grossShown' => collect($grossLabels)->keys()->reject(fn ($k) => $k === 'basic')->filter($hasAmount)->values(),
-            'deductionsShown' => collect($deductionLabels)->keys()->filter($hasAmount)->values(),
         ];
         $lookups = [
             'companies' => $companies->map(fn ($c) => ['id' => $c->id, 'employees_count' => $c->employees_count, 'structure' => $c->payrollSetting?->salary_structure ?? 'old', 'basis' => $c->payrollSetting?->salary_basis ?? 'monthly']),
@@ -69,7 +67,7 @@
     @endif
 
     <form method="POST" action="{{ $editing ? route('employees.update', $e) : route('employees.store') }}" enctype="multipart/form-data" novalidate
-          x-data="employeeForm(@js(['state' => $state, 'lookups' => $lookups, 'grossLabels' => $grossLabels, 'deductionLabels' => $deductionLabels, 'grossSalaryElements' => config('employee.gross_salary_elements')]))"
+          x-data="employeeForm(@js(['state' => $state, 'lookups' => $lookups, 'grossLabels' => $grossLabels, 'grossSalaryElements' => config('employee.gross_salary_elements')]))"
           class="space-y-4">
         @csrf
         @if ($editing)

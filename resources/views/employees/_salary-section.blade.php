@@ -1,6 +1,6 @@
 {{--
     Salary info section of the employee form. Expects the employeeForm
-    Alpine scope plus $e, $grossLabels, $deductionLabels, $cell.
+    Alpine scope plus $e, $grossLabels, $cell.
 --}}
 <x-form-section :title="__('Salary info')" :fields="['pay_frequency', 'hourly_rate', 'daily_rate', 'daily_hour', 'tax_regime', 'weekly_leave_day', 'salary']">
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -27,7 +27,8 @@
     <p class="mt-1 text-xs text-gray-500" x-show="frequency === 'daily'">{{ __('Enter the daily amounts; monthly (× 26 working days) and yearly (× 12) follow.') }}</p>
     <p class="mt-1 text-xs text-gray-500" x-show="frequency !== 'daily'" style="display: none;">{{ __('Enter the monthly (or yearly) amounts; daily (÷ 26 working days) follows.') }}</p>
 
-    @foreach ([['grossShown', $grossLabels, __('Select Gross Elements'), __('Element'), __('Monthly (value)'), __('Yearly (value)')], ['deductionsShown', $deductionLabels, __('Select Deduction Elements'), __('Element'), __('Monthly (% value)'), __('Yearly (% value)')]] as [$list, $labels, $pickerLabel, $headElement, $headMonthly, $headYearly])
+    {{-- Deductions (PF, ESI, Prof Tax, LWF, advances, loans…) are worked out when payroll is run, not entered here. --}}
+    @foreach ([['grossShown', $grossLabels, __('Select Gross Elements'), __('Element'), __('Monthly (value)'), __('Yearly (value)')]] as [$list, $labels, $pickerLabel, $headElement, $headMonthly, $headYearly])
         <div class="mt-3" x-data="{ picking: false }">
             <div class="relative inline-block">
                 <button type="button" x-on:click="picking = ! picking" x-on:click.outside="picking = false" :aria-expanded="picking"
@@ -57,17 +58,6 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
-                        @if ($list === 'deductionsShown')
-                            {{-- Statutory deductions are worked out from the company size and salary. --}}
-                            <template x-for="row in (statutory || [])" :key="row.label">
-                                <tr class="text-gray-600">
-                                    <td class="px-3 py-2" x-text="row.label"></td>
-                                    <td class="px-3 py-2" x-text="money(row.monthly)"></td>
-                                    <td class="px-3 py-2" x-text="money(row.yearly)"></td>
-                                </tr>
-                            </template>
-                            <tr x-show="! statutory"><td colspan="3" class="px-3 py-2 text-xs text-gray-500">{{ __('Choose a company to see PF, ESI, Prof Tax and LWF.') }}</td></tr>
-                        @endif
                         @foreach ($labels as $key => $label)
                             <tr x-show="isShown(@js($key))" @if ($key !== 'basic') style="display: none;" @endif>
                                 <td class="px-3 py-2 font-medium text-gray-700">
