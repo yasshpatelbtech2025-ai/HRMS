@@ -41,7 +41,7 @@ class JoiningFormTest extends TestCase
             'gender' => 'male', 'email' => 'ravi@example.com', 'phone' => '9876543210',
             'date_of_birth' => '1998-05-12', 'marital_status' => 'married', 'country' => 'India',
             'permanent_address_is_present' => '1',
-            'addresses' => ['present' => ['address_line_1' => '4 Gandhi Nagar', 'village' => 'Dahej', 'district' => 'Bharuch', 'state' => 'Gujarat']],
+            'addresses' => ['present' => ['address_line_1' => '4 Gandhi Nagar', 'city' => 'Bharuch', 'village' => 'Dahej', 'district' => 'Bharuch', 'state' => 'Gujarat']],
             'aadhar_card_no' => '1234 5678 9012', 'pan_card_no' => 'abcde1234f', 'uan_code' => '100200300400',
             'ip_number' => '3100123456', 'nominee_name' => 'Sita Patel', 'nominee_relationship' => 'Spouse',
             'photo' => UploadedFile::fake()->image('me.jpg', 120, 150),
@@ -107,6 +107,28 @@ class JoiningFormTest extends TestCase
             ->assertSessionDoesntHaveErrors(['company_id', 'date_of_joining']);
 
         $this->assertSame(0, JoiningForm::count());
+    }
+
+    public function test_the_joining_form_needs_the_permanent_address(): void
+    {
+        $token = $this->link();
+        $this->get(route('joining.create', $token))->assertSee(':required="! permanentSame"', false);
+
+        // Not the same as present: the permanent address itself is needed.
+        $this->post(route('joining.store', $token), $this->payload(['permanent_address_is_present' => '0']))
+            ->assertSessionHasErrors(['addresses.permanent.address_line_1', 'addresses.permanent.city', 'addresses.permanent.district', 'addresses.permanent.state'])
+            ->assertSessionDoesntHaveErrors('addresses.permanent.village');
+
+        // The same as present: the present address is needed.
+        $this->post(route('joining.store', $token), $this->payload(['addresses' => ['present' => ['address_line_1' => '', 'city' => '', 'state' => '']]]))
+            ->assertSessionHasErrors(['addresses.present.address_line_1', 'addresses.present.city', 'addresses.present.state'])
+            ->assertSessionDoesntHaveErrors('addresses.permanent.city');
+        $this->assertSame(0, JoiningForm::count());
+
+        $this->post(route('joining.store', $token), $this->payload(['permanent_address_is_present' => '0',
+            'addresses' => ['permanent' => ['address_line_1' => '12 Main Road', 'city' => 'Surat', 'district' => 'Surat', 'state' => 'Gujarat']]]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Surat', JoiningForm::sole()->data['addresses']['permanent']['city']);
     }
 
     public function test_hr_adds_a_new_joiner_as_an_employee(): void

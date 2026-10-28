@@ -160,7 +160,7 @@
 
         {{-- 3. Address info --}}
         @if ($shows(['addresses.present', 'addresses.permanent', 'permanent_address_is_present']))
-        <x-form-section :title="__('Address info')" :fields="['addresses.present', 'addresses.permanent', 'permanent_address_is_present']">
+        <x-form-section :title="__('Address info')" :required="$public" :fields="['addresses.present', 'addresses.permanent', 'permanent_address_is_present']">
             @foreach (['present', 'permanent'] as $type)
                 <div @class(['mt-6 border-t border-gray-100 pt-5' => $type === 'permanent'])>
                     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -173,7 +173,9 @@
                             </label>
                         @endif
                     </div>
-                    @include('employees._address-fields', ['type' => $type, 'readonly' => $type === 'permanent' ? 'permanentSame' : 'false'])
+                    {{-- The joining form needs the permanent address: the present one's fields when it is the same. --}}
+                    @include('employees._address-fields', ['type' => $type, 'readonly' => $type === 'permanent' ? 'permanentSame' : 'false',
+                        'required' => $public ? \App\Http\Requests\JoiningFormRequest::REQUIRED_ADDRESS_FIELDS : [], 'requiredWhen' => $type === 'present' ? 'permanentSame' : '! permanentSame'])
                 </div>
             @endforeach
         </x-form-section>
