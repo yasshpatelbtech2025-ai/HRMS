@@ -1,0 +1,193 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\JoiningForm;
+use App\Models\JoiningLink;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class JoiningFormTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $hr;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        $this->hr = User::factory()->create();
+    }
+
+    private function link(): string
+    {
+        return JoiningLink::renew($this->hr->id)->token;
+    }
+
+    /**
+     * Everything a new employee fills in on the joining form.
+     */
+    private function payload(array $overrides = []): array
+    {
+        return array_replace_recursive([
+            'first_name' => 'Ravi', 'middle_name' => 'Kumar', 'last_name' => 'Patel',
+            'gender' => 'male', 'email' => 'ravi@example.com', 'phone' => '9876543210',
+            'date_of_birth' => '1998-05-12', 'marital_status' => 'married', 'country' => 'India',
+            'permanent_address_is_present' => '1',
+            'addresses' => ['present' => ['address_line_1' => '4 Gandhi Nagar', 'village' => 'Dahej', 'district' => 'Bharuch', 'state' => 'Gujarat']],
+            'aadhar_card_no' => '1234 5678 9012', 'pan_card_no' => 'abcde1234f', 'uan_code' => '100200300400',
+            'ip_number' => '3100123456', 'nominee_name' => 'Sita Patel', 'nominee_relationship' => 'Spouse',
+            'uan_document' => UploadedFile::fake()->create('uan.pdf', 50, 'application/pdf'),
+            'nominee_document' => UploadedFile::fake()->create('nominee.pdf', 50, 'application/pdf'),
+            'bank_name' => 'SBI', 'account_number' => '00112233445566', 'ifsc_code' => 'sbin0001234',
+            'blood_group' => 'O+', 'is_disabled' => '0',
+            'qualifications' => ['12th' => ['school' => 'GSEB', 'passing_year' => '2016', 'percentage' => '68']],
+            'job_status' => 'experience',
+            'experiences' => [['company_name' => 'Acme Chem', 'designation' => 'Helper', 'total_years_worked' => '3']],
+            'family' => ['spouse' => ['full_name' => 'Sita Patel']],
+        ], $overrides);
+    }
+
+    public function test_the_form_opens_only_with_the_current_link(): void
+    {
+        $this->get('/join/'.str_repeat('a', 40))->assertNotFound();
+
+        $old = $this->link();
+        $new = $this->link();
+
+        $this->get(route('joining.create', $old))->assertNotFound();
+        $this->post(route('joining.store', $old), $this->payload())->assertForbidden();
+        $this->get(route('joining.create', $new))->assertOk()
+            ->assertSeeInOrder(['Basic Info', 'Address info', 'Employee Docs', 'Statutory Info', 'Bank Info', 'Medical Info', 'Qualification details', 'Family Detail'])
+            ->assertDontSee('Salary info')
+            ->assertDontSee('name="company_id"', false)
+            ->assertDontSee('name="date_of_joining"', false)
+            ->assertDontSee('name="nfc_card_no"', false);
+    }
+
+    public function test_a_new_employee_sends_their_details(): void
+    {
+        $token = $this->link();
+
+        $this->post(route('joining.store', $token), $this->payload())
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('joining.done', $token));
+
+        $form = JoiningForm::sole();
+        $this->assertNull($form->employee_id);
+        $this->assertSame('Ravi Kumar Patel', $form->full_name);
+        $this->assertSame('123456789012', $form->data['aadhar_card_no']);
+        $this->assertSame('ABCDE1234F', $form->data['pan_card_no']);
+        $this->assertArrayNotHasKey('company_id', $form->data);
+        Storage::disk('local')->assertExists($form->files['uan_document']);
+        Storage::disk('local')->assertExists($form->files['nominee_document']);
+
+        // Identity and bank numbers are not stored readable.
+        $this->assertStringNotContainsString('123456789012', DB::table('joining_forms')->value('data'));
+
+        $this->get(route('joining.done', $token))->assertOk()->assertSee('Thank you');
+    }
+
+    public function test_the_joining_form_has_the_add_employee_checks(): void
+    {
+        $this->post(route('joining.store', $this->link()), $this->payload(['pan_card_no' => '123', 'ifsc_code' => 'X', 'uan_document' => null, 'company_id' => 99]))
+            ->assertSessionHasErrors(['pan_card_no', 'ifsc_code', 'uan_document'])
+            ->assertSessionDoesntHaveErrors(['company_id', 'date_of_joining']);
+
+        $this->assertSame(0, JoiningForm::count());
+    }
+
+    public function test_hr_adds_a_new_joiner_as_an_employee(): void
+    {
+        $company = Company::factory()->create();
+        $this->post(route('joining.store', $this->link()), $this->payload());
+        $form = JoiningForm::sole();
+
+        $this->actingAs($this->hr);
+        $this->get(route('employees.joiners'))->assertOk()->assertSee('Ravi Kumar Patel')->assertSee('Add as employee');
+
+        // Add employee opens with their details filled in.
+        $this->get(route('employees.create', ['joining' => $form->uuid]))->assertOk()
+            ->assertSee('value="Ravi"', false)
+            ->assertSee('value="ABCDE1234F"', false)
+            ->assertSee('name="joining_form" value="'.$form->uuid.'"', false)
+            ->assertSee(route('employees.joiners.file', [$form, 'uan_document']), false);
+
+        // HR adds the company, joining date and salary; the documents come from the joining form.
+        $submitted = collect($form->data)->except(['uan_document', 'nominee_document'])->all() + [
+            'joining_form' => $form->uuid, 'company_id' => $company->id, 'date_of_joining' => '2026-11-01',
+            'salary' => ['basic' => ['monthly' => '15000']],
+        ];
+        $this->post(route('employees.store'), $submitted)->assertSessionHasNoErrors()->assertRedirect(route('employees.index'));
+
+        $employee = Employee::sole();
+        $this->assertSame('Ravi Kumar Patel', $employee->full_name);
+        $this->assertTrue($employee->company->is($company));
+        $this->assertSame('123456789012', $employee->aadhar_card_no);
+        Storage::disk('local')->assertExists($employee->uan_document_path);
+        Storage::disk('local')->assertExists($employee->nominee_document_path);
+        $this->assertStringStartsWith("employees/{$employee->uuid}/", $employee->uan_document_path);
+
+        $form->refresh();
+        $this->assertTrue($form->employee->is($employee));
+        Storage::disk('local')->assertMissing($form->directory());
+
+        // It can't be added twice.
+        $this->get(route('employees.create', ['joining' => $form->uuid]))->assertNotFound();
+        $this->post(route('employees.store'), ['joining_form' => $form->uuid] + $submitted)->assertSessionHasErrors('joining_form');
+    }
+
+    public function test_without_a_joining_form_add_employee_still_needs_the_documents(): void
+    {
+        $this->actingAs($this->hr);
+
+        $this->post(route('employees.store'), ['first_name' => 'X'])->assertSessionHasErrors(['uan_document', 'nominee_document']);
+    }
+
+    public function test_joining_forms_download_as_excel_and_csv(): void
+    {
+        $this->post(route('joining.store', $this->link()), $this->payload());
+        $this->actingAs($this->hr);
+
+        $this->get(route('employees.joiners.export', 'xlsx'))->assertOk();
+        $csv = $this->get(route('employees.joiners.export', 'csv'))->assertOk()->streamedContent();
+        $this->assertStringContainsString('Aadhar No', $csv);
+        $this->assertStringContainsString('123456789012', $csv);
+        $this->assertStringContainsString('12th: GSEB, 2016, 68', $csv);
+        $this->assertStringContainsString('Pending', $csv);
+    }
+
+    public function test_hr_manages_the_link(): void
+    {
+        $this->actingAs($this->hr);
+
+        $this->post(route('employees.joiners.link'))->assertRedirect();
+        $token = JoiningLink::current()->token;
+        $this->get(route('employees.joiners'))->assertSee(route('joining.create', $token));
+
+        $this->actingAs(User::factory()->user()->create())->post(route('employees.joiners.link.disable'))->assertRedirect();
+        $this->assertNull(JoiningLink::current());
+        auth()->logout();
+        $this->get(route('joining.create', $token))->assertNotFound();
+    }
+
+    public function test_only_admins_delete_a_joining_form(): void
+    {
+        $this->post(route('joining.store', $this->link()), $this->payload());
+        $form = JoiningForm::sole();
+
+        $this->actingAs(User::factory()->user()->create())->delete(route('employees.joiners.destroy', $form))->assertRedirect();
+        $this->assertSame(1, JoiningForm::count());
+
+        $this->actingAs($this->hr)->delete(route('employees.joiners.destroy', $form))->assertRedirect();
+        $this->assertSame(0, JoiningForm::count());
+        Storage::disk('local')->assertMissing($form->directory());
+    }
+}

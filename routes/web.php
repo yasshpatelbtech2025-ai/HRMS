@@ -30,6 +30,8 @@ use App\Http\Controllers\CompanyImportController;
 use App\Http\Controllers\Attendance\AttendanceImportController;
 use App\Http\Controllers\IdCardController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\JoiningFormController;
+use App\Http\Controllers\NewJoinerController;
 use App\Http\Controllers\Payroll\BonusController;
 use App\Http\Controllers\Payroll\CurrentSalaryController;
 use App\Http\Controllers\Payroll\LoanController;
@@ -55,6 +57,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/context/company', [\App\Http\Controllers\CompanyContextController::class, 'update'])->name('context.company');
 });
 Route::get('/search', SearchController::class)->middleware(['auth', 'verified', 'throttle:60,1'])->name('search');
+
+// The public joining form new employees fill in, from the link on Employee › New joiners.
+Route::controller(JoiningFormController::class)->prefix('join/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->group(function () {
+    Route::get('/', 'create')->middleware('throttle:60,1')->name('joining.create');
+    Route::post('/', 'store')->middleware('throttle:10,1')->name('joining.store');
+    Route::get('done', 'done')->middleware('throttle:60,1')->name('joining.done');
+});
 
 Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     Route::get('company/export', [CompanyController::class, 'export'])->name('company.export');
@@ -104,6 +113,15 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::post('import', [EmployeeImportController::class, 'store'])->name('employees.import');
         Route::get('import/template/{company}', [EmployeeImportController::class, 'template'])->name('employees.import.template');
         Route::get('import/{run}', [EmployeeImportController::class, 'status'])->name('employees.import.status');
+
+        Route::controller(NewJoinerController::class)->prefix('joiners')->group(function () {
+            Route::get('/', 'index')->name('employees.joiners');
+            Route::get('export/{format}', 'export')->whereIn('format', ['xlsx', 'csv'])->name('employees.joiners.export');
+            Route::post('link', 'renewLink')->name('employees.joiners.link');
+            Route::post('link/off', 'disableLink')->name('employees.joiners.link.disable');
+            Route::delete('{joiner}', 'destroy')->whereUuid('joiner')->name('employees.joiners.destroy');
+            Route::get('{joiner}/files/{file}', 'file')->whereUuid('joiner')->name('employees.joiners.file');
+        });
 
         Route::controller(IdCardController::class)->prefix('id-cards')->group(function () {
             Route::get('/', 'index')->name('employees.id-cards');

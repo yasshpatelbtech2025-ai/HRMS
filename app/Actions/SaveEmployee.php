@@ -33,7 +33,7 @@ class SaveEmployee
 
     /**
      * @param  array<string, mixed>  $data  validated form data
-     * @param  array<string, UploadedFile|string>  $files  form field => upload, or a data: URL for the photo
+     * @param  array<string, UploadedFile|string>  $files  form field => upload, a data: URL for the photo, or a file already stored (from a joining form)
      */
     public function __invoke(Employee $employee, array $data, array $files = []): Employee
     {
@@ -104,8 +104,24 @@ class SaveEmployee
 
     private function store(Employee $employee, string $field, UploadedFile|string $file): string
     {
+        return self::storeFile("employees/{$employee->uuid}", $field, $file);
+    }
+
+    /**
+     * Store one form file in the directory and return its path. A string is
+     * a data: URL, or else the path of a file already on the disk, which is
+     * copied.
+     */
+    public static function storeFile(string $directory, string $field, UploadedFile|string $file): string
+    {
         $disk = Storage::disk(config('filesystems.employee_files'));
-        $directory = "employees/{$employee->uuid}";
+
+        if (is_string($file) && ! str_starts_with($file, 'data:')) {
+            $path = "{$directory}/{$field}-".Str::random(12).'.'.pathinfo($file, PATHINFO_EXTENSION);
+            $disk->copy($file, $path);
+
+            return $path;
+        }
 
         if (is_string($file)) {
             // A photo captured or resized in the browser, sent as a data: URL.

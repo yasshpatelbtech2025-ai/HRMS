@@ -34,6 +34,7 @@ return [
 
     'employees' => [
         '' => 'Employee',
+        'joiners' => 'New joiners',
         'departments' => 'Department',
         'positions' => 'Positions',
         'id-cards' => 'Employee id card',

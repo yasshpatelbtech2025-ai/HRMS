@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Rules\AccessibleCompany;
 use App\Enums\Gender;
+use App\Models\JoiningForm;
 use App\Models\PayrollSetting;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -41,6 +42,8 @@ class EmployeeRequest extends FormRequest
         $text = ['nullable', 'string', 'max:255'];
         $document = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'];
         $statutory = $employee ? 'nullable' : 'required';
+        // A file the new employee already sent on the joining form need not be uploaded again.
+        $statutoryFile = fn (string $field) => $employee || isset($this->joiningForm()?->storedFiles()[$field]) ? 'nullable' : 'required';
 
         $rules = [
             // Basic info
@@ -79,11 +82,11 @@ class EmployeeRequest extends FormRequest
             'aadhar_card_no' => [$statutory, 'digits:12'],
             'pan_card_no' => [$statutory, 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],
             'uan_code' => [$statutory, 'digits:12'],
-            'uan_document' => [$statutory, ...array_slice($document, 1)],
+            'uan_document' => [$statutoryFile('uan_document'), ...array_slice($document, 1)],
             'ip_number' => [$statutory, 'string', 'max:20'],
             'nominee_name' => [$statutory, ...array_slice($text, 1)],
             'nominee_relationship' => [$statutory, 'string', 'max:50'],
-            'nominee_document' => [$statutory, ...array_slice($document, 1)],
+            'nominee_document' => [$statutoryFile('nominee_document'), ...array_slice($document, 1)],
 
             // Bank
             'bank_name' => ['required', 'string', 'max:255'],
@@ -130,6 +133,9 @@ class EmployeeRequest extends FormRequest
             'family.*.aadhar_card_no' => ['nullable', 'digits:12'],
 
             'nfc_card_no' => ['nullable', 'string', 'max:50'],
+
+            // Adding a new joiner: their joining form (Employee › New joiners).
+            'joining_form' => ['nullable', 'uuid', Rule::exists('joining_forms', 'uuid')->whereNull('employee_id')],
         ];
 
         foreach (array_keys(config('employee.address_types')) as $type) {
@@ -192,6 +198,38 @@ class EmployeeRequest extends FormRequest
             'account_number.regex' => 'The account number must be 6 to 20 digits.',
             'photo_data.regex' => 'The captured photo could not be read. Please capture or choose it again.',
         ];
+    }
+
+    /**
+     * The uploaded files, for SaveEmployee.
+     *
+     * @return array<string, \Illuminate\Http\UploadedFile|string>
+     */
+    public function uploads(): array
+    {
+        $files = collect(\App\Actions\SaveEmployee::FILES)->keys()
+            ->filter(fn ($field) => $this->hasFile($field))
+            ->mapWithKeys(fn ($field) => [$field => $this->file($field)])
+            ->all();
+
+        // A photo taken with the camera (or resized in the browser) wins over a raw upload.
+        if ($this->filled('photo_data')) {
+            $files['photo'] = $this->input('photo_data');
+        }
+
+        return $files;
+    }
+
+    /**
+     * The pending joining form this employee is being added from, if any.
+     */
+    public function joiningForm(): ?JoiningForm
+    {
+        $uuid = $this->input('joining_form');
+
+        return once(fn () => is_string($uuid) && \Illuminate\Support\Str::isUuid($uuid) && ! $this->route('employee')
+            ? JoiningForm::pending()->where('uuid', $uuid)->first()
+            : null);
     }
 
     /**

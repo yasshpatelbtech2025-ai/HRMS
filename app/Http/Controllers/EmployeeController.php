@@ -12,6 +12,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeImportRun;
 use App\Models\EmployeeAddress;
+use App\Models\JoiningForm;
 use App\Models\Position;
 use App\Models\Shift;
 use App\Models\SubDepartment;
@@ -68,16 +69,31 @@ class EmployeeController extends Controller
         ]);
     }
 
-    public function create(): View
+    /**
+     * The Add employee form; from Employee › New joiners, filled in with what
+     * the new employee sent on their joining form.
+     */
+    public function create(Request $request): View
     {
+        $joining = $request->filled('joining') ? JoiningForm::pending()->where('uuid', (string) $request->query('joining'))->firstOrFail() : null;
+
+        // Their details show as the form's old input, unless the form came back with errors.
+        if ($joining && ! $request->session()->hasOldInput()) {
+            $request->session()->now('_old_input', $joining->data);
+        }
+
         return view('employees.form', $this->formData(new Employee([
             'country' => 'India', 'pay_frequency' => 'monthly', 'tax_regime' => 'new', 'daily_hour' => 8,
-        ])));
+        ])) + ['joining' => $joining]);
     }
 
     public function store(EmployeeRequest $request, SaveEmployee $save): RedirectResponse
     {
-        $employee = $save(new Employee, $request->validated(), $this->uploads($request));
+        $joining = $request->joiningForm();
+        // Files the new employee sent are used unless HR uploads another.
+        $files = $request->uploads() + ($joining?->storedFiles() ?? []);
+        $employee = $save(new Employee, $request->safe()->except('joining_form'), $files);
+        $joining?->markAdded($employee);
 
         return redirect()->route('employees.index')->with('status', __('Employee :name added with employee id :code.', [
             'name' => $employee->full_name, 'code' => $employee->employee_code,
@@ -100,7 +116,7 @@ class EmployeeController extends Controller
 
     public function update(EmployeeRequest $request, Employee $employee, SaveEmployee $save): RedirectResponse
     {
-        $save($employee, $request->validated(), $this->uploads($request));
+        $save($employee, $request->safe()->except('joining_form'), $request->uploads());
 
         return redirect()->route('employees.index')->with('status', __('Employee :name updated.', ['name' => $employee->full_name]));
     }
@@ -286,23 +302,6 @@ class EmployeeController extends Controller
             ->all();
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function uploads(EmployeeRequest $request): array
-    {
-        $files = collect(SaveEmployee::FILES)->keys()
-            ->filter(fn ($field) => $request->hasFile($field))
-            ->mapWithKeys(fn ($field) => [$field => $request->file($field)])
-            ->all();
-
-        // A photo taken with the camera (or resized in the browser) wins over a raw upload.
-        if ($request->filled('photo_data')) {
-            $files['photo'] = $request->input('photo_data');
-        }
-
-        return $files;
-    }
 
     /**
      * Everything the Add / Edit form needs: the employee plus each company's
