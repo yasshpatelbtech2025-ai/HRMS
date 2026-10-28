@@ -10,6 +10,12 @@
         $public ??= false;
         $joining ??= null;
         // A file already stored for this employee, or sent on their joining form.
+        // Adding a new joiner: only what HR fills in shows, plus any of their sections that failed a check.
+        $hasErrorIn = fn (array $fields) => collect($errors->keys())->contains(fn ($key) => collect($fields)->contains(fn ($field) => $key === $field || str_starts_with($key, $field.'.')));
+        $shows = fn (array $fields) => ! $joining || $hasErrorIn($fields);
+        $basicFields = ['first_name', 'middle_name', 'last_name', 'gender', 'email', 'phone', 'alternate_phone', 'date_of_birth', 'marital_status', 'country'];
+        // A new employee's documents are mandatory, unless sent on their joining form.
+        $needsFile = fn (string $field) => ! $editing && ! isset($joining?->files[$field]);
         $fileUrl = fn (string $field) => match (true) {
             (bool) $e->{\App\Actions\SaveEmployee::FILES[$field]} => route('employees.file', [$e, $field]),
             isset($joining?->files[$field]) => route('employees.joiners.file', [$joining, $field]),
@@ -125,8 +131,9 @@
             <div class="flex min-w-0 flex-col gap-4">
 
         {{-- 1. Basic info --}}
-        <x-form-section :title="__('Basic Info')" required open :fields="['first_name', 'middle_name', 'last_name', 'gender', 'email', 'phone', 'alternate_phone', 'date_of_birth', 'marital_status', 'country', 'company_id', 'date_of_joining']">
+        <x-form-section :title="$shows($basicFields) ? __('Basic Info') : __('Company and joining date')" required open :fields="['first_name', 'middle_name', 'last_name', 'gender', 'email', 'phone', 'alternate_phone', 'date_of_birth', 'marital_status', 'country', 'company_id', 'date_of_joining']">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                @if ($shows($basicFields))
                 <x-field name="first_name" :label="__('First Name')" required :value="$e->first_name" />
                 <x-field name="middle_name" :label="__('Middle Name')" :value="$e->middle_name" />
                 <x-field name="last_name" :label="__('Last Name')" required :value="$e->last_name" />
@@ -139,6 +146,7 @@
                 <x-select-field name="marital_status" :label="__('Marital Status')" :value="$e->marital_status" :placeholder="__('Select marital status')" :options="config('employee.marital_statuses')" />
                 <x-select-field name="country" :label="__('Country')" required :value="$e->country ?? 'India'"
                                 :options="array_combine(config('employee.countries'), config('employee.countries'))" />
+                @endif
                 @unless ($public)
                 <x-select-field name="company_id" :label="__('Company')" required :placeholder="__('Select company')" x-model="company" x-on:change="companyChanged()">
                     @foreach ($companies as $company)
@@ -151,6 +159,7 @@
         </x-form-section>
 
         {{-- 3. Address info --}}
+        @if ($shows(['addresses.present', 'addresses.permanent', 'permanent_address_is_present']))
         <x-form-section :title="__('Address info')" :fields="['addresses.present', 'addresses.permanent', 'permanent_address_is_present']">
             @foreach (['present', 'permanent'] as $type)
                 <div @class(['mt-6 border-t border-gray-100 pt-5' => $type === 'permanent'])>
@@ -168,15 +177,17 @@
                 </div>
             @endforeach
         </x-form-section>
+        @endif
 
         {{-- 4. Employee docs --}}
+        @if ($shows(['passport_no', 'driving_license_no', 'photo', 'photo_data', 'aadhar_attachment', 'pan_attachment']))
         <x-form-section :title="__('Employee Docs')" :fields="['passport_no', 'driving_license_no', 'photo', 'photo_data', 'aadhar_attachment', 'pan_attachment']">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <x-field name="passport_no" :label="__('Passport No')" :value="$e->passport_no" />
                 <x-field name="driving_license_no" :label="__('Driving License No')" :value="$e->driving_license_no" />
                 @foreach (['aadhar_attachment' => 'Aadhar (attachment)', 'pan_attachment' => 'PAN (attachment)'] as $field => $label)
                     <div>
-                        <x-field :name="$field" type="file" :label="__($label)" accept=".pdf,.jpg,.jpeg,.png" :hint="__('PDF, JPG or PNG, up to 5 MB.')" />
+                        <x-field :name="$field" type="file" :label="__($label)" :required="$needsFile($field)" accept=".pdf,.jpg,.jpeg,.png" :hint="__('PDF, JPG or PNG, up to 5 MB.')" />
                         @if ($fileUrl($field))
                             <a href="{{ $fileUrl($field) }}" target="_blank" class="text-xs text-brand-600 hover:underline">{{ __('View current file') }}</a>
                         @endif
@@ -185,7 +196,7 @@
             </div>
 
             <div class="mt-6 border-t border-gray-100 pt-5" x-data="photoCapture(@js($fileUrl('photo')))">
-                <span class="block text-sm font-medium text-gray-700">{{ __('Profile image') }}</span>
+                <span class="block text-sm font-medium text-gray-700">{{ __('Profile image') }} @if ($needsFile('photo'))<span class="text-danger" aria-hidden="true">*</span>@endif</span>
                 <div class="mt-2 flex flex-wrap items-start gap-5">
                     <div class="flex h-32 w-32 items-center justify-center overflow-hidden rounded-lg bg-gray-100 ring-1 ring-gray-200">
                         <img x-show="preview && ! stream" :src="preview" alt="{{ __('Profile image preview') }}" class="h-full w-full object-cover">
@@ -214,9 +225,11 @@
                 <input type="hidden" name="photo_data" :value="data">
             </div>
         </x-form-section>
+        @endif
 
         {{-- 5. Statutory info --}}
         {{-- Every statutory field is mandatory when adding an employee. --}}
+        @if ($shows(['aadhar_card_no', 'pan_card_no', 'uan_code', 'uan_document', 'ip_number', 'nominee_name', 'nominee_relationship', 'nominee_document']))
         <x-form-section :title="__('Statutory Info')" :required="! $editing" :fields="['aadhar_card_no', 'pan_card_no', 'uan_code', 'uan_document', 'ip_number', 'nominee_name', 'nominee_relationship', 'nominee_document']">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <x-field name="aadhar_card_no" :label="__('Aadhar No')" :required="! $editing" :value="$e->aadhar_card_no" inputmode="numeric" maxlength="14" />
@@ -226,13 +239,15 @@
                 <x-field name="nominee_name" :label="__('Nominee Name')" :required="! $editing" :value="$e->nominee_name" />
                 <x-field name="nominee_relationship" :label="__('Nominee Relationship')" :required="! $editing" :value="$e->nominee_relationship" list="nominee-relationships" autocomplete="off" />
                 {{-- The two uploads share the last row. --}}
-                @include('employees._file-field', ['field' => 'uan_document', 'label' => 'UAN Document (attachment)', 'required' => ! $editing])
-                @include('employees._file-field', ['field' => 'nominee_document', 'label' => 'Nominee Document (attachment)', 'required' => ! $editing])
+                @include('employees._file-field', ['field' => 'uan_document', 'label' => 'UAN Document (attachment)', 'required' => $needsFile('uan_document')])
+                @include('employees._file-field', ['field' => 'nominee_document', 'label' => 'Nominee Document (attachment)', 'required' => $needsFile('nominee_document')])
             </div>
             <datalist id="nominee-relationships">@foreach (['Father', 'Mother', 'Spouse', 'Son', 'Daughter', 'Brother', 'Sister'] as $relation)<option value="{{ __($relation) }}"></option>@endforeach</datalist>
         </x-form-section>
+        @endif
 
         {{-- 6. Bank info --}}
+        @if ($shows(['bank_name', 'account_number', 'ifsc_code', 'branch_address', 'micr_code', 'bank_passbook']))
         <x-form-section :title="__('Bank Info')" required :fields="['bank_name', 'account_number', 'ifsc_code', 'branch_address', 'micr_code', 'bank_passbook']">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <x-field name="bank_name" :label="__('Bank Name')" required :value="$e->bank_name" />
@@ -240,11 +255,13 @@
                 <x-field name="ifsc_code" :label="__('IFSC Code')" required :value="$e->ifsc_code" class="uppercase" maxlength="11" />
                 <x-field name="branch_address" :label="__('Branch Address')" :value="$e->branch_address" />
                 <x-field name="micr_code" :label="__('MICR Code')" :value="$e->micr_code" inputmode="numeric" maxlength="9" />
-                @include('employees._file-field', ['field' => 'bank_passbook', 'label' => 'Bank Passbook (attachment)'])
+                @include('employees._file-field', ['field' => 'bank_passbook', 'label' => 'Bank Passbook (attachment)', 'required' => $needsFile('bank_passbook')])
             </div>
         </x-form-section>
+        @endif
 
         {{-- 6. Medical info --}}
+        @if ($shows(['blood_group', 'health_condition', 'is_disabled', 'disability_description']))
         <x-form-section :title="__('Medical Info')" :fields="['blood_group', 'health_condition', 'is_disabled', 'disability_description']">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" x-data="{ disabled: @js((string) (int) old('is_disabled', $e->is_disabled ?? 0)) }">
                 <x-select-field name="blood_group" :label="__('Blood Group')" :value="$e->blood_group" :placeholder="__('Select blood group')"
@@ -262,8 +279,10 @@
                 </div>
             </div>
         </x-form-section>
+        @endif
 
         {{-- 7. Qualification details --}}
+        @if ($shows(['qualifications', 'job_status']))
         <x-form-section :title="__('Qualification details')" :fields="['qualifications', 'job_status']">
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">
@@ -296,8 +315,10 @@
                 <x-select-field name="job_status" :label="__('Job status')" :value="$e->job_status" :placeholder="__('Select job status')" :options="config('employee.job_statuses')" />
             </div>
         </x-form-section>
+        @endif
 
         {{-- 8. Experience --}}
+        @if ($shows(['experiences', 'date_of_exit_prev_org']))
         <x-form-section :title="__('Experience details (in case of experience)')" :fields="['experiences', 'date_of_exit_prev_org']">
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">
@@ -329,6 +350,7 @@
                 <x-field name="date_of_exit_prev_org" type="date" :label="__('Date of exit from the previous organisation (if exp)')" :value="$e->date_of_exit_prev_org" />
             </div>
         </x-form-section>
+        @endif
 
         {{-- 9. Salary info --}}
         @unless ($public)
@@ -336,6 +358,7 @@
         @endunless
 
         {{-- 10. Family detail --}}
+        @if ($shows(['family', 'addresses.nominee_permanent', 'addresses.nominee_current']))
         <x-form-section :title="__('Family Detail')" :fields="['family', 'addresses.nominee_permanent', 'addresses.nominee_current']">
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 @foreach (config('employee.family_relations') as $relation => $label)
@@ -363,6 +386,7 @@
                 </div>
             @endforeach
         </x-form-section>
+        @endif
 
         {{-- 11. Attendance card --}}
         @unless ($public)

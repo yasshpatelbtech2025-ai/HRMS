@@ -77,9 +77,9 @@ class EmployeeController extends Controller
     {
         $joining = $request->filled('joining') ? JoiningForm::pending()->where('uuid', (string) $request->query('joining'))->firstOrFail() : null;
 
-        // Their details show as the form's old input, unless the form came back with errors.
-        if ($joining && ! $request->session()->hasOldInput()) {
-            $request->session()->now('_old_input', $joining->data);
+        // Their details show as the form's old input, under whatever HR entered if the form came back with errors.
+        if ($joining) {
+            $request->session()->now('_old_input', array_replace_recursive($joining->data, $request->session()->getOldInput()));
         }
 
         return view('employees.form', $this->formData(new Employee([

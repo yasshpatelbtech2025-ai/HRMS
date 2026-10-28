@@ -44,6 +44,10 @@ class JoiningFormTest extends TestCase
             'addresses' => ['present' => ['address_line_1' => '4 Gandhi Nagar', 'village' => 'Dahej', 'district' => 'Bharuch', 'state' => 'Gujarat']],
             'aadhar_card_no' => '1234 5678 9012', 'pan_card_no' => 'abcde1234f', 'uan_code' => '100200300400',
             'ip_number' => '3100123456', 'nominee_name' => 'Sita Patel', 'nominee_relationship' => 'Spouse',
+            'photo' => UploadedFile::fake()->image('me.jpg', 120, 150),
+            'aadhar_attachment' => UploadedFile::fake()->create('aadhar.pdf', 50, 'application/pdf'),
+            'pan_attachment' => UploadedFile::fake()->create('pan.pdf', 50, 'application/pdf'),
+            'bank_passbook' => UploadedFile::fake()->create('passbook.pdf', 50, 'application/pdf'),
             'uan_document' => UploadedFile::fake()->create('uan.pdf', 50, 'application/pdf'),
             'nominee_document' => UploadedFile::fake()->create('nominee.pdf', 50, 'application/pdf'),
             'bank_name' => 'SBI', 'account_number' => '00112233445566', 'ifsc_code' => 'sbin0001234',
@@ -97,8 +101,9 @@ class JoiningFormTest extends TestCase
 
     public function test_the_joining_form_has_the_add_employee_checks(): void
     {
-        $this->post(route('joining.store', $this->link()), $this->payload(['pan_card_no' => '123', 'ifsc_code' => 'X', 'uan_document' => null, 'company_id' => 99]))
-            ->assertSessionHasErrors(['pan_card_no', 'ifsc_code', 'uan_document'])
+        $this->post(route('joining.store', $this->link()), $this->payload(['pan_card_no' => '123', 'ifsc_code' => 'X', 'company_id' => 99, 'uan_document' => null,
+            'photo' => null, 'aadhar_attachment' => null, 'pan_attachment' => null, 'bank_passbook' => null]))
+            ->assertSessionHasErrors(['pan_card_no', 'ifsc_code', 'uan_document', 'photo', 'aadhar_attachment', 'pan_attachment', 'bank_passbook'])
             ->assertSessionDoesntHaveErrors(['company_id', 'date_of_joining']);
 
         $this->assertSame(0, JoiningForm::count());
@@ -113,15 +118,21 @@ class JoiningFormTest extends TestCase
         $this->actingAs($this->hr);
         $this->get(route('employees.joiners'))->assertOk()->assertSee('Ravi Kumar Patel')->assertSee('Add as employee');
 
-        // Add employee opens with their details filled in.
+        // Add employee shows only what HR fills in.
         $this->get(route('employees.create', ['joining' => $form->uuid]))->assertOk()
-            ->assertSee('value="Ravi"', false)
-            ->assertSee('value="ABCDE1234F"', false)
+            ->assertSee('Ravi Kumar Patel')
+            ->assertSee('Company and joining date')
+            ->assertSee('name="company_id"', false)
+            ->assertSee('name="date_of_joining"', false)
+            ->assertSee('Salary info')
             ->assertSee('name="joining_form" value="'.$form->uuid.'"', false)
-            ->assertSee(route('employees.joiners.file', [$form, 'uan_document']), false);
+            ->assertDontSee('name="first_name"', false)
+            ->assertDontSee('name="aadhar_card_no"', false)
+            ->assertDontSee('Statutory Info')
+            ->assertDontSee('Family Detail');
 
-        // HR adds the company, joining date and salary; the documents come from the joining form.
-        $submitted = collect($form->data)->except(['uan_document', 'nominee_document'])->all() + [
+        // HR sends the company, joining date and salary; everything else comes from the joining form.
+        $submitted = [
             'joining_form' => $form->uuid, 'company_id' => $company->id, 'date_of_joining' => '2026-11-01',
             'salary' => ['basic' => ['monthly' => '15000']],
         ];
@@ -131,6 +142,15 @@ class JoiningFormTest extends TestCase
         $this->assertSame('Ravi Kumar Patel', $employee->full_name);
         $this->assertTrue($employee->company->is($company));
         $this->assertSame('123456789012', $employee->aadhar_card_no);
+        $this->assertSame('SBIN0001234', $employee->ifsc_code);
+        $this->assertTrue($employee->permanent_address_is_present);
+        $this->assertSame('Dahej', $employee->address('permanent')->village);
+        $this->assertSame('Acme Chem', $employee->experiences->sole()->company_name);
+        $this->assertSame('Sita Patel', $employee->familyMembers->sole()->full_name);
+        $this->assertSame(15000.0, (float) $employee->salaryElements->sole()->monthly);
+        foreach (['photo_path', 'aadhar_attachment_path', 'pan_attachment_path', 'bank_passbook_path'] as $column) {
+            Storage::disk('local')->assertExists($employee->{$column});
+        }
         Storage::disk('local')->assertExists($employee->uan_document_path);
         Storage::disk('local')->assertExists($employee->nominee_document_path);
         $this->assertStringStartsWith("employees/{$employee->uuid}/", $employee->uan_document_path);
@@ -144,11 +164,34 @@ class JoiningFormTest extends TestCase
         $this->post(route('employees.store'), ['joining_form' => $form->uuid] + $submitted)->assertSessionHasErrors('joining_form');
     }
 
+    public function test_a_joining_form_that_fails_a_check_shows_that_section_to_hr(): void
+    {
+        // Sent before the scans were mandatory, and the email is now another employee's.
+        $this->post(route('joining.store', $this->link()), $this->payload());
+        $form = JoiningForm::sole();
+        $form->update(['files' => collect($form->files)->except('aadhar_attachment')->all()]);
+        Employee::factory()->create(['email' => 'ravi@example.com']);
+
+        $this->actingAs($this->hr);
+        $submitted = ['joining_form' => $form->uuid, 'company_id' => Company::factory()->create()->id, 'date_of_joining' => '2026-11-01'];
+        $this->from(route('employees.create', ['joining' => $form->uuid]))->post(route('employees.store'), $submitted)
+            ->assertSessionHasErrors(['aadhar_attachment', 'email'])
+            ->assertSessionDoesntHaveErrors(['pan_attachment', 'uan_document']);
+
+        // Back on the form: those two sections show, with the rest of their details kept.
+        $this->from(route('employees.create', ['joining' => $form->uuid]))->followingRedirects()->post(route('employees.store'), $submitted)->assertOk()
+            ->assertSee('Basic Info')
+            ->assertSee('name="first_name"', false)
+            ->assertSee('value="Ravi"', false)
+            ->assertSee('Employee Docs')
+            ->assertDontSee('Statutory Info');
+    }
+
     public function test_without_a_joining_form_add_employee_still_needs_the_documents(): void
     {
         $this->actingAs($this->hr);
 
-        $this->post(route('employees.store'), ['first_name' => 'X'])->assertSessionHasErrors(['uan_document', 'nominee_document']);
+        $this->post(route('employees.store'), ['first_name' => 'X'])->assertSessionHasErrors(['uan_document', 'nominee_document', 'photo', 'aadhar_attachment', 'pan_attachment', 'bank_passbook']);
     }
 
     public function test_joining_forms_download_as_excel_and_csv(): void

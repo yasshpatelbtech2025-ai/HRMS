@@ -22,6 +22,11 @@ class EmployeeRequest extends FormRequest
         $digits = fn ($value) => is_string($value) ? preg_replace('/\s+/', '', $value) : $value;
         $upper = fn ($value) => is_string($value) ? strtoupper(trim($value)) : $value;
 
+        // Adding a new joiner, the form only has what HR fills in: the rest is what they sent.
+        if ($joining = $this->joiningForm()) {
+            $this->merge(array_replace_recursive($joining->data, $this->input()));
+        }
+
         $this->merge([
             'aadhar_card_no' => $digits($this->input('aadhar_card_no')),
             'account_number' => $digits($this->input('account_number')),
@@ -42,8 +47,8 @@ class EmployeeRequest extends FormRequest
         $text = ['nullable', 'string', 'max:255'];
         $document = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'];
         $statutory = $employee ? 'nullable' : 'required';
-        // A file the new employee already sent on the joining form need not be uploaded again.
-        $statutoryFile = fn (string $field) => $employee || isset($this->joiningForm()?->storedFiles()[$field]) ? 'nullable' : 'required';
+        // A new employee's documents are mandatory, unless already sent on their joining form.
+        $newFile = fn (string $field) => $employee || isset($this->joiningForm()?->storedFiles()[$field]) ? 'nullable' : 'required';
 
         $rules = [
             // Basic info
@@ -67,7 +72,7 @@ class EmployeeRequest extends FormRequest
             // Documents
             'passport_no' => ['nullable', 'string', 'max:20'],
             'driving_license_no' => ['nullable', 'string', 'max:30'],
-            'photo' => ['nullable', 'image', 'max:2048'],
+            'photo' => [$newFile('photo') === 'required' ? 'required_without:photo_data' : 'nullable', 'image', 'max:2048'],
             'photo_data' => ['nullable', 'string', 'max:2000000', 'regex:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/',
                 // The bytes themselves must be a picture, not just labelled as one.
                 function (string $attribute, mixed $value, \Closure $fail) {
@@ -75,18 +80,18 @@ class EmployeeRequest extends FormRequest
                         $fail(__('The captured photo could not be read. Please capture or choose it again.'));
                     }
                 }],
-            'aadhar_attachment' => $document,
-            'pan_attachment' => $document,
+            'aadhar_attachment' => [$newFile('aadhar_attachment'), ...array_slice($document, 1)],
+            'pan_attachment' => [$newFile('pan_attachment'), ...array_slice($document, 1)],
 
             // Statutory: every field is mandatory when adding an employee.
             'aadhar_card_no' => [$statutory, 'digits:12'],
             'pan_card_no' => [$statutory, 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],
             'uan_code' => [$statutory, 'digits:12'],
-            'uan_document' => [$statutoryFile('uan_document'), ...array_slice($document, 1)],
+            'uan_document' => [$newFile('uan_document'), ...array_slice($document, 1)],
             'ip_number' => [$statutory, 'string', 'max:20'],
             'nominee_name' => [$statutory, ...array_slice($text, 1)],
             'nominee_relationship' => [$statutory, 'string', 'max:50'],
-            'nominee_document' => [$statutoryFile('nominee_document'), ...array_slice($document, 1)],
+            'nominee_document' => [$newFile('nominee_document'), ...array_slice($document, 1)],
 
             // Bank
             'bank_name' => ['required', 'string', 'max:255'],
@@ -94,7 +99,7 @@ class EmployeeRequest extends FormRequest
             'ifsc_code' => ['required', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
             'branch_address' => $text,
             'micr_code' => ['nullable', 'digits:9'],
-            'bank_passbook' => $document,
+            'bank_passbook' => [$newFile('bank_passbook'), ...array_slice($document, 1)],
 
             // Medical
             'blood_group' => ['nullable', Rule::in(config('employee.blood_groups'))],
@@ -196,6 +201,7 @@ class EmployeeRequest extends FormRequest
             'pan_card_no.regex' => 'The PAN card no must look like ABCDE1234F.',
             'ifsc_code.regex' => 'The IFSC code must look like SBIN0001234.',
             'account_number.regex' => 'The account number must be 6 to 20 digits.',
+            'photo.required_without' => 'Add a profile photo: take one with the camera or choose a file.',
             'photo_data.regex' => 'The captured photo could not be read. Please capture or choose it again.',
         ];
     }
