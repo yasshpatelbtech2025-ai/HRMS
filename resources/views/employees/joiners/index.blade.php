@@ -13,10 +13,18 @@
         <div class="mb-4 rounded-lg border border-line bg-surface px-5 py-4 shadow-hairline">
             <h3 class="text-sm font-semibold text-ink">{{ __('Joining form link') }}</h3>
             @if ($link)
-                <div class="mt-2 flex flex-wrap items-center gap-2" x-data="{ copied: false }">
-                    <input type="text" readonly value="{{ $link }}" aria-label="{{ __('Joining form link') }}" x-on:focus="$el.select()"
+                {{-- The clipboard API needs a secure page and permission; selecting the text and copying is the fallback. --}}
+                <div class="mt-2 flex flex-wrap items-center gap-2" x-data="{
+                    copied: false,
+                    copy() {
+                        const done = () => { this.copied = true; setTimeout(() => this.copied = false, 2000) };
+                        const fallback = () => { this.$refs.link.select(); if (document.execCommand('copy')) done() };
+                        navigator.clipboard?.writeText(this.$refs.link.value).then(done, fallback) ?? fallback();
+                    },
+                }">
+                    <input type="text" readonly x-ref="link" value="{{ $link }}" aria-label="{{ __('Joining form link') }}" x-on:focus="$el.select()"
                            class="h-9 min-w-0 flex-1 rounded-md border-line-strong bg-sunken font-mono text-13 text-ink sm:max-w-xl">
-                    <x-ui.button type="button" icon="document" x-on:click="navigator.clipboard.writeText(@js($link)).then(() => { copied = true; setTimeout(() => copied = false, 2000) })">
+                    <x-ui.button type="button" icon="document" x-on:click="copy()">
                         <span x-text="copied ? @js(__('Copied')) : @js(__('Copy link'))">{{ __('Copy link') }}</span>
                     </x-ui.button>
                     <a href="{{ $link }}" target="_blank" class="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium text-ink-2 hover:bg-sunken hover:text-ink">{{ __('Open') }}</a>

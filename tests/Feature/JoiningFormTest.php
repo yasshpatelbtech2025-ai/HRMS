@@ -170,7 +170,9 @@ class JoiningFormTest extends TestCase
 
         $this->post(route('employees.joiners.link'))->assertRedirect();
         $token = JoiningLink::current()->token;
-        $this->get(route('employees.joiners'))->assertSee(route('joining.create', $token));
+        $this->get(route('employees.joiners'))->assertSee(route('joining.create', $token))
+            ->assertSee('x-on:click="copy()"', false)
+            ->assertDontSee('@js(', false);
 
         $this->actingAs(User::factory()->user()->create())->post(route('employees.joiners.link.disable'))->assertRedirect();
         $this->assertNull(JoiningLink::current());
