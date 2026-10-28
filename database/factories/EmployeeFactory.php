@@ -18,7 +18,8 @@ class EmployeeFactory extends Factory
     {
         return [
             'company_id' => Company::factory(),
-            'employee_code' => fake()->unique()->numerify('####'),
+            // 1000-9999: tests give their own employees low codes (0001, 0007…), which a random one must never repeat.
+            'employee_code' => (string) fake()->unique()->numberBetween(1000, 9999),
             'first_name' => fake()->firstName(),
             'last_name' => fake()->lastName(),
             'email' => fake()->unique()->safeEmail(),
