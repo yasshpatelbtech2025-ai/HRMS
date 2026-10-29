@@ -293,7 +293,7 @@
                     <a :href="templates[company]" class="inline-flex items-center gap-2 rounded-md border border-brand-300 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">
                         {{ __('Download Company-Specific Template') }}
                     </a>
-                    <p class="mt-1 text-xs text-gray-500">{{ __('Columns may be in any order and extra columns are ignored. Required: Name, Gender (M/F), DOB, DOJ, Aadhar, PAN, UAN, ESIC, Account, IFSC, Bank Name, contact number, Nominee and Nominee Relation. New designations and departments are added; photos and scans are added on each employee afterwards.') }}</p>
+                    <p class="mt-1 text-xs text-gray-500">{{ __('Columns may be in any order and extra columns are ignored. Required: Name, Gender (M/F), DOB, DOJ, Aadhar, PAN, UAN, ESIC, Account, IFSC, Bank Name and contact number. New designations and departments are added; photos and scans are added on each employee afterwards.') }}</p>
                 </x-form-row>
                 <x-form-row :label="__('Excel File')" for="import_file" required :messages="$errors->get('file')">
                     <input type="file" id="import_file" name="file" accept=".xlsx,.csv" required

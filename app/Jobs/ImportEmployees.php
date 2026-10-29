@@ -108,6 +108,9 @@ class ImportEmployees implements ShouldQueue
                     Rule::unique('employees', 'employee_code')->where('company_id', $data['company_id'])],
                 'separation_date' => ['nullable', 'date', 'after_or_equal:date_of_joining'],
                 'designation' => ['nullable', 'string', 'max:255'],
+                // TEMPORARY (asked 29 Oct 2026): nominee details optional in imports. Remove these two lines to require them again.
+                'nominee_name' => ['nullable', 'string', 'max:255'],
+                'nominee_relationship' => ['nullable', 'string', 'max:50'],
                 'department' => ['nullable', 'string', 'max:255'],
             ]);
             $validator = Validator::make($data, $rules, [], $request->attributes() + ['employee_code' => 'EMP code', 'separation_date' => 'DOL'])->after($request->after());

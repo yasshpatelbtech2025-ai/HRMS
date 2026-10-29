@@ -382,4 +382,15 @@ class EmployeeTest extends TestCase
         $this->assertSame('RO PLANT', $mer->department->name);
         $this->assertSame('0001', $mer->employee_code);
     }
+
+    public function test_nominee_details_are_optional_in_an_import_for_now(): void
+    {
+        $headings = 'Name,Gender,DOB,DOJ,Aadhar No.,PAN,UAN,ESIC,Account,IFSC,Bank Name,Parsonal Contact Number,Nominee,Nominee Relation';
+        $file = UploadedFile::fake()->createWithContent('employees.csv', $headings."\nRavi Thakor,M,01/01/1990,2026-07-01,490019681922,DHGPM3686G,100305061035,3519571653,138001501316,ICIC0001380,ICICI,9327695988,,");
+
+        $this->post(route('employees.import'), ['company_id' => $this->company->id, 'file' => $file]);
+
+        $this->assertSame('done', EmployeeImportRun::latest('id')->value('status'));
+        $this->assertNull(Employee::where('first_name', 'Ravi')->sole()->nominee_name);
+    }
 }
