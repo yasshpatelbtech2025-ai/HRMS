@@ -7,6 +7,7 @@ use App\Models\AttendanceRequest;
 use App\Models\Company;
 use App\Models\ComplianceTask;
 use App\Models\Employee;
+use App\Models\JoiningForm;
 use App\Models\LeaveApplication;
 use App\Services\Attendance\MonthlyAttendance;
 use App\Services\Compliance\ComplianceTasks;
@@ -57,6 +58,8 @@ class DashboardController extends Controller
 
         return view('dashboard', [
             'company' => $company,
+            // Joining forms waiting for HR; they have no company yet, so not filtered by it.
+            'pendingJoiners' => JoiningForm::pending()->count(),
             // "Needs attention": real counts only, each opening the list behind it.
             'attention' => [
                 'overdue' => $counts['overdue'],

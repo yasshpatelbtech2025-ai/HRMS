@@ -7,7 +7,10 @@ use App\Http\Requests\JoiningFormRequest;
 use App\Models\Employee;
 use App\Models\JoiningForm;
 use App\Models\JoiningLink;
+use App\Models\User;
+use App\Notifications\NewJoinerSubmitted;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\View\View;
 
 /**
@@ -45,6 +48,8 @@ class JoiningFormController extends Controller
         $form->update(['files' => collect($request->uploads())
             ->map(fn ($file, string $field) => SaveEmployee::storeFile($form->directory(), $field, $file))
             ->all()]);
+
+        Notification::send(User::where('is_active', true)->where('is_demo', false)->get(), new NewJoinerSubmitted($form));
 
         return redirect()->route('joining.done', $token);
     }

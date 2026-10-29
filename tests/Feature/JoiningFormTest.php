@@ -7,9 +7,11 @@ use App\Models\Employee;
 use App\Models\JoiningForm;
 use App\Models\JoiningLink;
 use App\Models\User;
+use App\Notifications\NewJoinerSubmitted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -97,6 +99,40 @@ class JoiningFormTest extends TestCase
         $this->assertStringNotContainsString('123456789012', DB::table('joining_forms')->value('data'));
 
         $this->get(route('joining.done', $token))->assertOk()->assertSee('Thank you');
+    }
+
+    public function test_every_active_login_is_emailed_about_a_new_joiner(): void
+    {
+        Notification::fake();
+        $user = User::factory()->user([Company::factory()->create()])->create();
+        $inactive = User::factory()->create(['is_active' => false]);
+        $demo = User::factory()->create(['is_demo' => true]);
+
+        $this->post(route('joining.store', $this->link()), $this->payload())->assertSessionHasNoErrors();
+
+        Notification::assertSentTo([$this->hr, $user], NewJoinerSubmitted::class, function (NewJoinerSubmitted $notification) {
+            $mail = $notification->toMail($this->hr);
+            $this->assertSame('New joiner: Ravi Kumar Patel', $mail->subject);
+            $this->assertSame(route('employees.joiners'), $mail->actionUrl);
+            $this->assertContains('1 new joiner is waiting for approval.', $mail->outroLines);
+
+            return true;
+        });
+        Notification::assertNotSentTo([$inactive, $demo], NewJoinerSubmitted::class);
+    }
+
+    public function test_the_dashboard_shows_how_many_new_joiners_wait(): void
+    {
+        $this->actingAs($this->hr);
+        $this->get(route('dashboard'))->assertOk()->assertSee('No new employees waiting for approval');
+
+        $token = $this->link();
+        $this->post(route('joining.store', $token), $this->payload());
+        $this->post(route('joining.store', $token), $this->payload(['email' => 'second@example.com']));
+
+        $this->get(route('dashboard'))->assertOk()
+            ->assertSeeInOrder(['2', 'new employees waiting for approval'])
+            ->assertSee(route('employees.joiners', ['status' => 'pending']), false);
     }
 
     public function test_the_joining_form_has_the_add_employee_checks(): void

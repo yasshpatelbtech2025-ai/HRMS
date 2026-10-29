@@ -54,6 +54,16 @@
         ];
         $musterLimit = 60;
     @endphp
+    {{-- New employees who sent the joining form and wait for HR to add them. --}}
+    <a href="{{ route('employees.joiners', ['status' => 'pending']) }}" class="card group mb-5 flex items-center gap-4 px-5 py-4 transition-colors hover:bg-sunken/60">
+        <span class="font-mono text-[28px] font-medium leading-none tabular {{ $pendingJoiners ? 'text-warn' : 'text-ink-3' }}">{{ number_format($pendingJoiners) }}</span>
+        <span class="min-w-0 flex-1">
+            <span class="block text-sm font-semibold text-ink">{{ trans_choice('{0} No new employees waiting for approval|{1} new employee waiting for approval|[2,*] new employees waiting for approval', $pendingJoiners) }}</span>
+            <span class="block text-xs text-ink-3">{{ __('Joining forms filled in by new employees, in Employee › New joiners') }}</span>
+        </span>
+        <span class="inline-flex shrink-0 items-center gap-1 text-13 font-medium text-ink-2 group-hover:text-ink">{{ __('Review') }}<x-icon name="arrow-right" class="size-4 transition-transform group-hover:translate-x-0.5" /></span>
+    </a>
+
     <section class="card mb-5 overflow-hidden" aria-labelledby="muster-title">
         <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3.5">
             <div class="flex items-baseline gap-2.5">
