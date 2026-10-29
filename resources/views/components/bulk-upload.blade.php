@@ -1,4 +1,4 @@
-@props(['name', 'title', 'action', 'template', 'companies' => null, 'hint' => null])
+@props(['name', 'title', 'action', 'template', 'companies' => null, 'selected' => null, 'hint' => null])
 {{-- Bulk upload: download a template, fill it in, upload it. $companies adds a Company choice. --}}
 <x-modal :name="$name" :show="$errors->has('file') || $errors->has('company_id')" max-width="2xl">
     <form method="POST" action="{{ $action }}" enctype="multipart/form-data">
@@ -12,7 +12,7 @@
                     <select id="{{ $name }}_company" name="company_id" required class="rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
                         <option value="">{{ __('Select company') }}</option>
                         @foreach ($companies as $company)
-                            <option value="{{ $company->id }}" @selected(old('company_id') == $company->id)>{{ $company->establishment_name }}</option>
+                            <option value="{{ $company->id }}" @selected(old('company_id', $selected) == $company->id)>{{ $company->establishment_name }}</option>
                         @endforeach
                     </select>
                 </x-form-row>

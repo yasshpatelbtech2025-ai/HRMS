@@ -39,7 +39,7 @@ class SheetImport
      *
      * @param  list<string|list<string>>  $headings
      * @param  list<string>|null  $detect  headings any of which marks the heading row (default: the first heading's names)
-     * @return list<array{name: string, matched: int, rows: array<int, array<string, string>>}>
+     * @return list<array{name: string, matched: int, found: list<string>, rows: array<int, array<string, string>>}> found: the headings (first names) the sheet has
      */
     public static function sheets(string $path, string $extension, array $headings, bool $firstOnly = false, ?array $detect = null): array
     {
@@ -78,7 +78,8 @@ class SheetImport
             }
 
             if ($columns !== null) {
-                $sheets[] = ['name' => $sheet->getName(), 'matched' => count(array_filter($columns, fn ($column) => $column !== false)), 'rows' => $rows];
+                $found = array_values(array_map(fn ($i) => $names[$i][0], array_keys(array_filter($columns, fn ($column) => $column !== false))));
+                $sheets[] = ['name' => $sheet->getName(), 'matched' => count($found), 'found' => $found, 'rows' => $rows];
                 if ($firstOnly) {
                     break;
                 }

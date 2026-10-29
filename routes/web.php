@@ -40,6 +40,7 @@ use App\Http\Controllers\Payroll\SalaryAdjustmentController;
 use App\Http\Controllers\Payroll\SalaryAdvanceController;
 use App\Http\Controllers\Payroll\SalaryGenerateController;
 use App\Http\Controllers\Payroll\SalaryRevisionController;
+use App\Http\Controllers\Payroll\SalaryStructureController;
 use App\Http\Controllers\Payroll\TdsController;
 use App\Http\Controllers\PayrollSettingController;
 use App\Http\Controllers\PositionController;
@@ -281,6 +282,13 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
 
         Route::get('current', [CurrentSalaryController::class, 'index'])->name('payroll.current');
         Route::get('current/export/{format}', [CurrentSalaryController::class, 'export'])->name('payroll.current.export');
+
+        Route::controller(SalaryStructureController::class)->prefix('structure')->group(function () {
+            Route::get('/', 'index')->name('payroll.structure');
+            Route::post('/', 'store')->name('payroll.structure.store');
+            Route::get('template/{company}', 'template')->name('payroll.structure.template');
+            Route::get('uploads/{upload}', 'download')->name('payroll.structure.download');
+        });
 
         Route::controller(TdsController::class)->prefix('tds')->group(function () {
             Route::get('/', 'index')->name('payroll.tds');
