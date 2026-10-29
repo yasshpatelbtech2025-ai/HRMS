@@ -58,7 +58,10 @@ class SaveEmployee
             // The weekly off is no longer on the form: a new employee's is Sunday unless their shift roster says otherwise.
             $employee->weekly_leave_day ??= 'sunday';
 
-            if (! $employee->exists || $employee->isDirty('company_id')) {
+            // A code of its own only from an import (checked unique there); otherwise the next one.
+            if (! $employee->exists && filled($data['employee_code'] ?? null)) {
+                $employee->employee_code = $data['employee_code'];
+            } elseif (! $employee->exists || $employee->isDirty('company_id')) {
                 $employee->employee_code = Employee::nextCodeFor($companyId);
             }
 

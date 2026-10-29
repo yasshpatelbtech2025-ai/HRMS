@@ -56,7 +56,8 @@ class EmployeeRequest extends FormRequest
             'middle_name' => $text,
             'last_name' => ['required', 'string', 'max:255'],
             'gender' => ['required', Rule::enum(Gender::class)],
-            'email' => ['required', 'email', 'max:255', Rule::unique('employees', 'email')->ignore($employee)],
+            // Required when adding; an imported employee may have none yet (see EmployeeImport).
+            'email' => [$employee ? 'nullable' : 'required', 'email', 'max:255', Rule::unique('employees', 'email')->ignore($employee)],
             'phone' => ['required', 'string', 'max:20'],
             'alternate_phone' => ['nullable', 'string', 'max:20'],
             'date_of_birth' => ['required', 'date', 'before:today'],

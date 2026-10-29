@@ -38,14 +38,16 @@ class SheetImport
      * headings it has.
      *
      * @param  list<string|list<string>>  $headings
+     * @param  list<string>|null  $detect  headings any of which marks the heading row (default: the first heading's names)
      * @return list<array{name: string, matched: int, rows: array<int, array<string, string>>}>
      */
-    public static function sheets(string $path, string $extension, array $headings, bool $firstOnly = false): array
+    public static function sheets(string $path, string $extension, array $headings, bool $firstOnly = false, ?array $detect = null): array
     {
         $reader = $extension === 'csv' ? new CsvReader : self::reader();
         $reader->open($path);
         $names = array_map(fn ($heading) => (array) $heading, $headings);
         $wanted = array_map(fn ($aliases) => array_map(self::key(...), $aliases), $names);
+        $detect = $detect === null ? $wanted[0] : array_map(self::key(...), $detect);
         $sheets = [];
 
         foreach ($reader->getSheetIterator() as $sheet) {
@@ -53,11 +55,11 @@ class SheetImport
             $rows = [];
 
             foreach ($sheet->getRowIterator() as $number => $row) {
-                $values = array_map(fn ($cell) => $cell instanceof DateTimeInterface ? $cell->format('Y-m-d H:i') : trim((string) $cell), $row->toArray());
+                $values = array_map(self::text(...), $row->toArray());
 
                 if ($columns === null) {
                     $found = array_map(self::key(...), $values);
-                    if (array_intersect($wanted[0], $found)) {
+                    if (array_intersect($detect, $found)) {
                         $columns = array_map(fn ($aliases) => collect($aliases)->map(fn ($key) => array_search($key, $found, true))->first(fn ($column) => $column !== false, false), $wanted);
                     } elseif ($number >= self::HEADING_SEARCH_ROWS) {
                         break;
@@ -131,9 +133,19 @@ class SheetImport
         return $folder;
     }
 
-    /** "Establishment Name *", "Connected Company (if any)" → "establishment name", "connected company". */
+    /** "Establishment Name *", "Connected Company (if any)", "Aadhar No." → "establishment name", "connected company", "aadhar no". */
     private static function key(string $heading): string
     {
-        return trim(preg_replace(['/\(.*?\)|\*/u', '/\s+/u'], ['', ' '], mb_strtolower($heading)));
+        return trim(preg_replace(['/\(.*?\)/u', '/[^\p{L}\p{N}]+/u'], ['', ' '], mb_strtolower($heading)));
+    }
+
+    /** A cell as text; whole numbers in full (an account number, not 1.38E+11). */
+    private static function text(mixed $cell): string
+    {
+        return match (true) {
+            $cell instanceof DateTimeInterface => $cell->format('Y-m-d H:i'),
+            is_float($cell) && floor($cell) === $cell && abs($cell) < 1e15 => sprintf('%.0f', $cell),
+            default => trim((string) $cell),
+        };
     }
 }

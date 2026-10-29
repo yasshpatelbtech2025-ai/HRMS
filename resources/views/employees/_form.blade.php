@@ -139,7 +139,7 @@
                 <x-field name="last_name" :label="__('Last Name')" required :value="$e->last_name" />
                 <x-select-field name="gender" :label="__('Gender')" required :value="$e->gender" :placeholder="__('Select Gender')"
                                 :options="collect(\App\Enums\Gender::cases())->reverse()->mapWithKeys(fn ($g) => [$g->value => $g->label()])->all()" />
-                <x-field name="email" type="email" :label="__('Email')" required :value="$e->email" />
+                <x-field name="email" type="email" :label="__('Email')" :required="! $editing" :value="$e->email" />
                 <x-field name="phone" type="tel" :label="__('Phone')" required :value="$e->phone" />
                 <x-field name="alternate_phone" type="tel" :label="__('Alternate Phone')" :value="$e->alternate_phone" />
                 <x-field name="date_of_birth" type="date" :label="__('Date of Birth')" required :value="$e->date_of_birth" />

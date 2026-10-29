@@ -4,61 +4,87 @@ namespace App\Support;
 
 use App\Enums\Gender;
 use App\Models\Company;
-use DateTimeInterface;
+use App\Models\Employee;
+use Carbon\Carbon;
 use Illuminate\Support\Str;
 use OpenSpout\Common\Entity\Row;
-use OpenSpout\Reader\CSV\Reader as CsvReader;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The "Import Employees (Excel)" template and the reading of a filled-in
  * sheet into Add employee form data for one company.
+ *
+ * The layout is the client master sheet HR keeps (GHCL's): one "Name"
+ * column, DOB / DOJ in any usual date format, M / F for gender, one cell
+ * per address. Columns may be in any order, and other columns (Sr No,
+ * Grade, Age…) are ignored. The older template's headings (First Name,
+ * Last Name…) are still read.
  */
 class EmployeeImport
 {
     /**
-     * Template column heading => form field. Headings marked * are required.
+     * Field => the column's names: the first is the template heading
+     * (* = required), the others are also recognised.
      */
     public const COLUMNS = [
-        'First Name *' => 'first_name',
-        'Middle Name' => 'middle_name',
-        'Last Name *' => 'last_name',
-        'Gender *' => 'gender',
-        'Email *' => 'email',
-        'Phone *' => 'phone',
-        'Alternate Phone' => 'alternate_phone',
-        'Date of Birth * (YYYY-MM-DD)' => 'date_of_birth',
-        'Joining Date * (YYYY-MM-DD)' => 'date_of_joining',
-        'Blood Group' => 'blood_group',
-        'Aadhar Card No' => 'aadhar_card_no',
-        'PAN Card No' => 'pan_card_no',
-        'UAN No' => 'uan_code',
-        'ESIC No' => 'ip_number',
-        'Bank Name *' => 'bank_name',
-        'Account Number *' => 'account_number',
-        'IFSC Code *' => 'ifsc_code',
-        'Branch Address' => 'branch_address',
-        'MICR Code' => 'micr_code',
-        'Pay frequency * (Monthly/Daily/Hourly)' => 'pay_frequency',
-        'Basic (monthly)' => 'basic_monthly',
-        'Hourly rate' => 'hourly_rate',
+        'sr_no' => ['SR No', 'Sl', 'Sl No', 'Sr'],
+        'employee_code' => ['EMP Code', 'Employee Code', 'Emp ID', 'Employee ID'],
+        'name' => ['Name *', 'Employee Name', 'Full Name'],
+        'first_name' => ['First Name'],
+        'middle_name' => ['Middle Name'],
+        'last_name' => ['Last Name', 'Surname'],
+        'guardian_name' => ['Guardian Name', 'Father Name', "Father's Name", 'Father / Husband Name'],
+        'gender' => ['Gender *', 'Sex'],
+        'date_of_birth' => ['DOB *', 'Date of Birth', 'Birth Date'],
+        'date_of_joining' => ['DOJ *', 'Joining Date', 'Date of Joining'],
+        'aadhar_card_no' => ['Aadhar No *', 'Aadhar Card No', 'Aadhaar No', 'Aadhar', 'Aadhaar'],
+        'pan_card_no' => ['PAN *', 'PAN No', 'PAN Card No'],
+        'uan_code' => ['UAN *', 'UAN No'],
+        'ip_number' => ['ESIC *', 'ESIC No', 'ESI No', 'IP Number'],
+        'permanent_address' => ['Permanent Address'],
+        'present_address' => ['Local Address', 'Present Address', 'Current Address'],
+        'account_number' => ['Account *', 'Account Number', 'Account No', 'Bank Account No'],
+        'ifsc_code' => ['IFSC *', 'IFSC Code'],
+        'bank_name' => ['Bank Name *', 'Bank'],
+        'branch_address' => ['Branch Address'],
+        'micr_code' => ['MICR Code'],
+        'designation' => ['Designation', 'Position'],
+        'department' => ['Department'],
+        'phone' => ['Personal Contact Number *', 'Parsonal Contact Number', 'Contact Number', 'Mobile', 'Mobile No', 'Phone'],
+        'alternate_phone' => ['Emergency Contact', 'Alternate Phone', 'Alternate Number'],
+        'email' => ['Email', 'Email ID', 'E-mail'],
+        'marital_status' => ['Marital Status'],
+        'separation_date' => ['DOL', 'Date of Leaving', 'Leaving Date'],
+        'blood_group' => ['Blood Group'],
+        'nominee_name' => ['Nominee *', 'Nominee Name'],
+        'nominee_relationship' => ['Nominee Relation *', 'Nominee Relationship'],
+        'pay_frequency' => ['Pay frequency'],
+        'basic_monthly' => ['Basic'],
+        'hourly_rate' => ['Hourly rate'],
     ];
+
+    /** Columns left out of the template (the older layout and salary, still read when present). */
+    private const NOT_IN_TEMPLATE = ['first_name', 'middle_name', 'last_name', 'branch_address', 'micr_code', 'pay_frequency', 'basic_monthly', 'hourly_rate'];
+
+    /** Notes on values left out while reading (see read()). */
+    public array $notes = [];
 
     public function __construct(private Company $company) {}
 
     /**
      * An .xlsx with the column headings on the first sheet and, on a second
-     * "Lists" sheet, the values this company accepts for each choice column.
+     * "Lists" sheet, the values accepted for each choice column.
      */
     public function template(): StreamedResponse
     {
         $lists = $this->lists();
+        $headings = array_column(array_diff_key(self::COLUMNS, array_flip(self::NOT_IN_TEMPLATE)), 0);
 
-        return response()->streamDownload(function () use ($lists) {
+        return response()->streamDownload(function () use ($lists, $headings) {
             $writer = SheetImport::writer();
             $writer->openToFile('php://output');
             $writer->getCurrentSheet()->setName('Employees');
-            $writer->addRow(Row::fromValues(array_keys(self::COLUMNS)));
+            $writer->addRow(Row::fromValues($headings));
 
             $writer->addNewSheetAndMakeItCurrent()->setName('Lists');
             $writer->addRow(TableExport::row(array_keys($lists)));
@@ -76,45 +102,29 @@ class EmployeeImport
 
     /**
      * Read the sheet into one array of form data per non-empty row, keyed
-     * by spreadsheet row number. Unknown names (department, designation…)
-     * become null so validation reports them.
+     * by spreadsheet row number. An email on several rows (a supervisor's,
+     * say) or already on another employee isn't the employee's own, so it
+     * is left out and noted in $notes.
      *
      * @return array<int, array<string, mixed>>
      */
     public function read(string $path, string $extension): array
     {
-        $reader = $extension === 'csv' ? new CsvReader : SheetImport::reader();
-        $reader->open($path);
-        $rows = [];
-        $headings = null;
+        $fields = array_keys(self::COLUMNS);
+        $sheet = SheetImport::sheets($path, $extension, array_values(self::COLUMNS), firstOnly: true, detect: ['name', 'first name', 'employee name', 'full name'])[0] ?? null;
+        $rows = collect($sheet['rows'] ?? [])->map(fn (array $row) => $this->toFormData(array_combine($fields, array_values($row))));
 
-        foreach ($reader->getSheetIterator() as $sheet) {
-            foreach ($sheet->getRowIterator() as $number => $row) {
-                $values = array_map(fn ($cell) => $cell instanceof DateTimeInterface ? $cell->format('Y-m-d') : trim((string) $cell), $row->toArray());
+        $emails = $rows->pluck('email')->filter()->map(fn ($email) => mb_strtolower($email));
+        $shared = $emails->countBy()->filter(fn ($count) => $count > 1)->keys();
+        $taken = Employee::withoutGlobalScopes()->whereIn('email', $emails->unique()->all())->pluck('email')->map(fn ($email) => mb_strtolower($email));
+        $dropped = $shared->merge($taken)->unique();
 
-                if ($headings === null) {
-                    $headings = array_map(fn ($heading) => $this->fieldFor($heading), $values);
-
-                    continue;
-                }
-
-                if (collect($values)->filter(fn ($value) => $value !== '')->isEmpty()) {
-                    continue;
-                }
-
-                $rows[$number] = $this->toFormData(array_filter(
-                    array_combine(array_slice($headings, 0, count($values)), array_slice($values, 0, count($headings))),
-                    fn ($value, $field) => $field !== '',
-                    ARRAY_FILTER_USE_BOTH,
-                ));
-            }
-
-            break; // Only the first sheet holds employees.
+        if ($dropped->isNotEmpty()) {
+            $rows = $rows->map(fn (array $data) => $dropped->contains(mb_strtolower((string) $data['email'])) ? ['email' => null] + $data : $data);
+            $this->notes[] = __('Left out email :emails: it is on more than one row or another employee already has it.', ['emails' => $dropped->implode(', ')]);
         }
 
-        $reader->close();
-
-        return $rows;
+        return $rows->all();
     }
 
     /**
@@ -123,51 +133,131 @@ class EmployeeImport
      */
     private function toFormData(array $row): array
     {
-        $lookup = fn (array $options, ?string $value) => $value === null || $value === '' ? null
-            : (collect($options)->search(fn ($label, $key) => mb_strtolower($label) === mb_strtolower($value) || mb_strtolower((string) $key) === mb_strtolower($value)) ?: $value);
+        $value = fn (string $field) => ($row[$field] ?? '') === '' ? null : $row[$field];
+        $digits = fn (?string $text) => $text === null ? null : preg_replace('/\D/', '', $text);
+        // "8140843290/7359141018": the first number.
+        $phone = fn (?string $text) => $text === null ? null : (preg_match('/\d[\d\s-]{6,}\d/', $text, $m) ? preg_replace('/\D/', '', $m[0]) : $text);
+        $lookup = fn (array $options, ?string $text) => $text === null ? null
+            : (collect($options)->search(fn ($label, $key) => in_array(mb_strtolower($text), [mb_strtolower($label), mb_strtolower((string) $key)], true)) ?: $text);
+
+        [$first, $middle, $last] = $this->splitName($value('name'));
+        $permanent = $value('permanent_address');
+        $present = $value('present_address') ?? $permanent;
+        $guardian = $value('guardian_name');
 
         return [
             'company_id' => $this->company->id,
-            'first_name' => $row['first_name'] ?? null,
-            'middle_name' => $row['middle_name'] ?? null,
-            'last_name' => $row['last_name'] ?? null,
-            'gender' => $lookup(collect(Gender::cases())->mapWithKeys(fn ($g) => [$g->value => $g->label()])->all(), $row['gender'] ?? null),
-            'email' => $row['email'] ?? null,
-            'phone' => $row['phone'] ?? null,
-            'alternate_phone' => $row['alternate_phone'] ?? null,
-            'date_of_birth' => $row['date_of_birth'] ?? null,
+            'employee_code' => $value('employee_code'),
+            'first_name' => $value('first_name') ?? $first,
+            'middle_name' => $value('first_name') ? $value('middle_name') : ($middle ?? $value('middle_name')),
+            'last_name' => $value('last_name') ?? $last,
+            'gender' => $this->gender($value('gender')),
+            'email' => $value('email') ? mb_strtolower($value('email')) : null,
+            'phone' => $phone($value('phone')),
+            'alternate_phone' => $phone($value('alternate_phone')),
+            'date_of_birth' => self::date($value('date_of_birth')),
+            'date_of_joining' => self::date($value('date_of_joining')),
+            'separation_date' => self::date($value('separation_date')),
+            'marital_status' => $this->maritalStatus($value('marital_status')),
             'country' => 'India',
-            'date_of_joining' => $row['date_of_joining'] ?? null,
-            'blood_group' => isset($row['blood_group']) && $row['blood_group'] !== '' ? strtoupper($row['blood_group']) : null,
-            'aadhar_card_no' => isset($row['aadhar_card_no']) ? preg_replace('/\s+/', '', $row['aadhar_card_no']) : null,
-            'pan_card_no' => isset($row['pan_card_no']) ? strtoupper($row['pan_card_no']) : null,
-            'bank_name' => $row['bank_name'] ?? null,
-            'branch_address' => $row['branch_address'] ?? null,
-            'account_number' => isset($row['account_number']) ? preg_replace('/\s+/', '', $row['account_number']) : null,
-            'ifsc_code' => isset($row['ifsc_code']) ? strtoupper($row['ifsc_code']) : null,
-            'micr_code' => $row['micr_code'] ?? null,
-            'uan_code' => $row['uan_code'] ?? null,
-            'ip_number' => $row['ip_number'] ?? null,
-            'pay_frequency' => $lookup(config('employee.pay_frequencies'), $row['pay_frequency'] ?? null),
-            'salary' => ['basic' => ['monthly' => $row['basic_monthly'] ?? null]],
-            'hourly_rate' => $row['hourly_rate'] ?? null,
+            'blood_group' => $value('blood_group') ? strtoupper(str_ireplace(['ve', ' '], '', $value('blood_group'))) : null,
+            'aadhar_card_no' => $digits($value('aadhar_card_no')),
+            'pan_card_no' => $value('pan_card_no') ? strtoupper(str_replace(' ', '', $value('pan_card_no'))) : null,
+            'uan_code' => $digits($value('uan_code')),
+            'ip_number' => $value('ip_number') ? str_replace(' ', '', $value('ip_number')) : null,
+            'nominee_name' => $value('nominee_name'),
+            'nominee_relationship' => $value('nominee_relationship') ? Str::title($value('nominee_relationship')) : null,
+            'bank_name' => $value('bank_name'),
+            'branch_address' => $value('branch_address'),
+            'account_number' => $digits($value('account_number')),
+            'ifsc_code' => $value('ifsc_code') ? strtoupper(str_replace(' ', '', $value('ifsc_code'))) : null,
+            'micr_code' => $value('micr_code'),
+            'designation' => $value('designation'),
+            'department' => $value('department'),
+            'addresses' => array_filter([
+                'present' => $present ? ['address_line_1' => $present] : null,
+                'permanent' => $permanent ? ['address_line_1' => $permanent] : null,
+            ]),
+            'permanent_address_is_present' => $permanent !== null && $permanent === $present,
+            'family' => $guardian ? ['father' => ['full_name' => $guardian]] : [],
+            'pay_frequency' => $lookup(config('employee.pay_frequencies'), $value('pay_frequency')),
+            'salary' => $value('basic_monthly') ? ['basic' => ['monthly' => $value('basic_monthly')]] : [],
+            'hourly_rate' => $value('hourly_rate'),
             'tax_regime' => 'new',
-            'permanent_address_is_present' => false,
             'is_disabled' => false,
         ];
     }
 
-    private function fieldFor(string $heading): string
+    /**
+     * "Mer Rameshbhai Arjanbhai" → first, middle, last word(s), as written.
+     *
+     * @return array{?string, ?string, ?string}
+     */
+    private function splitName(?string $name): array
     {
-        $normalize = fn (string $text) => Str::of($text)->before('(')->replace('*', '')->squish()->lower()->toString();
+        $words = $name === null ? [] : preg_split('/\s+/u', trim($name));
 
-        foreach (self::COLUMNS as $label => $field) {
-            if ($normalize($label) === $normalize($heading)) {
-                return $field;
+        return match (count($words)) {
+            0 => [null, null, null],
+            1 => [$words[0], null, null],
+            default => [$words[0], count($words) > 2 ? implode(' ', array_slice($words, 1, -1)) : null, end($words)],
+        };
+    }
+
+    private function gender(?string $text): ?string
+    {
+        if ($text === null) {
+            return null;
+        }
+
+        foreach (Gender::cases() as $gender) {
+            if (in_array(mb_strtolower($text), [$gender->value, mb_strtolower($gender->label()), $gender->value[0]], true)) {
+                return $gender->value;
             }
         }
 
-        return '';
+        return $text;
+    }
+
+    /** M / Married, U / Unmarried / Single, D, W… */
+    private function maritalStatus(?string $text): ?string
+    {
+        $key = $text === null ? null : mb_strtolower(trim($text));
+
+        return match (true) {
+            $key === null => null,
+            in_array($key, ['m', 'married'], true) => 'married',
+            in_array($key, ['u', 's', 'unmarried', 'single'], true) => 'single',
+            in_array($key, ['d', 'divorced'], true) => 'divorced',
+            in_array($key, ['w', 'widow', 'widower', 'widowed'], true) => 'widowed',
+            default => $key,
+        };
+    }
+
+    /**
+     * A date as Y-m-d from the usual ways it is typed: 14/05/1976,
+     * 14-05-1976, 22-03-'2000, 1982-12-12. Anything else is passed on
+     * as it is, for validation to report.
+     */
+    public static function date(?string $text): ?string
+    {
+        if ($text === null) {
+            return null;
+        }
+        $clean = trim(str_replace(["'", ' 00:00'], '', $text));
+
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'Y/m/d', 'd/m/y', 'd-m-y', 'Y-m-d H:i'] as $format) {
+            try {
+                $date = Carbon::createFromFormat('!'.$format, $clean);
+            } catch (\Throwable) {
+                continue;
+            }
+            if ($date && $date->format($format) === $clean) {
+                return $date->toDateString();
+            }
+        }
+
+        return $text;
     }
 
     /**
@@ -176,9 +266,10 @@ class EmployeeImport
     private function lists(): array
     {
         return [
-            'Gender' => array_map(fn ($g) => $g->label(), Gender::cases()),
+            'Gender' => ['M', 'F', ...array_map(fn ($g) => $g->label(), Gender::cases())],
+            'Marital Status' => ['M (Married)', 'U (Unmarried)', ...array_values(config('employee.marital_statuses'))],
             'Blood Group' => config('employee.blood_groups'),
-            'Pay frequency' => array_values(config('employee.pay_frequencies')),
+            'Dates' => ['DD/MM/YYYY', 'YYYY-MM-DD'],
         ];
     }
 }

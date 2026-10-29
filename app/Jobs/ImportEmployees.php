@@ -4,18 +4,22 @@ namespace App\Jobs;
 
 use App\Actions\SaveEmployee;
 use App\Http\Requests\EmployeeRequest;
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeImportRun;
+use App\Models\Position;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\CompanyAccess;
 use App\Support\EmployeeImport;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 /**
@@ -49,7 +53,8 @@ class ImportEmployees implements ShouldQueue
 
         try {
             file_put_contents($local, $disk->get($run->path));
-            $rows = (new EmployeeImport($run->company))->read($local, str_ends_with(strtolower($run->original_name), '.csv') ? 'csv' : 'xlsx');
+            $import = new EmployeeImport($run->company);
+            $rows = $import->read($local, str_ends_with(strtolower($run->original_name), '.csv') ? 'csv' : 'xlsx');
 
             if ($rows === []) {
                 $run->update(['status' => 'invalid', 'errors' => [__('The file has no employee rows under the headings.')], 'finished_at' => now()]);
@@ -63,12 +68,12 @@ class ImportEmployees implements ShouldQueue
                 return;
             }
 
-            DB::transaction(function () use ($rows, $save) {
+            DB::transaction(function () use ($rows, $save, $run) {
                 foreach ($rows as $data) {
-                    $save(new Employee, $data);
+                    $save(new Employee, $this->withIds($data, $run->company_id));
                 }
             });
-            $run->update(['status' => 'done', 'imported' => count($rows), 'finished_at' => now()]);
+            $run->update(['status' => 'done', 'imported' => count($rows), 'errors' => $import->notes ?: null, 'finished_at' => now()]);
             Activity::record('bulk', $run, __('Imported :count employee(s) from :file', ['count' => count($rows), 'file' => $run->original_name]));
         } finally {
             @unlink($local);
@@ -90,17 +95,28 @@ class ImportEmployees implements ShouldQueue
     private function invalidRows(array $rows): array
     {
         $errors = [];
-        $emails = [];
+        $codes = [];
 
         foreach ($rows as $number => $data) {
-            $rules = (new EmployeeRequest)->merge($data);
-            $validator = Validator::make($data, $rules->rules(), [], $rules->attributes())->after($rules->after());
+            $request = (new EmployeeRequest)->merge($data);
+            $rules = array_merge($request->rules(), [
+                // Scans can't come in a sheet: they are added on each employee later.
+                ...array_fill_keys(array_keys(SaveEmployee::FILES), ['nullable']),
+                // A sheet often has no email of the employee's own (see EmployeeImport::read()).
+                'email' => ['nullable', 'email', 'max:255'],
+                'employee_code' => ['nullable', 'string', 'max:20',
+                    Rule::unique('employees', 'employee_code')->where('company_id', $data['company_id'])],
+                'separation_date' => ['nullable', 'date', 'after_or_equal:date_of_joining'],
+                'designation' => ['nullable', 'string', 'max:255'],
+                'department' => ['nullable', 'string', 'max:255'],
+            ]);
+            $validator = Validator::make($data, $rules, [], $request->attributes() + ['employee_code' => 'EMP code', 'separation_date' => 'DOL'])->after($request->after());
             $messages = $validator->errors()->all();
 
-            if (filled($data['email']) && in_array(mb_strtolower($data['email']), $emails, true)) {
-                $messages[] = __('The email is used on an earlier row of this file.');
+            if (filled($data['employee_code']) && in_array($data['employee_code'], $codes, true)) {
+                $messages[] = __('The EMP code is used on an earlier row of this file.');
             }
-            $emails[] = mb_strtolower((string) $data['email']);
+            $codes[] = $data['employee_code'];
 
             if ($messages) {
                 $errors[] = __('Row :row: :errors', ['row' => $number, 'errors' => implode(' ', $messages)]);
@@ -108,5 +124,28 @@ class ImportEmployees implements ShouldQueue
         }
 
         return $errors;
+    }
+
+    /**
+     * The designation and department named on the row, as ids; ones this
+     * company doesn't have yet are added.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withIds(array $data, int $companyId): array
+    {
+        $find = fn ($query, string $name) => $query->whereRaw('lower(name) = ?', [mb_strtolower($name)])->first();
+
+        if (filled($data['designation'])) {
+            $data['position_id'] = ($find(Position::where('company_id', $companyId), $data['designation'])
+                ?? Position::create(['company_id' => $companyId, 'name' => $data['designation'], 'details' => __('Added by an Excel import')]))->id;
+        }
+        if (filled($data['department'])) {
+            $data['department_id'] = ($find(Department::where('company_id', $companyId), $data['department'])
+                ?? Department::query()->forceCreate(['company_id' => $companyId, 'name' => $data['department']]))->id;
+        }
+
+        return Arr::except($data, ['designation', 'department']);
     }
 }

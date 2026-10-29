@@ -329,44 +329,57 @@ class EmployeeTest extends TestCase
         $this->get(route('employees.id-cards'))->assertDontSee('Not Assigned');
     }
 
+    /** The client master sheet layout (GHCL's): one Name column, M / F, dd/mm/yyyy dates, one email for everyone. */
     public function test_import_template_and_all_or_nothing_import(): void
     {
         $this->get(route('employees.import.template', $this->company))->assertOk()->assertDownload();
 
-        $headings = array_keys(EmployeeImport::COLUMNS);
-        $row = fn (array $values) => implode(',', array_map(fn ($h) => $values[$h] ?? '', $headings));
-        $good = [
-            'First Name *' => 'Ravi', 'Last Name *' => 'Thakor', 'Gender *' => 'Male', 'Email *' => 'ravi@example.com', 'Phone *' => '9000000001',
-            'Date of Birth * (YYYY-MM-DD)' => '1999-01-01', 'Shift *' => 'rotational shift', 'Joining Date * (YYYY-MM-DD)' => '2026-01-01',
-            'Working on hazardous process * (Yes/No)' => 'No', 'Can Punch In Hybrid Mode * (Yes/No)' => 'Yes',
-            'Department *' => 'utilities', 'Sub Department *' => 'Boiler', 'Designation *' => 'Operator',
-            'Working Place *' => 'Worker operates automated equipment only', 'Employee Type *' => 'Full Time',
-            'Pay frequency * (Monthly/Daily/Hourly)' => 'Monthly', 'Basic (monthly)' => '14000', 'Daily hour *' => '8',
-            'Monthly salary calculation type *' => 'EVERY MONTH 30 DAYS', 'Weekly leave day *' => 'Sunday',
-        ];
-        $csv = fn (array ...$rows) => UploadedFile::fake()->createWithContent('employees.csv', implode("\n", [implode(',', $headings), ...array_map($row, $rows)]));
+        $headings = ['SR No', 'EMP Code', 'Active Flag', 'Company', 'DOJ', 'Name', 'Guardian Name', 'Gender', 'DOB', 'Aadhar No.', 'Permanent Address', 'Local Address',
+            'UAN', 'ESIC', 'Account', 'IFSC', 'Bank Name', 'Designation', 'Department', 'PAN', 'Parsonal Contact Number', 'Emergency contact', 'Email',
+            'Marital Status', 'DOL', 'Blood Group', 'Nominee', 'Nominee Relation', 'Age'];
+        $good = ['SR No' => '1', 'Active Flag' => '1', 'Company' => 'GHCL', 'DOJ' => '2026-07-01', 'Name' => 'Mer Rameshbhai Arjanbhai', 'Guardian Name' => 'ARJANBHAI',
+            'Gender' => 'M', 'DOB' => '15/06/1981', 'Aadhar No.' => '490019681922', 'Permanent Address' => 'VILL: BIJ TA: VERAVAL', 'Local Address' => 'VILL: BIJ TA: VERAVAL',
+            'UAN' => '100305061035', 'ESIC' => '3519571653', 'Account' => '138001501316', 'IFSC' => 'ICIC0001380', 'Bank Name' => 'ICICI',
+            'Designation' => 'SR. OPERATOR', 'Department' => 'RO PLANT', 'PAN' => 'DHGPM3686G', 'Parsonal Contact Number' => '9327695988',
+            'Emergency contact' => '8140843290/7359141018', 'Email' => 'jitu.vadher@gmail.com', 'Marital Status' => 'M', 'Blood Group' => 'AB+',
+            'Nominee' => 'Mer Ramila Rameshbhai', 'Nominee Relation' => 'Wife', 'Age' => '45'];
+        $csv = fn (array ...$rows) => UploadedFile::fake()->createWithContent('employees.csv', implode("\n", [implode(',', $headings),
+            ...array_map(fn (array $values) => implode(',', array_map(fn ($h) => $values[$h] ?? '', $headings)), $rows)]));
 
-        // Imports run as a background job (synchronously in tests). One bad
-        // row (unknown designation) means nothing is imported.
-        $this->post(route('employees.import'), ['company_id' => $this->company->id, 'file' => $csv($good, ['Email *' => 'x@example.com', 'Designation *' => 'Astronaut'] + $good)])
+        // Imports run as a background job (synchronously in tests). One bad row (an unreadable date) means nothing is imported.
+        $this->post(route('employees.import'), ['company_id' => $this->company->id, 'file' => $csv($good, ['DOB' => '31/31/1990', 'Aadhar No.' => '1'] + $good)])
             ->assertSessionHas('status', 'Import started. Its progress is shown at the top of the list.');
         $this->assertSame(0, Employee::count());
         $run = EmployeeImportRun::latest('id')->first();
         $this->assertSame('invalid', $run->status);
         $this->assertCount(1, $run->errors);
         $this->assertStringStartsWith('Row 3:', $run->errors[0]);
+        $this->assertStringContainsString('date of birth', $run->errors[0]);
         Storage::disk('local')->assertMissing($run->path);
         $this->get(route('employees.index'))->assertSee('Nothing was imported from employees.csv')->assertSee('Row 3:');
         $this->getJson(route('employees.import.status', $run))->assertJson(['status' => 'invalid', 'finished' => true]);
 
-        $this->post(route('employees.import'), ['company_id' => $this->company->id, 'file' => $csv($good, ['Email *' => 'mahesh@example.com', 'First Name *' => 'Mahesh'] + $good)]);
-        $this->assertSame(['status' => 'done', 'imported' => 2], EmployeeImportRun::latest('id')->first()->only('status', 'imported'));
+        $this->post(route('employees.import'), ['company_id' => $this->company->id, 'file' => $csv($good,
+            ['EMP Code' => 'GH-17', 'Name' => 'Zala Rajdip', 'DOB' => "22-03-'2000", 'Gender' => 'F', 'Marital Status' => 'U', 'Designation' => 'Sr. Operator', 'Local Address' => 'Sutrapada'] + $good)]);
+        $run = EmployeeImportRun::latest('id')->first();
+        $this->assertSame(['status' => 'done', 'imported' => 2], $run->only('status', 'imported'));
+        $this->assertSame(['Left out email jitu.vadher@gmail.com: it is on more than one row or another employee already has it.'], $run->errors);
         $this->get(route('employees.index'))->assertSee('Import finished: employees.csv.');
 
-        $this->assertSame(['0001', '0002'], Employee::orderBy('id')->pluck('employee_code')->all());
-        $ravi = Employee::where('email', 'ravi@example.com')->sole();
-        $this->assertSame('thirty_days', $ravi->monthly_salary_calculation);
-        $this->assertTrue($ravi->can_punch_in_hybrid_mode);
-        $this->assertEquals(14000, $ravi->salaryElements->sole()->monthly);
+        $mer = Employee::where('first_name', 'Mer')->sole();
+        $this->assertSame(['Mer', 'Rameshbhai', 'Arjanbhai', 'male', '1981-06-15', '2026-07-01', '9327695988', '8140843290', null, 'married'],
+            [$mer->first_name, $mer->middle_name, $mer->last_name, $mer->gender->value, $mer->date_of_birth->toDateString(), $mer->date_of_joining->toDateString(), $mer->phone, $mer->alternate_phone, $mer->email, $mer->marital_status]);
+        $this->assertSame(['138001501316', 'ICIC0001380', '100305061035', 'Wife'], [$mer->account_number, $mer->ifsc_code, $mer->uan_code, $mer->nominee_relationship]);
+        $this->assertSame('ARJANBHAI', $mer->familyMembers()->where('relation', 'father')->value('full_name'));
+        $this->assertSame('VILL: BIJ TA: VERAVAL', $mer->addresses()->where('type', 'permanent')->value('address_line_1'));
+
+        $zala = Employee::where('first_name', 'Zala')->sole();
+        $this->assertSame(['GH-17', 'Rajdip', '2000-03-22', 'female', 'single'], [$zala->employee_code, $zala->last_name, $zala->date_of_birth->toDateString(), $zala->gender->value, $zala->marital_status]);
+        $this->assertSame('Sutrapada', $zala->addresses()->where('type', 'present')->value('address_line_1'));
+        // "SR. OPERATOR" and "Sr. Operator" are one designation; both are added to this company once.
+        $this->assertSame($mer->position_id, $zala->position_id);
+        $this->assertSame(['SR. OPERATOR'], Position::where('company_id', $this->company->id)->where('name', 'like', 'sr%')->pluck('name')->all());
+        $this->assertSame('RO PLANT', $mer->department->name);
+        $this->assertSame('0001', $mer->employee_code);
     }
 }
