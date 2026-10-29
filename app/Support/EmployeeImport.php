@@ -8,8 +8,6 @@ use DateTimeInterface;
 use Illuminate\Support\Str;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Reader\CSV\Reader as CsvReader;
-use OpenSpout\Reader\XLSX\Reader as XlsxReader;
-use OpenSpout\Writer\XLSX\Writer;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -57,7 +55,7 @@ class EmployeeImport
         $lists = $this->lists();
 
         return response()->streamDownload(function () use ($lists) {
-            $writer = new Writer;
+            $writer = SheetImport::writer();
             $writer->openToFile('php://output');
             $writer->getCurrentSheet()->setName('Employees');
             $writer->addRow(Row::fromValues(array_keys(self::COLUMNS)));
@@ -85,7 +83,7 @@ class EmployeeImport
      */
     public function read(string $path, string $extension): array
     {
-        $reader = $extension === 'csv' ? new CsvReader : new XlsxReader;
+        $reader = $extension === 'csv' ? new CsvReader : SheetImport::reader();
         $reader->open($path);
         $rows = [];
         $headings = null;

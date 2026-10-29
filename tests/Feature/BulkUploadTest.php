@@ -7,9 +7,11 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Shift;
 use App\Models\User;
+use App\Support\SheetImport;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use OpenSpout\Common\Entity\Row;
 use Tests\TestCase;
 
 class BulkUploadTest extends TestCase
@@ -69,12 +71,64 @@ class BulkUploadTest extends TestCase
         $this->post(route('company.import'), ['file' => UploadedFile::fake()->create('companies.pdf', 10, 'application/pdf')])->assertSessionHasErrors('file');
     }
 
-    public function test_only_admins_import_companies(): void
+    public function test_a_user_imports_companies_and_gets_access_to_them(): void
     {
-        $this->actingAs(User::factory()->user()->create());
+        $theirs = Company::factory()->create(['establishment_name' => 'Their Works']);
+        Company::factory()->create(['establishment_name' => 'Hidden Works']);
+        $user = User::factory()->user([$theirs])->create();
+        $this->actingAs($user);
 
-        $this->post(route('company.import'), ['file' => $this->csv('companies.csv', self::COMPANY_HEADINGS, 'Sneaky Ltd,,,,,,,')])->assertForbidden();
-        $this->assertSame(0, Company::count());
+        $this->get(route('company.index'))->assertSee('Import Companies')->assertDontSee('Add company');
+        $this->post(route('company.import'), ['file' => $this->csv('companies.csv', self::COMPANY_HEADINGS, 'Hidden Child,Hidden Works,,,,,,')])
+            ->assertSessionHas('import_errors', ['Row 2: the connected company "Hidden Works" does not exist.']);
+
+        $this->post(route('company.import'), ['file' => $this->csv('companies.csv', self::COMPANY_HEADINGS, 'New Plant,Their Works,,,,,,')])
+            ->assertRedirect()->assertSessionHas('status', '1 company imported.');
+
+        $new = Company::where('establishment_name', 'New Plant')->sole();
+        $this->assertSame($theirs->id, $new->parent_company_id);
+        $this->assertEqualsCanonicalizing([$theirs->id, $new->id], $user->companies()->pluck('companies.id')->all());
+    }
+
+    /** The layout HR keeps: title rows on another sheet first, a blank column, Sr no, "(if any)", Pincode. */
+    public function test_company_import_reads_the_client_details_layout_and_skips_companies_already_added(): void
+    {
+        $this->actingAs(User::factory()->create());
+        Company::factory()->create(['establishment_name' => 'Amneal Pharmaceuticals Pvt. Ltd.']);
+
+        $path = tempnam(sys_get_temp_dir(), 'companies').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        $writer->getCurrentSheet()->setName('Clients Details');
+        $writer->addRow(Row::fromValues(['Clients Details']));
+        $writer->addRow(Row::fromValues(['Sr No', 'Clients Name', 'Contract Name', 'GST No', 'Address']));
+        $writer->addRow(Row::fromValues([1, 'Tata Chemicals Limited', 'Permenent', '24AAACD0097R1ZD', 'Mithapur']));
+        $writer->addNewSheetAndMakeItCurrent()->setName('Sheet1');
+        $writer->addRow(Row::fromValues(['', 'Sr no', 'Establishment Name *', 'Connected Company (if any)', 'Address Line 1', 'Address Line 2', 'City', 'Village', 'Taluka', 'District', 'State', 'Country', 'Pincode']));
+        $writer->addRow(Row::fromValues(['', 1, 'Tata Chemicals  Limited ', '', 'Mithapur', '', '', '', 'Okhamandal', 'Devbhumi Dwarka', 'Gujarat', 'India', '361345']));
+        $writer->addRow(Row::fromValues(['', 2, 'Amneal Pharmaceuticals Pvt. Ltd. ', '', 'Survey No . 506 & 508', '', '', 'Palli', 'Kadi', 'Mehsana', 'Gujarat', 'India', '382165']));
+        $writer->addRow(Row::fromValues(['', 3, 'Tata Chemicals Limited', '', '', '', '', '', '', '', '', '', '']));
+        $writer->addRow(Row::fromValues(['', 4, 'Thermax Limited Dahej', 'Tata Chemicals Limited', 'Plot No : Z/96/C, Sez Ii', '', '', 'Dahej', '', '', 'Gujarat', 'India', '392130']));
+        $writer->close();
+
+        $this->post(route('company.import'), ['file' => new UploadedFile($path, 'Client Details.xlsx', null, null, true)])
+            ->assertSessionHas('status', '2 companies imported. 2 already in the list, so skipped: Amneal Pharmaceuticals Pvt. Ltd., Tata Chemicals Limited');
+
+        $tata = Company::where('establishment_name', 'Tata Chemicals Limited')->sole();
+        $this->assertSame(['Mithapur', 'Okhamandal', 'Devbhumi Dwarka', 'Gujarat', 'India', '361345'], [$tata->address_line_1, $tata->taluka, $tata->district, $tata->state, $tata->country, $tata->pincode]);
+        $this->assertSame($tata->id, Company::where('establishment_name', 'Thermax Limited Dahej')->value('parent_company_id'));
+        $this->assertSame(3, Company::count());
+
+        $this->post(route('company.import'), ['file' => $this->csv('companies.csv', 'Establishment Name,Pincode', 'Bad Pin Ltd,3921')])
+            ->assertSessionHas('import_errors', ['Row 2: the pincode "3921" must be 6 digits.']);
+    }
+
+    public function test_excel_files_are_worked_on_in_storage_not_the_system_temp_folder(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('company.import.template'))->assertOk()->streamedContent();
+        $this->assertDirectoryExists(storage_path('app/sheet-tmp'));
     }
 
     public function test_attendance_import_adds_punches_and_skips_repeats(): void

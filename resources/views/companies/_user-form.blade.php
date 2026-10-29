@@ -33,14 +33,25 @@
             <x-text-input id="{{ $modal }}-email" name="email" type="email" class="block w-full" :value="$value('email')" required autocomplete="off" />
         </x-form-row>
 
-        <x-form-row :label="$editing ? __('New password') : __('Password')" for="{{ $modal }}-password" :required="! $editing" :messages="$error('password')">
-            <x-text-input id="{{ $modal }}-password" name="password" type="password" class="block w-full" :required="! $editing" autocomplete="new-password" />
-            @if ($editing)<p class="mt-1 text-xs text-gray-500">{{ __('Leave blank to keep the current password.') }}</p>@endif
-        </x-form-row>
+        {{-- When editing, the password boxes stay off (and unsent) until asked for, so a browser filling in a saved password can't block the save. --}}
+        <div class="space-y-4" x-data="{ changing: @js(! $editing || $error('password') !== []) }">
+            @if ($editing)
+                <x-form-row :label="__('Password')" x-show="! changing">
+                    <button type="button" x-on:click="changing = true; $nextTick(() => $refs.password.focus())"
+                            class="mt-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Change password') }}</button>
+                </x-form-row>
+            @endif
 
-        <x-form-row :label="__('Confirm password')" for="{{ $modal }}-password_confirmation" :required="! $editing">
-            <x-text-input id="{{ $modal }}-password_confirmation" name="password_confirmation" type="password" class="block w-full" :required="! $editing" autocomplete="new-password" />
-        </x-form-row>
+            <x-form-row :label="$editing ? __('New password') : __('Password')" for="{{ $modal }}-password" required :messages="$error('password')" x-show="changing">
+                <x-text-input id="{{ $modal }}-password" name="password" type="password" class="block w-full" required autocomplete="new-password"
+                              x-ref="password" x-bind:disabled="! changing" />
+            </x-form-row>
+
+            <x-form-row :label="__('Confirm password')" for="{{ $modal }}-password_confirmation" required x-show="changing">
+                <x-text-input id="{{ $modal }}-password_confirmation" name="password_confirmation" type="password" class="block w-full" required autocomplete="new-password"
+                              x-bind:disabled="! changing" />
+            </x-form-row>
+        </div>
 
         <x-form-row :label="__('Role')" required :messages="$error('role')">
             <div class="flex flex-wrap gap-4 pt-2">

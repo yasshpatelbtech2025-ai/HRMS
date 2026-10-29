@@ -17,6 +17,10 @@ trait BelongsToCompany
         static::addGlobalScope(new CompanyAccessScope);
 
         static::saving(function ($model) {
+            // A new company touches no one's records (who may add one is up to the route).
+            if ($model instanceof Company && ! $model->exists) {
+                return;
+            }
             CompanyAccess::assertWritable($model instanceof Company ? $model->getKey() : $model->company_id);
             // Moving a record to another company needs access to the old one too.
             if (! $model instanceof Company && $model->exists && $model->isDirty('company_id')) {

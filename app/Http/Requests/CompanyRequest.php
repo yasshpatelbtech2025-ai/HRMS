@@ -33,6 +33,7 @@ class CompanyRequest extends FormRequest
             'district' => ['nullable', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
             'country' => ['nullable', 'string', 'max:255'],
+            'pincode' => ['nullable', 'digits:6'],
         ];
     }
 

@@ -20,6 +20,7 @@
         'district' => ['District', 'company-districts'],
         'state' => ['State', 'company-states'],
         'country' => ['Country', 'company-countries'],
+        'pincode' => ['Pincode', null],
     ];
     // New companies start in India.
     $addressValue = fn (string $field) => $field === 'country' && ! $editing && ! $mine ? 'India' : $value($field);

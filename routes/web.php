@@ -68,7 +68,7 @@ Route::controller(JoiningFormController::class)->prefix('join/{token}')->where([
 Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     Route::get('company/export', [CompanyController::class, 'export'])->name('company.export');
     Route::get('company/import/template', [CompanyImportController::class, 'template'])->name('company.import.template');
-    Route::post('company/import', [CompanyImportController::class, 'store'])->middleware('can:admin')->name('company.import');
+    Route::post('company/import', [CompanyImportController::class, 'store'])->name('company.import');
     // Before the company resource, so "firm" is not taken for a company.
     Route::controller(FirmController::class)->prefix('company/firm')->group(function () {
         Route::get('/', 'show')->name('company.firm');

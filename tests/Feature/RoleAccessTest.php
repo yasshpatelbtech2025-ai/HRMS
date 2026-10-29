@@ -121,7 +121,7 @@ class RoleAccessTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
 
-        $this->get(route('company.user-access'))->assertOk()->assertSeeInOrder(['Admin seats in use', '1 / 2', '1 left']);
+        $this->get(route('company.user-access'))->assertOk()->assertSeeInOrder(['Admin seats in use', '1 / 4', '3 left']);
 
         $this->post(route('company.user-access.store'), [
             'name' => 'Priya', 'email' => 'priya@example.com', 'password' => 'secret-pass-123', 'password_confirmation' => 'secret-pass-123',
@@ -147,7 +147,7 @@ class RoleAccessTest extends TestCase
     public function test_seat_caps_are_enforced_for_active_accounts(): void
     {
         $admin = User::factory()->create();
-        User::factory()->create();
+        User::factory()->count(3)->create();
         User::factory()->user([$this->mine])->count(10)->create();
         $this->actingAs($admin);
 
@@ -156,10 +156,26 @@ class RoleAccessTest extends TestCase
             'role' => $role, 'is_active' => $active ? '1' : '0', 'companies' => [$this->mine->id],
         ]);
 
-        $add('admin', true)->assertSessionHasErrors(['role' => 'All 2 admin seats are taken. Deactivate a login first.']);
+        $add('admin', true)->assertSessionHasErrors(['role' => 'All 4 admin seats are taken. Deactivate a login first.']);
         $add('user', true)->assertSessionHasErrors('role');
         // An inactive account takes no seat.
         $add('user', false)->assertSessionHasNoErrors();
+    }
+
+    public function test_editing_a_login_keeps_the_password_boxes_off_until_asked(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $user = User::factory()->user([$this->mine])->create(['name' => 'Kumkum']);
+
+        $this->get(route('company.user-access'))->assertOk()
+            ->assertSee('Change password')
+            ->assertSee('id="edit-user-'.$user->id.'-password" name="password" type="password"', false)
+            ->assertSee('x-bind:disabled="! changing"', false);
+
+        $this->put(route('company.user-access.update', $user), [
+            'name' => 'Kumkum Shah', 'email' => $user->email, 'role' => 'user', 'is_active' => '1', 'companies' => [$this->mine->id],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('Kumkum Shah', $user->fresh()->name);
     }
 
     public function test_an_admin_cannot_demote_or_deactivate_themselves(): void

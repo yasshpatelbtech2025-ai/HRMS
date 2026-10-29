@@ -82,10 +82,10 @@ class CompanyController extends Controller
         $companies = $this->filtered($request)->get();
 
         return TableExport::download('csv', 'companies',
-            ['Sl', 'Establishment Name', 'Organization size', 'Connected company', 'Address Line 1', 'Address Line 2', 'City', 'Village', 'Taluka', 'District', 'State', 'Country'],
+            ['Sl', 'Establishment Name', 'Organization size', 'Connected company', 'Address Line 1', 'Address Line 2', 'City', 'Village', 'Taluka', 'District', 'State', 'Country', 'Pincode'],
             $companies->map(fn (Company $company, int $i) => [
                 $i + 1, $company->establishment_name, $company->employees_count, $company->parent?->establishment_name,
-                $company->address_line_1, $company->address_line_2, $company->city, $company->village, $company->taluka, $company->district, $company->state, $company->country,
+                $company->address_line_1, $company->address_line_2, $company->city, $company->village, $company->taluka, $company->district, $company->state, $company->country, $company->pincode,
             ]),
         );
     }

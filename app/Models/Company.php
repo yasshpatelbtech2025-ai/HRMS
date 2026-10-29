@@ -33,6 +33,7 @@ class Company extends Model
         'district',
         'state',
         'country',
+        'pincode',
     ];
 
     public function uniqueIds(): array

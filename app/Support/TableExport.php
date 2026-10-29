@@ -7,7 +7,6 @@ use Dompdf\Options;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
-use OpenSpout\Writer\XLSX\Writer;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -29,7 +28,7 @@ class TableExport
 
         return match ($format) {
             'xlsx' => response()->streamDownload(function () use ($headings, $rows) {
-                $writer = new Writer;
+                $writer = SheetImport::writer();
                 $writer->openToFile('php://output');
                 $writer->addRow(self::row($headings));
 
