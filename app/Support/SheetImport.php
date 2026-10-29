@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use DateInterval;
 use DateTimeInterface;
+use OpenSpout\Common\Entity\Cell\FormulaCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Reader\CSV\Reader as CsvReader;
 use OpenSpout\Reader\XLSX\Options as ReaderOptions;
@@ -39,7 +41,7 @@ class SheetImport
      *
      * @param  list<string|list<string>>  $headings
      * @param  list<string>|null  $detect  headings any of which marks the heading row (default: the first heading's names)
-     * @return list<array{name: string, matched: int, found: list<string>, rows: array<int, array<string, string>>}> found: the headings (first names) the sheet has
+     * @return list<array{name: string, matched: int, found: list<string>, positions: array<string, int>, rows: array<int, array<string, string>>}> found: the headings (first names) the sheet has; positions: their columns (0 is A)
      */
     public static function sheets(string $path, string $extension, array $headings, bool $firstOnly = false, ?array $detect = null): array
     {
@@ -55,7 +57,8 @@ class SheetImport
             $rows = [];
 
             foreach ($sheet->getRowIterator() as $number => $row) {
-                $values = array_map(self::text(...), $row->toArray());
+                // A formula's value as Excel last worked it out (a wage sheet's "=K7*J7").
+                $values = array_map(fn ($cell) => self::text($cell instanceof FormulaCell ? $cell->getComputedValue() : $cell->getValue()), $row->cells);
 
                 if ($columns === null) {
                     $found = array_map(self::key(...), $values);
@@ -79,7 +82,8 @@ class SheetImport
 
             if ($columns !== null) {
                 $found = array_values(array_map(fn ($i) => $names[$i][0], array_keys(array_filter($columns, fn ($column) => $column !== false))));
-                $sheets[] = ['name' => $sheet->getName(), 'matched' => count($found), 'found' => $found, 'rows' => $rows];
+                $positions = array_combine($found, array_values(array_filter($columns, fn ($column) => $column !== false)));
+                $sheets[] = ['name' => $sheet->getName(), 'matched' => count($found), 'found' => $found, 'positions' => $positions, 'rows' => $rows];
                 if ($firstOnly) {
                     break;
                 }
@@ -145,6 +149,7 @@ class SheetImport
     {
         return match (true) {
             $cell instanceof DateTimeInterface => $cell->format('Y-m-d H:i'),
+            $cell instanceof DateInterval => $cell->format("%h:%I"),
             is_float($cell) && floor($cell) === $cell && abs($cell) < 1e15 => sprintf('%.0f', $cell),
             default => trim((string) $cell),
         };

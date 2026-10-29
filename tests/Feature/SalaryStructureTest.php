@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Company;
 use App\Models\Employee;
+use App\Models\PayrollSetting;
+use App\Models\Position;
 use App\Models\SalaryStructureUpload;
 use App\Models\User;
 use App\Support\SheetImport;
@@ -101,6 +103,64 @@ class SalaryStructureTest extends TestCase
         $this->assertSame(['basic' => [500.0, 13000.0], 'hra' => [100.0, 2600.0]], $this->amounts($wtp));
     }
 
+    /** Amneal's register: "Days in a month" makes it monthly; the structure is per day; the advance bonus is on the minimum wage. */
+    public function test_a_monthly_wage_sheet_is_known_and_read(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        PayrollSetting::create(['company_id' => $company->id, 'salary_basis' => 'daily']);
+        $fitter = Position::query()->forceCreate(['company_id' => $company->id, 'name' => 'Fitter', 'details' => 'Fitter']);
+        $mahesh = Employee::factory()->for($company)->create(['employee_code' => 'SS0431', 'pay_frequency' => 'daily', 'follows_company_basis' => false, 'position_id' => $fitter->id]);
+        $other = Employee::factory()->for($company)->create(['employee_code' => 'SS0999', 'pay_frequency' => 'daily', 'follows_company_basis' => true]);
+
+        $path = tempnam(sys_get_temp_dir(), 'register').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        $writer->getCurrentSheet()->setName('Sept 26');
+        $writer->addRow(Row::fromValues(['From-17,Register Of Wages']));
+        $writer->addRow(Row::fromValues(['WAGE MONTH :', '', '', '', '2026-09-01']));
+        $writer->addRow(Row::fromValues(['', '', '', '', '', '', '', '', '', 'Salary Structure', '', '', '', '', '', '', 'Earnings']));
+        $writer->addRow(Row::fromValues(['Sr No', 'Names ', 'Emp Code', 'Designation', 'DOJ', 'Total Attendance', 'Week off days', 'Payable Days', 'Days in a month', 'Minimum Wages',
+            'Basic Salary (New)', 'HRA', 'Conveyance', 'Advance Bonus', 'Gross Salary Per Day', 'Gross per month', 'Basic Salary', 'HRA', 'Conveyance', 'Advance Bonus']));
+        $writer->addRow(Row::fromValues([1, 'Mahesh Shantibhai Thakor', 'SS0431', 'Fitter', '2022-04-18', 26, 4, 30, 30, 522.5,
+            664.80769230769, 398.88210576923, 153.16638461538, 43.52425, 1216.85, 31638, 17285, 10370.93, 3982.33, 1131.63]));
+        $writer->addRow(Row::fromValues(['Total Amount', '', '', '', '', 26, 4, 30, 30, 522.5, 664.8, 398.9, 153.2, 43.5]));
+        $writer->addRow(Row::fromValues(['', 'Employers PF Contribution', '', 1950]));
+        $writer->addRow(Row::fromValues(['', 'Service Charges', 0.085, 2700]));
+        $writer->close();
+
+        $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => new UploadedFile($path, 'Amneal Wage sheet.xlsx', null, null, true)])
+            ->assertSessionHas('status', 'Salary structure saved for 1 employee. Read as a monthly wage sheet: '.$company->establishment_name.' is now paid monthly. 1 employee was not in the sheet and keeps their salary.');
+
+        // Per day × 26 a month, from the structure columns, not the month's earnings.
+        $this->assertSame([
+            'basic' => [664.8077, 17285.0], 'bonus' => [0.0, 8.33], 'conveyance' => [153.1664, 3982.33], 'hra' => [398.8821, 10370.93],
+        ], $this->amounts($mahesh));
+        $this->assertSame(['monthly', true], [$mahesh->fresh()->pay_frequency, $mahesh->fresh()->follows_company_basis]);
+        $this->assertSame('monthly', $other->fresh()->pay_frequency);
+        $this->assertSame('monthly', PayrollSetting::basisFor($company->id));
+        $this->assertEquals(522.5, $fitter->fresh()->minimum_wage);
+    }
+
+    /** A Thermax-site register: attendance columns but no "Days in a month", so daily; Basic Per Day comes before the earned Basic. */
+    public function test_a_daily_wage_sheet_is_known_and_read(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        $mathew = Employee::factory()->for($company)->create(['employee_code' => 'SS1703', 'pay_frequency' => 'monthly', 'follows_company_basis' => true]);
+
+        $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => $this->csv(
+            'Sr. No.,Emp Code,Employee Name,Present Days,PH Taken,EL,Payable Day,Basic Per Day,HRA Per Day,Conveyance,Bonus,Gross per day,Basic,HRA,Conveyance,Gross Salary,Bonus',
+            '1,SS1703,Mathew Thomas,26,0,0,26,524.5,320.96153846154,-0.0010576923,43.692307692308,889.15,13637,8345,0,21982,1136',
+        )])->assertSessionHas('status', 'Salary structure saved for 1 employee. Read as a daily wage sheet: '.$company->establishment_name.' is now paid daily.');
+
+        $this->assertSame(['basic' => [524.5, 13637.0], 'bonus' => [0.0, 8.33], 'hra' => [320.9615, 8345.0]], $this->amounts($mathew));
+        $this->assertSame('daily', $mathew->fresh()->pay_frequency);
+        $this->assertSame('daily', PayrollSetting::basisFor($company->id));
+    }
+
     public function test_the_heading_can_say_the_amount_is_per_day_or_per_month(): void
     {
         Storage::fake('local');
@@ -127,13 +187,14 @@ class SalaryStructureTest extends TestCase
             'Employee Code,Name,Basic,Bonus %',
             'A1,Asha,abc,120',
             ',Ravi,100,',
-            ',Total,100,',
             'a1,Asha,100,',
+            ',Total,100,',
+            'B2,Under the total,abc,',
         )])->assertSessionHas('import_errors', [
             'Row 2: Basic "abc" is not an amount.',
             'Row 2: Bonus % "120" must be a percentage of basic (up to 100).',
             'Row 3: the employee code is required.',
-            'Row 5: employee code a1 is in the sheet twice.',
+            'Row 4: employee code a1 is in the sheet twice.',
         ]);
 
         $this->assertSame([], $this->amounts($employee));
