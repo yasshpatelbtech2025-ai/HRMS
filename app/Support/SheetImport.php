@@ -25,26 +25,40 @@ class SheetImport
      * that has the first heading. Headings match loosely ("Connected Company
      * (if any)" is "Connected company"); columns not asked for are ignored.
      *
-     * @param  list<string>  $headings  the expected headings, in template order
-     * @return array<int, array<string, string>> heading => cell text, by sheet row number
+     * @param  list<string|list<string>>  $headings  the expected headings, in template order; a list gives other names for one column
+     * @return array<int, array<string, string>> heading (its first name) => cell text, by sheet row number
      */
     public static function read(string $path, string $extension, array $headings): array
     {
+        return self::sheets($path, $extension, $headings, firstOnly: true)[0]['rows'] ?? [];
+    }
+
+    /**
+     * Every sheet that has a heading row (see read()), with how many of the
+     * headings it has.
+     *
+     * @param  list<string|list<string>>  $headings
+     * @return list<array{name: string, matched: int, rows: array<int, array<string, string>>}>
+     */
+    public static function sheets(string $path, string $extension, array $headings, bool $firstOnly = false): array
+    {
         $reader = $extension === 'csv' ? new CsvReader : self::reader();
         $reader->open($path);
-        $wanted = array_map(self::key(...), $headings);
-        $rows = [];
+        $names = array_map(fn ($heading) => (array) $heading, $headings);
+        $wanted = array_map(fn ($aliases) => array_map(self::key(...), $aliases), $names);
+        $sheets = [];
 
         foreach ($reader->getSheetIterator() as $sheet) {
             $columns = null;
+            $rows = [];
 
             foreach ($sheet->getRowIterator() as $number => $row) {
                 $values = array_map(fn ($cell) => $cell instanceof DateTimeInterface ? $cell->format('Y-m-d H:i') : trim((string) $cell), $row->toArray());
 
                 if ($columns === null) {
                     $found = array_map(self::key(...), $values);
-                    if (in_array($wanted[0], $found, true)) {
-                        $columns = array_map(fn ($key) => array_search($key, $found, true), $wanted);
+                    if (array_intersect($wanted[0], $found)) {
+                        $columns = array_map(fn ($aliases) => collect($aliases)->map(fn ($key) => array_search($key, $found, true))->first(fn ($column) => $column !== false, false), $wanted);
                     } elseif ($number >= self::HEADING_SEARCH_ROWS) {
                         break;
                     }
@@ -56,19 +70,22 @@ class SheetImport
                     continue;
                 }
 
-                foreach ($headings as $i => $heading) {
-                    $rows[$number][$heading] = $columns[$i] === false ? '' : ($values[$columns[$i]] ?? '');
+                foreach ($names as $i => $aliases) {
+                    $rows[$number][$aliases[0]] = $columns[$i] === false ? '' : ($values[$columns[$i]] ?? '');
                 }
             }
 
             if ($columns !== null) {
-                break;
+                $sheets[] = ['name' => $sheet->getName(), 'matched' => count(array_filter($columns, fn ($column) => $column !== false)), 'rows' => $rows];
+                if ($firstOnly) {
+                    break;
+                }
             }
         }
 
         $reader->close();
 
-        return $rows;
+        return $sheets;
     }
 
     /**

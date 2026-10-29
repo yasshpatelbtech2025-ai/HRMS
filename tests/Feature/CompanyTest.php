@@ -26,15 +26,25 @@ class CompanyTest extends TestCase
     public function test_index_shows_tabs_columns_and_organization_size_from_employees(): void
     {
         $this->login();
-        $parent = Company::factory()->create(['establishment_name' => 'Srympex']);
-        $company = Company::factory()->create(['establishment_name' => 'PI Industry', 'parent_company_id' => $parent->id]);
+        $company = Company::factory()->create(['establishment_name' => 'PI Industry', 'gst_no' => '08AAACT3910D1ZS', 'contract' => 'WWSS', 'pincode' => '313001']);
         Employee::factory()->count(4)->create(['company_id' => $company->id]);
 
         $this->get(route('company.index'))
             ->assertOk()
             ->assertSeeInOrder(['Company', 'Devices', 'Firm', 'ID Card Formats', 'Company List'])
-            ->assertSeeInOrder(['Sl', 'Establishment Name', 'Organization size', 'Connected company', 'Action'])
-            ->assertSeeInOrder(['PI Industry', '4', 'Srympex']);
+            ->assertSeeInOrder(['Sl', 'Client Name', 'GST No', 'Organization size', 'Contract', 'Action'])
+            ->assertSeeInOrder(['PI Industry', '08AAACT3910D1ZS', '4', 'WWSS'])
+            ->assertDontSee('Connected company');
+    }
+
+    public function test_every_company_can_be_viewed_by_users_too(): void
+    {
+        $company = Company::factory()->create(['establishment_name' => 'PI Industry', 'gst_no' => '08AAACT3910D1ZS', 'contract' => 'WWSS', 'city' => 'Udaipur', 'pincode' => '313001']);
+        $this->actingAs(User::factory()->user([$company])->create());
+
+        $this->get(route('company.index'))->assertOk()
+            ->assertSee("open-modal', 'view-company-{$company->uuid}'", false)
+            ->assertSeeInOrder(['Client Name', 'PI Industry', 'GST No', '08AAACT3910D1ZS', 'Contract', 'WWSS', 'Address', 'Udaipur', 'Pincode', '313001']);
     }
 
     public function test_index_searches_case_insensitively_and_paginates(): void
@@ -50,21 +60,21 @@ class CompanyTest extends TestCase
         $this->get(route('company.index', ['per_page' => 25]))->assertSee('Showing 1 to 12 of 12 entries');
     }
 
-    public function test_company_can_be_created_with_a_connected_parent(): void
+    public function test_company_can_be_created_with_gst_and_contract(): void
     {
         $this->login();
-        $parent = Company::factory()->create();
 
         $this->from(route('company.index'))->post(route('company.store'), [
             'establishment_name' => 'Child Works',
-            'parent_company_id' => $parent->id,
+            'gst_no' => '24aaacd0097r1zd',
+            'contract' => 'Direct',
             'state' => 'Gujarat',
             'district' => 'Bharuch',
             'taluka' => 'Ankleshwar',
         ])->assertRedirect(route('company.index'))->assertSessionHas('status');
 
         $this->assertDatabaseHas('companies', [
-            'establishment_name' => 'Child Works', 'parent_company_id' => $parent->id,
+            'establishment_name' => 'Child Works', 'gst_no' => '24AAACD0097R1ZD', 'contract' => 'Direct', 'parent_company_id' => null,
             'state' => 'Gujarat', 'district' => 'Bharuch', 'taluka' => 'Ankleshwar',
         ]);
     }
@@ -77,27 +87,16 @@ class CompanyTest extends TestCase
         $this->get(route('company.index'))->assertSee('<option value="Kachchh">', false)->assertSee('<option value="Gandhidham">', false);
     }
 
-    public function test_name_is_required_and_parent_must_exist(): void
+    public function test_name_is_required_and_gst_must_look_right(): void
     {
         $this->login();
 
-        $this->post(route('company.store'), ['establishment_name' => '', 'parent_company_id' => 999])
-            ->assertSessionHasErrors(['establishment_name', 'parent_company_id']);
-    }
+        $this->post(route('company.store'), ['establishment_name' => '', 'gst_no' => '24AAACD'])
+            ->assertSessionHasErrors(['establishment_name' => 'The client name field is required.', 'gst_no']);
 
-    public function test_company_cannot_be_connected_to_itself_or_its_own_connected_company(): void
-    {
-        $this->login();
         $company = Company::factory()->create();
-        $child = Company::factory()->create(['parent_company_id' => $company->id]);
-
-        $this->put(route('company.update', $company), ['establishment_name' => 'Renamed'])->assertSessionHasNoErrors();
-        $this->assertDatabaseHas('companies', ['id' => $company->id, 'establishment_name' => 'Renamed']);
-
-        $this->put(route('company.update', $company), ['establishment_name' => 'Renamed', 'parent_company_id' => $company->id])
-            ->assertSessionHasErrors('parent_company_id');
-        $this->put(route('company.update', $company), ['establishment_name' => 'Renamed', 'parent_company_id' => $child->id])
-            ->assertSessionHasErrors('parent_company_id');
+        $this->put(route('company.update', $company), ['establishment_name' => 'Renamed', 'parent_company_id' => $company->id])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('companies', ['id' => $company->id, 'establishment_name' => 'Renamed', 'parent_company_id' => null]);
     }
 
     public function test_failed_validation_reopens_the_modal_that_was_submitted(): void
@@ -108,7 +107,7 @@ class CompanyTest extends TestCase
 
         $this->from(route('company.index'))->followingRedirects()
             ->put(route('company.update', $company), ['_modal' => $modal, 'establishment_name' => ''])
-            ->assertSee('The establishment name field is required.');
+            ->assertSee('The client name field is required.');
     }
 
     public function test_company_cannot_be_deleted_while_it_has_connected_companies_or_employees(): void

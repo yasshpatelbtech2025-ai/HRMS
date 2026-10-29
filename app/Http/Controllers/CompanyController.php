@@ -39,12 +39,12 @@ class CompanyController extends Controller
             'employeeCount' => \App\Models\Employee::current()->count(),
             'companies' => $companies,
             'perPage' => $perPage,
-            'parents' => Company::orderBy('establishment_name')->get(['id', 'establishment_name']),
             'cities' => $this->choices('city'),
             'talukas' => $this->choices('taluka'),
             'districts' => $this->choices('district'),
             'states' => $this->choices('state', self::STATES),
             'countries' => $this->choices('country', config('employee.countries')),
+            'contracts' => $this->choices('contract'),
         ]);
     }
 
@@ -82,9 +82,9 @@ class CompanyController extends Controller
         $companies = $this->filtered($request)->get();
 
         return TableExport::download('csv', 'companies',
-            ['Sl', 'Establishment Name', 'Organization size', 'Connected company', 'Address Line 1', 'Address Line 2', 'City', 'Village', 'Taluka', 'District', 'State', 'Country', 'Pincode'],
+            ['Sl', 'Client Name', 'GST No', 'Contract', 'Organization size', 'Address Line 1', 'Address Line 2', 'City', 'Village', 'Taluka', 'District', 'State', 'Country', 'Pincode'],
             $companies->map(fn (Company $company, int $i) => [
-                $i + 1, $company->establishment_name, $company->employees_count, $company->parent?->establishment_name,
+                $i + 1, $company->establishment_name, $company->gst_no, $company->contract, $company->employees_count,
                 $company->address_line_1, $company->address_line_2, $company->city, $company->village, $company->taluka, $company->district, $company->state, $company->country, $company->pincode,
             ]),
         );
@@ -92,15 +92,14 @@ class CompanyController extends Controller
 
     /**
      * Companies matching the list's search and sort, with organization size
-     * (the number of employees) and connected company loaded.
+     * (the number of employees).
      */
     private function filtered(Request $request): Builder
     {
         $direction = $request->query('direction') === 'desc' ? 'desc' : 'asc';
 
-        return Company::with('parent')
-            ->withCount('employees')
-            ->tap(fn (Builder $query) => $this->search($query, $request, ['establishment_name', 'parent.establishment_name']))
+        return Company::withCount('employees')
+            ->tap(fn (Builder $query) => $this->search($query, $request, ['establishment_name', 'gst_no']))
             ->when(
                 $request->query('sort') === 'size',
                 fn (Builder $q) => $q->orderBy('employees_count', $direction)->orderBy('establishment_name'),

@@ -2,29 +2,16 @@
 
 namespace App\Http\Requests;
 
-use App\Rules\AccessibleCompany;
-use App\Models\Company;
-use Closure;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class CompanyRequest extends FormRequest
 {
     public function rules(): array
     {
-        $own = $this->route('company');
-
         return [
             'establishment_name' => ['required', 'string', 'max:255'],
-            'parent_company_id' => [
-                'nullable', 'integer',
-                new AccessibleCompany('id'), Rule::exists('companies', 'id')->whereNull('deleted_at'),
-                function (string $attribute, mixed $value, Closure $fail) use ($own) {
-                    if ($own && Company::find($value)?->isWithin($own)) {
-                        $fail(__('A company cannot be connected to itself or to one of its own connected companies.'));
-                    }
-                },
-            ],
+            'gst_no' => ['nullable', 'regex:/^[0-9A-Z]{15}$/'],
+            'contract' => ['nullable', 'string', 'max:100'],
             'address_line_1' => ['nullable', 'string', 'max:255'],
             'address_line_2' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:255'],
@@ -37,8 +24,20 @@ class CompanyRequest extends FormRequest
         ];
     }
 
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('gst_no'))) {
+            $this->merge(['gst_no' => strtoupper(str_replace(' ', '', $this->input('gst_no')))]);
+        }
+    }
+
     public function attributes(): array
     {
-        return ['parent_company_id' => __('connected company')];
+        return ['establishment_name' => __('client name'), 'gst_no' => __('GST No')];
+    }
+
+    public function messages(): array
+    {
+        return ['gst_no.regex' => __('The GST No must be 15 letters and digits, e.g. 24AAACD0097R1ZD.')];
     }
 }
