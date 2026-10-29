@@ -51,10 +51,13 @@ class SalaryStructureController extends Controller
         'washing_allowance' => ['Washing Allowance', 'Washing', 'Washing Allow'],
         'allowance' => ['Other Allowance', 'Allowance', 'Other Allowances', 'Other Allow', 'OA'],
         'consultancy_fees' => ['Consultancy Fees', 'Consultancy'],
-        'bonus' => ['Bonus %', 'Bonus Percentage', 'Bonus'],
+        'bonus' => ['Bonus %', 'Bonus Percentage', 'Bonus Percent'],
         'performance_bonus' => ['Performance Bonus'],
         'joining_bonus' => ['Joining Bonus'],
     ];
+
+    /** A bonus column with an amount, not a %. */
+    private const BONUS_AMOUNT = ['Bonus', 'Bonus Amount'];
 
     /** Elements in a template for a company with no salaries yet. */
     private const DEFAULT_ELEMENTS = ['basic', 'da', 'hra', 'allowance', 'washing_allowance', 'bonus'];
@@ -115,17 +118,17 @@ class SalaryStructureController extends Controller
         $file = $request->file('file');
         $extension = strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx';
         [$headings, $columns] = self::headings();
-        $sheet = collect(SheetImport::sheets($file->getRealPath(), $extension, $headings, detect: array_slice(self::CODE, 0, -1)))
-            ->filter(fn ($sheet) => $sheet['rows'] !== [])
-            ->sortByDesc('matched')->first();
+        // Every sheet with an employee code column (e.g. one sheet per site: STP, WTP).
+        $sheets = collect(SheetImport::sheets($file->getRealPath(), $extension, $headings, detect: array_slice(self::CODE, 0, -1)))
+            ->filter(fn ($sheet) => $sheet['rows'] !== [])->values();
 
-        if (! $sheet) {
+        if ($sheets->isEmpty()) {
             return back()->withErrors(['file' => __('The file has no rows. The heading row needs an "Employee Code" column.')]);
         }
 
-        // Element => its columns in the sheet (heading => element, unit).
-        $present = collect($columns)->only($sheet['found'])->groupBy('element', preserveKeys: true);
-        if ($present->isEmpty()) {
+        // Sheet => element => its columns in the sheet (heading => element, unit, amount).
+        $present = $sheets->map(fn ($sheet) => collect($columns)->only($sheet['found'])->groupBy('element', preserveKeys: true));
+        if ($present->every(fn ($elements) => $elements->isEmpty())) {
             return back()->withErrors(['file' => __('The sheet has no salary columns. Name them as in the template: Basic, DA, HRA, Other Allowance…')]);
         }
 
@@ -138,39 +141,63 @@ class SalaryStructureController extends Controller
         $notFound = [];
         $salaries = []; // employee id => element => [amount, unit]
 
-        foreach ($sheet['rows'] as $number => $row) {
-            $code = trim($row[self::CODE[0]]);
-            if ($code === '') {
-                $errors[] = __('Row :row: the employee code is required.', ['row' => $number]);
+        foreach ($sheets as $i => $sheet) {
+            foreach ($sheet['rows'] as $number => $row) {
+                $where = $sheets->count() > 1 ? __(':sheet row :row', ['sheet' => $sheet['name'], 'row' => $number]) : __('Row :row', ['row' => $number]);
+                $code = trim($row[self::CODE[0]]);
+                if ($code === '') {
+                    // A total row, or a blank one with only formulas, is not an employee.
+                    $name = mb_strtolower(trim($row[self::NAME[0]]));
+                    if ($name !== '' && ! str_contains($name, 'total')) {
+                        $errors[] = __(':where: the employee code is required.', ['where' => $where]);
+                    }
 
-                continue;
-            }
-
-            $employee = $byCode->get(mb_strtolower($code)) ?? (ctype_digit($code) ? $byNumber->get(ltrim($code, '0')) : null);
-            if (! $employee) {
-                $notFound[] = $code;
-
-                continue;
-            }
-            if (isset($salaries[$employee->id])) {
-                $errors[] = __('Row :row: employee code :code is in the sheet twice.', ['row' => $number, 'code' => $code]);
-
-                continue;
-            }
-
-            foreach ($present as $element => $elementColumns) {
-                // Several columns for one element ("Basic", "Basic per day"): the first one filled in.
-                $heading = $elementColumns->keys()->first(fn ($h) => trim($row[$h]) !== '') ?? $elementColumns->keys()->first();
-                $text = str_replace([',', '₹', ' '], '', $row[$heading]);
-                $text = $element === 'bonus' ? rtrim($text, '%') : $text;
-
-                if ($text !== '' && (! is_numeric($text) || (float) $text < 0 || (float) $text > 99999999)) {
-                    $errors[] = __('Row :row: :heading ":value" is not an amount.', ['row' => $number, 'heading' => $heading, 'value' => $row[$heading]]);
-                } elseif ($element === 'bonus' && (float) $text > 100) {
-                    $errors[] = __('Row :row: Bonus % ":value" must be a percentage of basic (up to 100).', ['row' => $number, 'value' => $row[$heading]]);
+                    continue;
                 }
 
-                $salaries[$employee->id][$element] = [$text === '' ? 0.0 : (float) $text, $columns[$heading]['unit']];
+                $employee = $byCode->get(mb_strtolower($code)) ?? (ctype_digit($code) ? $byNumber->get(ltrim($code, '0')) : null);
+                if (! $employee) {
+                    $notFound[] = $code;
+
+                    continue;
+                }
+                if (isset($salaries[$employee->id])) {
+                    $errors[] = __(':where: employee code :code is in the sheet twice.', ['where' => $where, 'code' => $code]);
+
+                    continue;
+                }
+                $salaries[$employee->id] = [];
+
+                foreach ($present[$i] as $element => $elementColumns) {
+                    // Several columns for one element ("Basic", "Basic per day"): the first one filled in.
+                    $heading = $elementColumns->keys()->first(fn ($h) => trim($row[$h]) !== '') ?? $elementColumns->keys()->first();
+                    $text = str_replace([',', '₹', ' '], '', $row[$heading]);
+                    $text = $element === 'bonus' ? rtrim($text, '%') : $text;
+
+                    if ($text !== '' && (! is_numeric($text) || round((float) $text, 2) < 0 || (float) $text > 99999999)) {
+                        $errors[] = __(':where: :heading ":value" is not an amount.', ['where' => $where, 'heading' => $heading, 'value' => $row[$heading]]);
+
+                        continue;
+                    }
+                    // Sheet formulas leave crumbs such as -0.0023 or 0.0020: nothing.
+                    $amount = $text === '' || round((float) $text, 2) <= 0 ? 0.0 : (float) $text;
+
+                    if ($element === 'bonus' && $columns[$heading]['amount']) {
+                        // A bonus amount ("Bonus" 43.69 on a basic of 524.50) is kept as its % of basic (8.33).
+                        $basic = isset($salaries[$employee->id]['basic']) ? $salaries[$employee->id]['basic'][0] : self::amountFor($employee, 'basic');
+                        if ($amount > 0 && ! $basic) {
+                            $errors[] = __(':where: the bonus needs a Basic to work out its % of basic.', ['where' => $where]);
+
+                            continue;
+                        }
+                        $amount = $amount > 0 ? round($amount / $basic * 100, 2) : 0.0;
+                    }
+                    if ($element === 'bonus' && $amount > 100) {
+                        $errors[] = __(':where: Bonus % ":value" must be a percentage of basic (up to 100).', ['where' => $where, 'value' => $row[$heading]]);
+                    }
+
+                    $salaries[$employee->id][$element] = [$amount, $columns[$heading]['unit']];
+                }
             }
         }
 
@@ -206,7 +233,7 @@ class SalaryStructureController extends Controller
             'file_name' => $file->getClientOriginalName(),
             'path' => $file->storeAs("salary-structures/{$company->id}", now()->format('Ymd-His').'-'.Str::random(6).'.'.$extension, 'local'),
             'employees_updated' => count($salaries),
-            'elements' => $present->keys()->all(),
+            'elements' => array_values(array_intersect(array_keys(self::ELEMENTS), $present->flatMap(fn ($elements) => $elements->keys())->all())),
             'notes' => $notes,
             'uploaded_by' => $request->user()->id,
         ]);
@@ -230,7 +257,7 @@ class SalaryStructureController extends Controller
      * The sheet's headings: the code, the name, and each element's names, as
      * they are and with "per day" / "per month" (which fixes the unit).
      *
-     * @return array{list<list<string>>, array<string, array{element: string, unit: ?string}>} headings for SheetImport; element column heading => what it holds
+     * @return array{list<list<string>>, array<string, array{element: string, unit: ?string, amount: bool}>} headings for SheetImport; element column heading => what it holds
      */
     private static function headings(): array
     {
@@ -242,14 +269,17 @@ class SalaryStructureController extends Controller
             'monthly' => ['%s per month', '%s/month', '%s monthly', 'monthly %s', '%s pm'],
         ];
 
-        foreach (self::ELEMENTS as $element => $names) {
+        // A "Bonus" column (not "Bonus %") is an amount, kept as its % of basic.
+        $groups = [...array_map(fn ($element, $names) => [$element, $names, false], array_keys(self::ELEMENTS), self::ELEMENTS), ['bonus', self::BONUS_AMOUNT, true]];
+
+        foreach ($groups as [$element, $names, $amount]) {
             foreach ($units as $unit => $patterns) {
-                if ($unit && $element === 'bonus') {
+                if ($unit && $element === 'bonus' && ! $amount) {
                     continue;
                 }
                 $aliases = collect($patterns)->crossJoin($names)->map(fn ($pair) => sprintf($pair[0], $pair[1]))->all();
                 $headings[] = $aliases;
-                $columns[$aliases[0]] = ['element' => $element, 'unit' => $unit ?: null];
+                $columns[$aliases[0]] = ['element' => $element, 'unit' => $unit ?: null, 'amount' => $amount];
             }
         }
 

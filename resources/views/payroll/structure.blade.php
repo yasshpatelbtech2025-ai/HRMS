@@ -102,6 +102,6 @@
     @if ($company)
         <x-bulk-upload name="upload-structure" :title="__('Upload Salary Structure (Excel)')" :action="route('payroll.structure.store')"
                        :template="route('payroll.structure.template', $company)" :companies="$companies" :selected="$company->id"
-                       :hint="__('One row per employee, found by Employee Code. Each salary column (Basic, DA, HRA, Other Allowance, Bonus %…) replaces that part of the salary; a blank or 0 removes it. Columns left out and employees not in the sheet keep their salary. Amounts are per day for daily-rate employees and per month for others, unless the heading says (e.g. \'Basic per day\'). The template has the company\'s employees and their salary now.')" />
+                       :hint="__('One row per employee, found by Employee Code. Each salary column (Basic, DA, HRA, Other Allowance, Bonus %…) replaces that part of the salary; a blank or 0 removes it. Columns left out and employees not in the sheet keep their salary. Amounts are per day for daily-rate employees and per month for others, unless the heading says (e.g. \'Basic Per Day\'). A \'Bonus\' amount is saved as its % of Basic; \'Bonus %\' is a %. A wage sheet\'s title rows and Total row are skipped, and every sheet in the file is read. The template has the company\'s employees and their salary now.')" />
     @endif
 </x-app-layout>

@@ -134,10 +134,10 @@ class SheetImport
         return $folder;
     }
 
-    /** "Establishment Name *", "Connected Company (if any)", "Aadhar No." → "establishment name", "connected company", "aadhar no". */
+    /** "Establishment Name *", "Connected Company (if any)", "Aadhar No.", "Bonus %" → "establishment name", "connected company", "aadhar no", "bonus percent". */
     private static function key(string $heading): string
     {
-        return trim(preg_replace(['/\(.*?\)/u', '/[^\p{L}\p{N}]+/u'], ['', ' '], mb_strtolower($heading)));
+        return trim(preg_replace(['/\(.*?\)/u', '/%/u', '/[^\p{L}\p{N}]+/u'], ['', ' percent ', ' '], mb_strtolower($heading)));
     }
 
     /** A cell as text; whole numbers in full (an account number, not 1.38E+11). */

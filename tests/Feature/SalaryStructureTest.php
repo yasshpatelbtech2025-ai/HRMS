@@ -6,9 +6,11 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\SalaryStructureUpload;
 use App\Models\User;
+use App\Support\SheetImport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use OpenSpout\Common\Entity\Row;
 use Tests\TestCase;
 
 class SalaryStructureTest extends TestCase
@@ -64,6 +66,41 @@ class SalaryStructureTest extends TestCase
         $this->get(route('payroll.structure', ['company' => $company->uuid]))->assertOk()->assertSee(['structure.csv', 'Special Allowance', '8.33%', '12,000.00']);
     }
 
+    /** The layout of the client sheets: a Form 17 title block, per-day amounts, a "Bonus" amount and a Total row. */
+    public function test_the_client_wage_register_layout_is_read(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        $sonu = Employee::factory()->for($company)->create(['employee_code' => 'SS1742', 'pay_frequency' => 'daily']);
+        $ashok = Employee::factory()->for($company)->create(['employee_code' => 'SS1743', 'pay_frequency' => 'daily']);
+        $wtp = Employee::factory()->for($company)->create(['employee_code' => 'SS1900', 'pay_frequency' => 'daily']);
+
+        $path = tempnam(sys_get_temp_dir(), 'structure').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        $writer->getCurrentSheet()->setName('OCT 26(STP)');
+        $writer->addRow(Row::fromValues(['Form 17 Register of Wages']));
+        $writer->addRow(Row::fromValues(['CONTRACTOR NAME :', '', 'Srympex Staffing PVT LTD']));
+        $writer->addRow(Row::fromValues(['Site Name:', '', 'Thermax Ltd C/O Tata Consultancy Services Ltd(STP)', '', '', '', 'Salary Structure']));
+        $writer->addRow(Row::fromValues(['Sr. No.', 'Emp Code', 'Employee Name', 'Department', 'Designation', 'D.O.J', 'Basic Per Day', 'HRA Per Day', 'Other Allowance', 'Conveyance', 'Bonus', 'Leave', 'Gross per day']));
+        $writer->addRow(Row::fromValues([1, 'SS1742', 'Sonu Kumar Singh', 'STP', 'Incharge', '2026-07-01', 860.53846153846, 516.30769230769, 0, 240.96622115385, 0, 0, '=SUM(G5:K5)']));
+        $writer->addRow(Row::fromValues([2, 'SS1743', 'Parmar Ashokbhai Alabhai', 'STP', 'Operator', '2026-07-01', 524.5, 212.80769230769, 0, -0.0023076923077427, 43.692307692308, 0, '=SUM(G6:K6)']));
+        $writer->addRow(Row::fromValues(['', '', 'Total', '', '', '', '=SUM(G5:G6)', '=', '', '=', '=', '', '=']));
+        $writer->addNewSheetAndMakeItCurrent()->setName('OCT 26(WTP)');
+        $writer->addRow(Row::fromValues(['Sr. No.', 'Emp Code', 'Employee Name', 'Basic Per Day', 'HRA Per Day']));
+        $writer->addRow(Row::fromValues([1, 'SS1900', 'Wtp Operator', 500, 100]));
+        $writer->close();
+
+        $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => new UploadedFile($path, 'Salary_Structure_TCS.xlsx', null, null, true)])
+            ->assertSessionHas('status', 'Salary structure saved for 3 employees.');
+
+        $this->assertSame(['basic' => [860.5385, 22374.0], 'conveyance' => [240.9662, 6265.12], 'hra' => [516.3077, 13424.0]], $this->amounts($sonu));
+        // The bonus amount is 8.33% of the basic; the -0.0023 conveyance is nothing.
+        $this->assertSame(['basic' => [524.5, 13637.0], 'bonus' => [0.0, 8.33], 'hra' => [212.8077, 5533.0]], $this->amounts($ashok));
+        $this->assertSame(['basic' => [500.0, 13000.0], 'hra' => [100.0, 2600.0]], $this->amounts($wtp));
+    }
+
     public function test_the_heading_can_say_the_amount_is_per_day_or_per_month(): void
     {
         Storage::fake('local');
@@ -87,15 +124,16 @@ class SalaryStructureTest extends TestCase
         $employee = Employee::factory()->for($company)->create(['employee_code' => 'A1']);
 
         $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => $this->csv(
-            'Employee Code,Basic,Bonus %',
-            'A1,abc,120',
-            ',100,',
-            'a1,100,',
+            'Employee Code,Name,Basic,Bonus %',
+            'A1,Asha,abc,120',
+            ',Ravi,100,',
+            ',Total,100,',
+            'a1,Asha,100,',
         )])->assertSessionHas('import_errors', [
             'Row 2: Basic "abc" is not an amount.',
             'Row 2: Bonus % "120" must be a percentage of basic (up to 100).',
             'Row 3: the employee code is required.',
-            'Row 4: employee code a1 is in the sheet twice.',
+            'Row 5: employee code a1 is in the sheet twice.',
         ]);
 
         $this->assertSame([], $this->amounts($employee));
