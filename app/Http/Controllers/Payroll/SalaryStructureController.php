@@ -168,15 +168,23 @@ class SalaryStructureController extends Controller
         $seenIn = []; // employee id => the sheet they were read from
         $salaries = []; // employee id => element => [amount, unit]
 
-        // A wage sheet's basis: monthly with "Days in a month", daily without; null for a plain structure sheet.
-        $bases = $sheets->map(fn ($sheet) => in_array(self::DAYS_IN_MONTH[0], $sheet['found'], true) ? 'monthly'
+        // A wage sheet (it has the month's attendance) is monthly with "Days in a month", daily without. A structure
+        // sheet whose headings all say per day (TCS: "Basic Per Day", "HRA Per Day") or all per month is that basis.
+        $wageSheets = $sheets->map(fn ($sheet) => in_array(self::DAYS_IN_MONTH[0], $sheet['found'], true) ? 'monthly'
             : (array_intersect(self::ATTENDANCE, $sheet['found']) ? 'daily' : null));
+        $bases = $wageSheets->map(function ($basis, $i) use ($present, $columns) {
+            $units = $present[$i]->flatMap(fn ($elementColumns) => $elementColumns->keys())
+                ->map(fn ($heading) => $columns[$heading]['unit'])->filter()->unique();
+
+            return $basis ?? ($units->count() === 1 ? $units->first() : null);
+        });
         $basisOf = []; // employee id => their wage sheet's basis
         $minimumWages = []; // employee id => the sheet's minimum wage per day
 
         foreach ($sheets as $i => $sheet) {
             $basis = $bases[$i];
-            if ($basis) {
+            $wageSheet = $wageSheets[$i] !== null;
+            if ($wageSheet) {
                 // Each element's first column is the structure; the same headings later are the month's earnings.
                 $present[$i] = $present[$i]->map(fn ($elementColumns) => $elementColumns->sortBy(fn ($column, $heading) => $sheet['positions'][$heading])->take(1));
             }
@@ -251,7 +259,7 @@ class SalaryStructureController extends Controller
                     }
 
                     // A wage sheet's structure is per day.
-                    $salaries[$employee->id][$element] = [$amount, $basis ? 'daily' : $columns[$heading]['unit']];
+                    $salaries[$employee->id][$element] = [$amount, $wageSheet ? 'daily' : $columns[$heading]['unit']];
                 }
             }
         }

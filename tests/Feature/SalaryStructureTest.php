@@ -74,9 +74,9 @@ class SalaryStructureTest extends TestCase
         Storage::fake('local');
         $this->actingAs(User::factory()->create());
         $company = Company::factory()->create();
-        $sonu = Employee::factory()->for($company)->create(['employee_code' => 'SS1742', 'pay_frequency' => 'daily']);
-        $ashok = Employee::factory()->for($company)->create(['employee_code' => 'SS1743', 'pay_frequency' => 'daily']);
-        $wtp = Employee::factory()->for($company)->create(['employee_code' => 'SS1900', 'pay_frequency' => 'daily']);
+        $sonu = Employee::factory()->for($company)->create(['employee_code' => 'SS1742', 'pay_frequency' => 'monthly', 'follows_company_basis' => true]);
+        $ashok = Employee::factory()->for($company)->create(['employee_code' => 'SS1743', 'pay_frequency' => 'monthly', 'follows_company_basis' => true]);
+        $wtp = Employee::factory()->for($company)->create(['employee_code' => 'SS1900', 'pay_frequency' => 'monthly', 'follows_company_basis' => true]);
 
         $path = tempnam(sys_get_temp_dir(), 'structure').'.xlsx';
         $writer = SheetImport::writer();
@@ -95,12 +95,14 @@ class SalaryStructureTest extends TestCase
         $writer->close();
 
         $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => new UploadedFile($path, 'Salary_Structure_TCS.xlsx', null, null, true)])
-            ->assertSessionHas('status', 'Salary structure saved for 3 employees.');
+            ->assertSessionHas('status', 'Salary structure saved for 3 employees. Read as a daily wage sheet: '.$company->establishment_name.' is now paid daily.');
 
         $this->assertSame(['basic' => [860.5385, 22374.0], 'conveyance' => [240.9662, 6265.12], 'hra' => [516.3077, 13424.0]], $this->amounts($sonu));
         // The bonus amount is 8.33% of the basic; the -0.0023 conveyance is nothing.
         $this->assertSame(['basic' => [524.5, 13637.0], 'bonus' => [0.0, 8.33], 'hra' => [212.8077, 5533.0]], $this->amounts($ashok));
         $this->assertSame(['basic' => [500.0, 13000.0], 'hra' => [100.0, 2600.0]], $this->amounts($wtp));
+        $this->assertSame(['daily', 'daily', 'daily'], [$sonu->fresh()->pay_frequency, $ashok->fresh()->pay_frequency, $wtp->fresh()->pay_frequency]);
+        $this->assertSame('daily', PayrollSetting::basisFor($company->id));
     }
 
     /** Amneal's register: "Days in a month" makes it monthly; the structure is per day; the advance bonus is on the minimum wage. */
