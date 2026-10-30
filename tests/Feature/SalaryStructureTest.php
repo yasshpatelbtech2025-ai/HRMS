@@ -104,7 +104,7 @@ class SalaryStructureTest extends TestCase
         $this->assertSame(['daily', 'daily', 'daily'], [$sonu->fresh()->pay_frequency, $ashok->fresh()->pay_frequency, $wtp->fresh()->pay_frequency]);
         $this->assertSame('daily', PayrollSetting::basisFor($company->id));
         $this->get(route('payroll.structure', ['company' => $company->uuid]))->assertOk()
-            ->assertSeeInOrder(['Basic', 'HRA', 'Other Allowance', 'Conveyance', 'Bonus', 'Leave', 'SS1742', '860.54', '516.31', '-', '240.97', '-', '33.10']);
+            ->assertSeeInOrder(['Basic', 'HRA', 'Other Allowance', 'Conveyance', 'Bonus', 'Leave', 'Total Gross', 'SS1742', '860.54', '516.31', '-', '240.97', '-', '33.10', '1,650.91']);
     }
 
     /** Amneal's register: "Days in a month" makes it monthly; the structure is per day; the advance bonus is an amount and replaces a bonus %. */
