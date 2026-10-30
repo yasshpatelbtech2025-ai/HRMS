@@ -166,6 +166,37 @@ class SalaryStructureTest extends TestCase
         $this->assertSame('daily', PayrollSetting::basisFor($company->id));
     }
 
+    /** The template has the six parts and the Total Gross, and goes back up as it is (Total Gross is not read). */
+    public function test_the_template_has_the_total_gross_and_uploads_back(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        $employee = Employee::factory()->for($company)->create(['employee_code' => 'SS1742', 'pay_frequency' => 'daily']);
+        $employee->salaryElements()->create(['element' => 'basic', 'daily' => 860.5385]);
+        $employee->salaryElements()->create(['element' => 'hra', 'daily' => 516.3077]);
+        $employee->salaryElements()->create(['element' => 'bonus_amount', 'daily' => 43.6923]);
+
+        $path = tempnam(sys_get_temp_dir(), 'template').'.xlsx';
+        file_put_contents($path, $this->get(route('payroll.structure.template', $company))->assertOk()->streamedContent());
+        $reader = SheetImport::reader();
+        $reader->open($path);
+        $rows = [];
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $rows[] = $row->toArray();
+            }
+        }
+        $reader->close();
+
+        $this->assertSame(['Employee Code *', 'Name', 'Salary Type', 'Basic', 'HRA', 'Other Allowance', 'Conveyance', 'Bonus', 'Leave', 'Total Gross'], $rows[0]);
+        $this->assertEquals(['SS1742', $employee->full_name, 'Per day', 860.5385, 516.3077, '', '', 43.6923, '', 1420.54], $rows[1]);
+
+        $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => new UploadedFile($path, 'template.xlsx', null, null, true)])
+            ->assertSessionHas('status', 'Salary structure saved for 1 employee.');
+        $this->assertSame(['basic' => [860.5385, 22374.0], 'bonus_amount' => [43.6923, 1136.0], 'hra' => [516.3077, 13424.0]], $this->amounts($employee));
+    }
+
     public function test_the_heading_can_say_the_amount_is_per_day_or_per_month(): void
     {
         Storage::fake('local');

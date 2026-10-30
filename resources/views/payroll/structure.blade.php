@@ -62,18 +62,11 @@
                                 <td class="px-4 py-3 font-mono">{{ $employee->employee_code }}</td>
                                 <td class="px-4 py-3 font-medium text-gray-900">{{ $employee->full_name }}</td>
                                 <td class="px-4 py-3">{{ $employee->pay_frequency === 'daily' ? __('Per day') : __('Per month') }}</td>
-                                @php $gross = null; @endphp
                                 @foreach ($elements as $element)
-                                    @php
-                                        $amount = $structure::amountFor($employee, $element);
-                                        // Every part paid as an amount; Bonus % is a share, not an amount.
-                                        if ($element !== 'bonus' && $amount !== null) {
-                                            $gross = ($gross ?? 0) + $amount;
-                                        }
-                                    @endphp
+                                    @php $amount = $structure::amountFor($employee, $element); @endphp
                                     <td class="whitespace-nowrap px-4 py-3 text-right">{{ $element === 'bonus' ? ($amount === null ? '-' : rtrim(rtrim(number_format($amount, 2), '0'), '.').'%') : $money($amount) }}</td>
                                 @endforeach
-                                <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-gray-900">{{ $money($gross) }}</td>
+                                <td class="whitespace-nowrap px-4 py-3 text-right font-semibold text-gray-900">{{ $money($structure::grossFor($employee, $elements)) }}</td>
                             </tr>
                         @empty
                             <x-empty-state :colspan="4 + count($elements)" icon="inbox">{{ __('No employees in this company.') }}</x-empty-state>

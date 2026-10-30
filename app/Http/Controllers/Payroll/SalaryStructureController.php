@@ -113,11 +113,12 @@ class SalaryStructureController extends Controller
         $elements = $this->elementsOf($company);
 
         return SheetImport::template(Str::slug($company->establishment_name).'-salary-structure.xlsx',
-            [self::CODE[0], self::NAME[0], __('Salary Type'), ...array_map(fn ($element) => self::ELEMENTS[$element][0], $elements)],
+            [self::CODE[0], self::NAME[0], __('Salary Type'), ...array_map(fn ($element) => self::ELEMENTS[$element][0], $elements), __('Total Gross')],
             Employee::where('company_id', $company->id)->with('salaryElements')->orderBy('employee_code')->get()
                 ->map(fn (Employee $e) => [
                     $e->employee_code, $e->full_name, $e->pay_frequency === 'daily' ? __('Per day') : __('Per month'),
                     ...array_map(fn ($element) => self::amountFor($e, $element) ?? '', $elements),
+                    self::grossFor($e, $elements) ?? '',
                 ])->all(),
         );
     }
@@ -390,6 +391,14 @@ class SalaryStructureController extends Controller
         }
 
         return $employee->pay_frequency === 'daily' && EmployeeSalaryElement::hasDailyAmount($element) ? (float) $row->daily : (float) $row->monthly;
+    }
+
+    /** The elements' amounts added up, per day or per month like them; Bonus % is a share, not an amount. */
+    public static function grossFor(Employee $employee, array $elements): ?float
+    {
+        $amounts = array_filter(array_map(fn ($element) => $element === 'bonus' ? null : self::amountFor($employee, $element), $elements), fn ($amount) => $amount !== null);
+
+        return $amounts ? round(array_sum($amounts), 2) : null;
     }
 
     /** Heading's unit, or the employee's own (per day for a daily-rate employee). */
