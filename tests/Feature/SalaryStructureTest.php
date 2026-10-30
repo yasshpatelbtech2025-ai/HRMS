@@ -86,7 +86,7 @@ class SalaryStructureTest extends TestCase
         $writer->addRow(Row::fromValues(['CONTRACTOR NAME :', '', 'Srympex Staffing PVT LTD']));
         $writer->addRow(Row::fromValues(['Site Name:', '', 'Thermax Ltd C/O Tata Consultancy Services Ltd(STP)', '', '', '', 'Salary Structure']));
         $writer->addRow(Row::fromValues(['Sr. No.', 'Emp Code', 'Employee Name', 'Department', 'Designation', 'D.O.J', 'Basic Per Day', 'HRA Per Day', 'Other Allowance', 'Conveyance', 'Bonus', 'Leave', 'Gross per day']));
-        $writer->addRow(Row::fromValues([1, 'SS1742', 'Sonu Kumar Singh', 'STP', 'Incharge', '2026-07-01', 860.53846153846, 516.30769230769, 0, 240.96622115385, 0, 0, '=SUM(G5:K5)']));
+        $writer->addRow(Row::fromValues([1, 'SS1742', 'Sonu Kumar Singh', 'STP', 'Incharge', '2026-07-01', 860.53846153846, 516.30769230769, 0, 240.96622115385, 0, 33.1, '=SUM(G5:K5)']));
         $writer->addRow(Row::fromValues([2, 'SS1743', 'Parmar Ashokbhai Alabhai', 'STP', 'Operator', '2026-07-01', 524.5, 212.80769230769, 0, -0.0023076923077427, 43.692307692308, 0, '=SUM(G6:K6)']));
         $writer->addRow(Row::fromValues(['', '', 'Total', '', '', '', '=SUM(G5:G6)', '=', '', '=', '=', '', '=']));
         $writer->addNewSheetAndMakeItCurrent()->setName('OCT 26(WTP)');
@@ -97,15 +97,17 @@ class SalaryStructureTest extends TestCase
         $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => new UploadedFile($path, 'Salary_Structure_TCS.xlsx', null, null, true)])
             ->assertSessionHas('status', 'Salary structure saved for 3 employees. Read as a daily wage sheet: '.$company->establishment_name.' is now paid daily.');
 
-        $this->assertSame(['basic' => [860.5385, 22374.0], 'conveyance' => [240.9662, 6265.12], 'hra' => [516.3077, 13424.0]], $this->amounts($sonu));
-        // The bonus amount is 8.33% of the basic; the -0.0023 conveyance is nothing.
-        $this->assertSame(['basic' => [524.5, 13637.0], 'bonus' => [0.0, 8.33], 'hra' => [212.8077, 5533.0]], $this->amounts($ashok));
+        $this->assertSame(['basic' => [860.5385, 22374.0], 'conveyance' => [240.9662, 6265.12], 'hra' => [516.3077, 13424.0], 'leave' => [33.1, 860.6]], $this->amounts($sonu));
+        // The bonus is an amount per day, as in the sheet; the -0.0023 conveyance is nothing.
+        $this->assertSame(['basic' => [524.5, 13637.0], 'bonus_amount' => [43.6923, 1136.0], 'hra' => [212.8077, 5533.0]], $this->amounts($ashok));
         $this->assertSame(['basic' => [500.0, 13000.0], 'hra' => [100.0, 2600.0]], $this->amounts($wtp));
         $this->assertSame(['daily', 'daily', 'daily'], [$sonu->fresh()->pay_frequency, $ashok->fresh()->pay_frequency, $wtp->fresh()->pay_frequency]);
         $this->assertSame('daily', PayrollSetting::basisFor($company->id));
+        $this->get(route('payroll.structure', ['company' => $company->uuid]))->assertOk()
+            ->assertSeeInOrder(['Basic', 'HRA', 'Other Allowance', 'Conveyance', 'Bonus', 'Leave', 'SS1742', '860.54', '516.31', '-', '240.97', '-', '33.10']);
     }
 
-    /** Amneal's register: "Days in a month" makes it monthly; the structure is per day; the advance bonus is on the minimum wage. */
+    /** Amneal's register: "Days in a month" makes it monthly; the structure is per day; the advance bonus is an amount and replaces a bonus %. */
     public function test_a_monthly_wage_sheet_is_known_and_read(): void
     {
         Storage::fake('local');
@@ -114,6 +116,7 @@ class SalaryStructureTest extends TestCase
         PayrollSetting::create(['company_id' => $company->id, 'salary_basis' => 'daily']);
         $fitter = Position::query()->forceCreate(['company_id' => $company->id, 'name' => 'Fitter', 'details' => 'Fitter']);
         $mahesh = Employee::factory()->for($company)->create(['employee_code' => 'SS0431', 'pay_frequency' => 'daily', 'follows_company_basis' => false, 'position_id' => $fitter->id]);
+        $mahesh->salaryElements()->create(['element' => 'bonus', 'monthly' => 8.33, 'yearly' => 0]);
         $other = Employee::factory()->for($company)->create(['employee_code' => 'SS0999', 'pay_frequency' => 'daily', 'follows_company_basis' => true]);
 
         $path = tempnam(sys_get_temp_dir(), 'register').'.xlsx';
@@ -137,7 +140,7 @@ class SalaryStructureTest extends TestCase
 
         // Per day × 26 a month, from the structure columns, not the month's earnings.
         $this->assertSame([
-            'basic' => [664.8077, 17285.0], 'bonus' => [0.0, 8.33], 'conveyance' => [153.1664, 3982.33], 'hra' => [398.8821, 10370.93],
+            'basic' => [664.8077, 17285.0], 'bonus_amount' => [43.5243, 1131.63], 'conveyance' => [153.1664, 3982.33], 'hra' => [398.8821, 10370.93],
         ], $this->amounts($mahesh));
         $this->assertSame(['monthly', true], [$mahesh->fresh()->pay_frequency, $mahesh->fresh()->follows_company_basis]);
         $this->assertSame('monthly', $other->fresh()->pay_frequency);
@@ -158,7 +161,7 @@ class SalaryStructureTest extends TestCase
             '1,SS1703,Mathew Thomas,26,0,0,26,524.5,320.96153846154,-0.0010576923,43.692307692308,889.15,13637,8345,0,21982,1136',
         )])->assertSessionHas('status', 'Salary structure saved for 1 employee. Read as a daily wage sheet: '.$company->establishment_name.' is now paid daily.');
 
-        $this->assertSame(['basic' => [524.5, 13637.0], 'bonus' => [0.0, 8.33], 'hra' => [320.9615, 8345.0]], $this->amounts($mathew));
+        $this->assertSame(['basic' => [524.5, 13637.0], 'bonus_amount' => [43.6923, 1136.0], 'hra' => [320.9615, 8345.0]], $this->amounts($mathew));
         $this->assertSame('daily', $mathew->fresh()->pay_frequency);
         $this->assertSame('daily', PayrollSetting::basisFor($company->id));
     }

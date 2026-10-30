@@ -61,23 +61,25 @@ class SalaryStructureController extends Controller
         'basic' => ['Basic', 'Basic Salary', 'Basic Pay', 'Basic Wages', 'Basic Wage', 'Basic Rate'],
         'da' => ['DA', 'Dearness Allowance', 'VDA', 'Special DA'],
         'hra' => ['HRA', 'House Rent Allowance', 'House Rent'],
+        'allowance' => ['Other Allowance', 'Allowance', 'Other Allowances', 'Other Allow', 'Other Allownace', 'OA'],
         'conveyance' => ['Conveyance', 'Conveyance Allowance', 'Conveyance Allow'],
+        'bonus_amount' => ['Bonus', 'Bonus Amount', 'Advance Bonus'],
+        'leave' => ['Leave', 'Leave Wages', 'Leave Salary'],
         'medical_allowance' => ['Medical Allowance', 'Medical'],
         'special_allowance' => ['Special Allowance', 'Spl Allowance', 'Spl Allow', 'Special Allow'],
         'education_allowance' => ['Education Allowance', 'Edu Allowance'],
         'washing_allowance' => ['Washing Allowance', 'Washing', 'Washing Allow'],
-        'allowance' => ['Other Allowance', 'Allowance', 'Other Allowances', 'Other Allow', 'Other Allownace', 'OA'],
         'consultancy_fees' => ['Consultancy Fees', 'Consultancy'],
-        'bonus' => ['Bonus %', 'Bonus Percentage', 'Bonus Percent'],
+        'bonus'=> ['Bonus %', 'Bonus Percentage', 'Bonus Percent'],
         'performance_bonus' => ['Performance Bonus'],
         'joining_bonus' => ['Joining Bonus'],
     ];
 
-    /** A bonus column with an amount, not a %. */
-    private const BONUS_AMOUNT = ['Bonus', 'Bonus Amount', 'Advance Bonus'];
+    /** Elements always on the page and in the template: the client wage sheets' structure. */
+    private const DEFAULT_ELEMENTS = ['basic', 'hra', 'allowance', 'conveyance', 'bonus_amount', 'leave'];
 
-    /** Elements in a template for a company with no salaries yet. */
-    private const DEFAULT_ELEMENTS = ['basic', 'da', 'hra', 'allowance', 'washing_allowance', 'bonus'];
+    /** A bonus is a % (Bonus %) or an amount (Bonus): a sheet with one replaces the other. */
+    private const BONUS_PAIR = ['bonus' => 'bonus_amount', 'bonus_amount' => 'bonus'];
 
     public function index(Request $request): View
     {
@@ -108,7 +110,7 @@ class SalaryStructureController extends Controller
     /** The company's employees with their salary now, to fill in and upload again. */
     public function template(Company $company): StreamedResponse
     {
-        $elements = $this->elementsOf($company) ?: self::DEFAULT_ELEMENTS;
+        $elements = $this->elementsOf($company);
 
         return SheetImport::template(Str::slug($company->establishment_name).'-salary-structure.xlsx',
             [self::CODE[0], self::NAME[0], __('Salary Type'), ...array_map(fn ($element) => self::ELEMENTS[$element][0], $elements)],
@@ -152,7 +154,7 @@ class SalaryStructureController extends Controller
             $sheets = $sheets->filter(fn ($sheet, $i) => $months[$i] === $latest)->values();
         }
 
-        // Sheet => element => its columns in the sheet (heading => element, unit, amount).
+        // Sheet => element => its columns in the sheet (heading => element, unit).
         $present = $sheets->map(fn ($sheet) => collect($columns)->only($sheet['found'])->groupBy('element', preserveKeys: true));
         if ($present->every(fn ($elements) => $elements->isEmpty())) {
             return back()->withErrors(['file' => __('The sheet has no salary columns. Name them as in the template: Basic, DA, HRA, Other Allowance…')]);
@@ -242,18 +244,6 @@ class SalaryStructureController extends Controller
                     // Sheet formulas leave crumbs such as -0.0023 or 0.0020: nothing.
                     $amount = $text === '' || round((float) $text, 2) <= 0 ? 0.0 : (float) $text;
 
-                    if ($element === 'bonus' && $columns[$heading]['amount']) {
-                        // A bonus amount is kept as a %: of the minimum wage when the sheet has one (Amneal's advance
-                        // bonus 43.52 on 522.50), otherwise of basic ("Bonus" 43.69 on a basic of 524.50): 8.33.
-                        $base = $minimumWage > 0 ? $minimumWage
-                            : (isset($salaries[$employee->id]['basic']) ? $salaries[$employee->id]['basic'][0] : self::amountFor($employee, 'basic'));
-                        if ($amount > 0 && ! $base) {
-                            $errors[] = __(':where: the bonus needs a Basic to work out its % of basic.', ['where' => $where]);
-
-                            continue;
-                        }
-                        $amount = $amount > 0 ? round($amount / $base * 100, 2) : 0.0;
-                    }
                     if ($element === 'bonus' && $amount > 100) {
                         $errors[] = __(':where: Bonus % ":value" must be a percentage of basic (up to 100).', ['where' => $where, 'value' => $row[$heading]]);
                     }
@@ -300,7 +290,13 @@ class SalaryStructureController extends Controller
                 if (isset($minimumWages[$id]) && $employee->position && blank($employee->position->minimum_wage)) {
                     $employee->position->update(['minimum_wage' => $minimumWages[$id]]);
                 }
-                $employee->salaryElements()->whereIn('element', array_keys($elements))->delete();
+                $replaced = array_keys($elements);
+                foreach (self::BONUS_PAIR as $bonus => $other) {
+                    if (isset($elements[$bonus])) {
+                        $replaced[] = $other;
+                    }
+                }
+                $employee->salaryElements()->whereIn('element', $replaced)->delete();
 
                 foreach ($elements as $element => [$amount, $unit]) {
                     if ($amount > 0) {
@@ -339,7 +335,7 @@ class SalaryStructureController extends Controller
      * The sheet's headings: the code, the name, and each element's names, as
      * they are and with "per day" / "per month" (which fixes the unit).
      *
-     * @return array{list<list<string>>, array<string, array{element: string, unit: ?string, amount: bool}>} headings for SheetImport; element column heading => what it holds
+     * @return array{list<list<string>>, array<string, array{element: string, unit: ?string}>} headings for SheetImport; element column heading => what it holds
      */
     private static function headings(): array
     {
@@ -351,17 +347,14 @@ class SalaryStructureController extends Controller
             'monthly' => ['%s per month', '%s/month', '%s monthly', 'monthly %s', '%s pm'],
         ];
 
-        // A "Bonus" column (not "Bonus %") is an amount, kept as its % of basic.
-        $groups = [...array_map(fn ($element, $names) => [$element, $names, false], array_keys(self::ELEMENTS), self::ELEMENTS), ['bonus', self::BONUS_AMOUNT, true]];
-
-        foreach ($groups as [$element, $names, $amount]) {
+        foreach (self::ELEMENTS as $element => $names) {
             foreach ($units as $unit => $patterns) {
-                if ($unit && $element === 'bonus' && ! $amount) {
+                if ($unit && $element === 'bonus') {
                     continue;
                 }
                 $aliases = collect($patterns)->crossJoin($names)->map(fn ($pair) => sprintf($pair[0], $pair[1]))->all();
                 $headings[] = $aliases;
-                $columns[$aliases[0]] = ['element' => $element, 'unit' => $unit ?: null, 'amount' => $amount];
+                $columns[$aliases[0]] = ['element' => $element, 'unit' => $unit ?: null];
             }
         }
 
@@ -380,12 +373,12 @@ class SalaryStructureController extends Controller
         return $year * 100 + $month;
     }
 
-    /** The elements any of the company's employees has, in the usual order. */
+    /** The six usual elements and any other the company's employees has, in the usual order. */
     private function elementsOf(Company $company): array
     {
         $used = EmployeeSalaryElement::whereIn('employee_id', Employee::where('company_id', $company->id)->select('id'))->distinct()->pluck('element')->all();
 
-        return array_values(array_intersect(array_keys(self::ELEMENTS), $used));
+        return array_values(array_intersect(array_keys(self::ELEMENTS), [...self::DEFAULT_ELEMENTS, ...$used]));
     }
 
     /** What the employee is paid for an element, per day (daily rate) or per month; bonus is a %. */

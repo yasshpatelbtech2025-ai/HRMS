@@ -72,6 +72,8 @@ return [
         'washing_allowance' => 'WASHING ALLOWANCE',
         'consultancy_fees' => 'CONSULTANCY FEES',
         'bonus' => 'BONUS % (% of Basic)',
+        'bonus_amount' => 'BONUS',
+        'leave' => 'LEAVE',
         'performance_bonus' => 'PERFORMANCE BONUS',
         'joining_bonus' => 'JOINING BONUS',
     ],
@@ -79,7 +81,7 @@ return [
     // Elements counted towards gross salary (used for the ESI estimate).
     'gross_salary_elements' => [
         'basic', 'allowance', 'da', 'hra', 'conveyance', 'medical_allowance',
-        'special_allowance', 'education_allowance', 'washing_allowance',
+        'special_allowance', 'education_allowance', 'washing_allowance', 'leave',
     ],
 
     // Deductions entered per employee; PF, ESI, Prof Tax and LWF are
