@@ -3,6 +3,7 @@
 namespace App\Services\Attendance;
 
 use App\Models\Attendance;
+use App\Models\AttendanceDay;
 use App\Models\Employee;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,8 @@ class DayPunches
     }
 
     /**
-     * Delete a day's punches, unless any are locked.
+     * Delete a day's punches, unless any are locked, and what the attendance
+     * sheet marked for it.
      */
     public function clear(Employee $employee, string $date): void
     {
@@ -48,5 +50,6 @@ class DayPunches
         }
 
         $punches->each->delete();
+        AttendanceDay::where('employee_id', $employee->id)->whereDate('work_date', $date)->delete();
     }
 }

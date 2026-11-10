@@ -9,7 +9,8 @@
     </div>
     <x-import-errors />
     <x-bulk-upload name="import-attendance" :title="__('Import Attendance (Excel)')" :action="route('attendance.import')" :template="route('attendance.import.template')" :companies="$companies"
-                   :hint="__('One row per punch: the employee code, the date and time, and IN or OUT. Punches already recorded are skipped.')" />
+                   :selected="$company?->id"
+                   :hint="__('The Form 16 attendance sheet, one sheet per month: a Day row per employee (P, H, EL, SL, PL, WO, PH, 2PH, A), then optional PH(P) and OT rows. Importing a month again replaces it.')" />
 
     @php
         $select = 'rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';
@@ -174,7 +175,7 @@
                                                     'P', 'HD' => [$status => $status, 'P_EDIT' => __('Edit time'), 'A' => 'LOP', 'LEAVE' => 'LEAVE'],
                                                     'WO' => ['WO' => 'WO', 'P' => 'P'],
                                                     'PH' => ['PH' => 'PH', 'P' => 'P'],
-                                                    'LEAVE' => ['LEAVE' => 'LEAVE', 'A' => __('Clear')],
+                                                    'LEAVE' => ['LEAVE' => $d['mark'] ?? 'LEAVE', 'A' => __('Clear')],
                                                     'COFF' => ['COFF' => 'COFF', 'P' => 'P', 'A' => __('Clear')],
                                                     default => ['A' => 'LOP', 'P' => 'P', 'LEAVE' => 'LEAVE'] + ($compOff[$employee->id] > 0 ? ['COFF' => 'COFF'] : []),
                                                 };
@@ -182,6 +183,8 @@
                                                     $d['in'] ? __('In').' '.$d['in']->format('H:i') : null,
                                                     $d['out'] ? __('Out').' '.$d['out']->format('H:i') : null,
                                                     $d['hours'] ? $d['hours'].' '.__('hrs') : null,
+                                                    $d['mark'] ? __('Sheet: :code', ['code' => $d['mark']]) : null,
+                                                    $d['ot'] ? __('OT :hours hrs', ['hours' => $d['ot'] + 0]) : null,
                                                     $d['missing'] ? __('Missing punch') : null,
                                                     $d['late'] ? __('Late: half day penalty') : null,
                                                     $d['holiday'], $d['leave'],

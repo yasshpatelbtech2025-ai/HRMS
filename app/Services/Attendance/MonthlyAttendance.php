@@ -3,6 +3,7 @@
 namespace App\Services\Attendance;
 
 use App\Models\Attendance;
+use App\Models\AttendanceDay;
 use App\Models\CompOffUse;
 use App\Models\Employee;
 use App\Models\LeaveApplication;
@@ -25,6 +26,10 @@ use Illuminate\Support\Collection;
  *
  * Working on a week-off or holiday counts as P and earns overtime or a COFF,
  * depending on the shift's "Pay on WeekOff & Holiday" rule.
+ *
+ * A day marked on the Form 16 attendance sheet (AttendanceDay) is what the
+ * sheet says, with its overtime hours, whatever the punches; approved
+ * leave and COFF entered on the grid still come first.
  */
 class MonthlyAttendance
 {
@@ -57,6 +62,8 @@ class MonthlyAttendance
         $leaves = LeaveApplication::whereIn('employee_id', $ids)->approvedBetween($first, $last)->with('leaveType')->get()->groupBy('employee_id');
         $compOffs = CompOffUse::whereIn('employee_id', $ids)->whereDate('work_date', '>=', $first)->whereDate('work_date', '<=', $last)
             ->get()->groupBy('employee_id')->map(fn ($uses) => $uses->keyBy(fn ($u) => $u->work_date->toDateString()));
+        $marked = AttendanceDay::whereIn('employee_id', $ids)->whereDate('work_date', '>=', $first)->whereDate('work_date', '<=', $last)
+            ->get()->keyBy(fn (AttendanceDay $d) => $d->employee_id.'|'.$d->work_date->toDateString());
         $today = CarbonImmutable::today();
         $this->calendar->preloadRosters($employees, $first, $last);
 
@@ -77,6 +84,7 @@ class MonthlyAttendance
                     $holidays->get($date)?->name,
                     $leave,
                     isset($compOffs[$employee->id][$date]),
+                    $marked[$employee->id.'|'.$date] ?? null,
                 );
                 $days[$date] = $result_day;
 
@@ -98,7 +106,7 @@ class MonthlyAttendance
      *
      * @param  Collection<int, Attendance>  $punches  that day's punches, in time order
      */
-    public function day(Employee $employee, CarbonImmutable $day, CarbonImmutable $today, Collection $punches, ?string $holiday, ?LeaveApplication $leave, bool $compOff): array
+    public function day(Employee $employee, CarbonImmutable $day, CarbonImmutable $today, Collection $punches, ?string $holiday, ?LeaveApplication $leave, bool $compOff, ?AttendanceDay $marked = null): array
     {
         $in = $punches->firstWhere('type', Attendance::IN);
         $out = $punches->where('type', Attendance::OUT)->last();
@@ -111,6 +119,7 @@ class MonthlyAttendance
             'missing' => $punches->contains('is_missing', true), 'locked' => $punches->contains('is_locked', true),
             'late' => false, 'offDayWork' => false, 'holiday' => $holiday, 'weeklyOff' => $weeklyOff,
             'leave' => $leave?->leaveType?->code, 'leavePaid' => (bool) $leave?->leaveType?->is_paid, 'inId' => $in?->uuid, 'outId' => $out?->uuid,
+            'mark' => $marked?->code,
         ];
 
         if ($day->gt($today) || ! $this->calendar->isEmployed($employee, $day)) {
@@ -123,6 +132,20 @@ class MonthlyAttendance
 
         if ($compOff) {
             return ['status' => 'COFF'] + $base;
+        }
+
+        if ($marked) {
+            // A holiday worked (PH(P), 2PH) is a present day on a holiday: its overtime is holiday overtime.
+            $status = $marked->status();
+
+            return [
+                'status' => $status,
+                'ot' => $marked->ot_hours,
+                'offDayWork' => $marked->worksHoliday(),
+                'holiday' => $marked->worksHoliday() || $status === 'PH' ? ($holiday ?? __('Holiday')) : $holiday,
+                'leave' => $status === 'LEAVE' ? $marked->code : null,
+                'leavePaid' => $status === 'LEAVE',
+            ] + $base;
         }
 
         if ($in && $out && ! $base['missing']) {
