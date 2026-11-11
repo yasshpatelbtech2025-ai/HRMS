@@ -62,7 +62,11 @@ use Illuminate\Support\Collection;
  *   Net pay is rounded to the rupee.
  * Daily-rate employees on the wage register, as on the daily wage sheets
  * (Marico, GHCL, Micron and the other Thermax sites):
+ *   Paid days  present + holidays taken + paid leave (week-offs per the shift)
  *   Wages and net pay to the paisa, not rounded; hourly rates not rounded
+ *   PH wages   2 × basic per day for each holiday worked (½ day for a half
+ *              day), and the day's overtime besides; OT basic per day ÷ daily
+ *              hours × 2, with or without a shift
  *   PF   12% of earned basic up to the ceiling, rounded up; employer 13%,
  *        rounded up
  *   ESI  when basic per day is ₹21,000 ÷ 26 (₹808) or less, rounded
@@ -152,10 +156,15 @@ class PayrollCalculator
         $lop = $count('A');
         $notEmployed = $days->whereNull('status')->count();
         $otHours = round($days->sum('ot'), 2);
-        $holidayOtHours = round($days->filter(fn ($d) => $d['holiday'] && in_array($d['status'], $register ? ['P', 'HD'] : ['P'], true))->sum('ot'), 2);
+        $workedHolidays = $days->filter(fn ($d) => $d['holiday'] && in_array($d['status'], $register ? ['P', 'HD'] : ['P'], true));
+        // On the daily sheets a holiday worked is paid by the day, and overtime marked on the attendance
+        // sheet that day is overtime besides; hours punched on a holiday are the holiday's work.
+        $holidayOtHours = round(($daily ? $workedHolidays->whereNull('mark') : $workedHolidays)->sum('ot'), 2);
+        $holidayDaysWorked = $workedHolidays->sum(fn ($d) => $d['status'] === 'HD' ? 0.5 : 1);
         $hoursWorked = round($days->sum('hours'), 2);
         $paysOffDays = $employee->pay_frequency === 'monthly' || ($shift?->pay_daily_rate_on_wo_ph ?? false);
-        $paidDays = $present + $halfDays / 2 + $compOffs + $paidLeave + ($paysOffDays ? $weekOffs + $holidays : 0);
+        // The daily sheets pay holidays taken (payable days = present + PH taken + EL), not week-offs.
+        $paidDays = $present + $halfDays / 2 + $compOffs + $paidLeave + ($paysOffDays ? $weekOffs + $holidays : ($daily ? $holidays : 0));
         $unpaidDays = $daysInMonth - $paidDays;
         $fixedPayableDays = $employee->usesFixedPayableDays();
         if ($fixedPayableDays) {
@@ -218,17 +227,28 @@ class PayrollCalculator
         }
 
         // Overtime, priced per hour from basic or gross.
-        if ($otHours > 0 && $shift) {
-            $basis = fn (string $on) => $on === 'gross'
-                ? collect(config('employee.gross_salary_elements'))->sum($monthly)
-                : ($monthly('basic') ?: (float) $employee->daily_rate);
-            $multiplier = fn (string $rate) => $rate === 'double' ? 2 : 1;
+        $basis = fn (string $on) => $on === 'gross'
+            ? collect(config('employee.gross_salary_elements'))->sum($monthly)
+            : ($monthly('basic') ?: (float) $employee->daily_rate);
+        $multiplier = fn (string $rate) => $rate === 'double' ? 2 : 1;
+        if ($daily) {
+            // As on the daily sheets: a holiday worked is 2 × basic per day (½ for a half day), and
+            // overtime is basic per day ÷ daily hours × 2, with or without a shift.
+            if ($holidayDaysWorked > 0) {
+                $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayDaysWorked} days)",
+                    $holidayDaysWorked * $basis($shift->ph_ot_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
+            }
+            $otHours = round($otHours - $holidayOtHours, 2);
+            if ($otHours > 0) {
+                $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)",
+                    $otHours * $this->hourlyRate($employee, $basis($shift->ot_effect_on ?? 'basic'), self::WORKING_DAYS) * $multiplier($shift->ot_rate ?? 'double'));
+            }
+        } elseif ($otHours > 0 && $shift) {
             $regular = $otHours - $holidayOtHours;
 
             if ($register) {
-                // PH present hours are paid on a line of their own; rates and amounts are rounded
-                // to the rupee, except for daily-rate employees.
-                $whole = fn (float $amount) => $daily ? $amount : round($amount);
+                // PH present hours are paid on a line of their own; rates and amounts are rounded to the rupee.
+                $whole = fn (float $amount) => round($amount);
                 $perHour = fn (string $on, string $rate) => $whole($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
                 if ($holidayOtHours > 0) {
                     $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", $whole($holidayOtHours * $perHour($shift->ph_ot_effect_on, $shift->ph_ot_rate)));
@@ -368,7 +388,7 @@ class PayrollCalculator
                 'lop' => $lop, 'week_offs' => $weekOffs, 'holidays' => $holidays, 'paid_leave' => $paidLeave,
                 'unpaid_leave' => $unpaidLeave, 'comp_offs' => $compOffs, 'not_employed' => $notEmployed,
                 'hours' => $hoursWorked, 'ot_hours' => $otHours,
-            ] + ($register ? ['ph_hours' => $holidayOtHours] : []),
+            ] + ($daily ? ['ph_days' => $holidayDaysWorked] : ($register ? ['ph_hours' => $holidayOtHours] : [])),
             'earnings' => $earnings,
             'deductions' => $deductions,
             'employer' => $employer,

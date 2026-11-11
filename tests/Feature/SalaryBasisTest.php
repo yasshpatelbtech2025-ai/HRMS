@@ -102,6 +102,29 @@ class SalaryBasisTest extends TestCase
         $this->assertEquals(459, $this->amount($result['employer'], 'employer_esi'));
     }
 
+    public function test_holidays_on_the_daily_sheet_are_paid_by_the_day_without_a_shift(): void
+    {
+        // GHCL, from its Form 16 attendance sheet: no shift; 24 days present, two of them holidays worked (one
+        // a half day) with 4 hours overtime that day, one holiday taken, 6 hours overtime on another day.
+        $employee = $this->dailyEmployee(['basic' => 512.50]);
+        $employee->update(['shift_id' => null, 'daily_hour' => null]);
+        $attendance = $this->october(24, 6);
+        $attendance['days']['2026-10-02'] = ['status' => 'P', 'holiday' => 'Gandhi Jayanti', 'mark' => 'P', 'ot' => 4.0] + $attendance['days']['2026-10-02'];
+        $attendance['days']['2026-10-03'] = ['status' => 'HD', 'holiday' => 'Holiday', 'mark' => 'H', 'ot' => 0.0] + $attendance['days']['2026-10-03'];
+        $attendance['days']['2026-10-05'] = ['status' => 'PH', 'holiday' => 'Holiday', 'mark' => 'PH'] + $attendance['days']['2026-10-05'];
+        $attendance['days']['2026-10-06']['ot'] = 6.0;
+
+        $result = app(PayrollCalculator::class)->calculate($employee->fresh(['shift', 'salaryElements', 'position']), CarbonImmutable::parse('2026-10-01'), $attendance, $this->setting, 17);
+
+        $this->assertEquals(23.5, $result['attendance']['paid_days'], '22 present + ½ + the holiday taken');
+        $this->assertEquals(1.5, $result['attendance']['ph_days']);
+        $this->assertEquals(1537.50, $this->amount($result['earnings'], 'ph_wages'), '1.5 days × 2 × 512.50, as on the August sheet');
+        $this->assertEquals(1281.25, $this->amount($result['earnings'], 'overtime'), '10 hrs × 512.50 ÷ 8 × 2');
+        $this->assertEquals(10, $result['attendance']['ot_hours']);
+        $this->assertEquals(ceil(23.5 * 512.50 * 0.12), $this->amount($result['deductions'], 'pf'), 'PF whatever the company size');
+        $this->assertEquals(round((23.5 * 512.50 + 1537.50 + 1281.25) * 0.0075), $this->amount($result['deductions'], 'esi'), 'on basic + PH wages + overtime');
+    }
+
     public function test_esi_stops_when_basic_per_day_is_over_808(): void
     {
         $employee = $this->dailyEmployee(['basic' => 820]);

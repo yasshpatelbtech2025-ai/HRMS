@@ -94,12 +94,12 @@ return [
             ],
             // Daily-rate employees, as on the daily wage sheets (Marico, GHCL, Micron, the other Thermax sites).
             'daily_rules' => [
-                'paid_days' => 'Present + ½ half days + comp-offs + paid leave; week-offs and holidays only when the shift pays them.',
+                'paid_days' => 'Present + ½ half days + comp-offs + paid leave + holidays taken; week-offs only when the shift pays them.',
                 'earnings' => 'Each element is a rate per day × paid days.',
                 'bonus' => 'Bonus % (8.33%) of the position\x27s minimum wage per day × paid days.',
                 'rounding' => 'To the paisa; wages and net pay are not rounded.',
-                'overtime' => 'Basic per day ÷ daily hours × 2 (per the shift), not rounded.',
-                'holiday_work' => 'A separate PH PRESENT WAGES line: hours worked on a holiday × the same double hourly rate (2 × Basic per day for a full day).',
+                'overtime' => 'Basic per day ÷ daily hours × 2 (or per the shift), not rounded.',
+                'holiday_work' => 'A separate PH PRESENT WAGES line: 2 × Basic per day for each holiday worked (half for a half day); overtime that day is paid besides.',
                 'pf' => '12% of earned Basic up to the PF wage ceiling (₹15,000; ₹25,000 from October 2026), rounded up. Employer 13%, rounded up.',
                 'esi' => '0.75% of earned Basic + PH wages + overtime, when Basic per day is ₹808 (₹21,000 ÷ 26) or less; rounded. Employer 3.25%.',
             ],
