@@ -8,9 +8,9 @@
                 class="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface text-ink shadow-hairline hover:bg-sunken px-3 py-2 text-sm font-medium">{{ __('Import Attendance') }}</button>
     </div>
     <x-import-errors />
-    <x-bulk-upload name="import-attendance" :title="__('Import Attendance (Excel)')" :action="route('attendance.import')" :template="route('attendance.import.template')" :companies="$companies"
+    <x-bulk-upload name="import-attendance" :title="__('Import Attendance (Excel)')" :action="route('attendance.import')" :template="route('attendance.import.template', array_filter(['company' => $company?->uuid, 'month' => $month->format('Y-m')]))" :companies="$companies"
                    :selected="$company?->id"
-                   :hint="__('The Form 16 attendance sheet, one sheet per month: a Day row per employee (P, H, EL, SL, PL, WO, PH, 2PH, A), then optional PH(P) and OT rows. Importing a month again replaces it.')" />
+                   :hint="__('The Form 16 attendance sheet, one sheet per month: a Day row per employee (P, H, EL, SL, PL, WO, PH, 2PH, A), then PH(P) and OT rows. The template lists the employees of the company and month shown. Importing a month again replaces it.')" />
 
     @php
         $select = 'rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';

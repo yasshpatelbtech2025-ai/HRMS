@@ -6,6 +6,7 @@ use App\Models\AttendanceDay;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\Attendance\AttendanceSheet;
 use App\Services\Attendance\MonthlyAttendance;
 use App\Support\SheetImport;
 use Carbon\Carbon;
@@ -84,6 +85,7 @@ class AttendanceImportTest extends TestCase
 
     public function test_the_form_16_sheet_marks_each_day_with_overtime_and_holidays_worked(): void
     {
+        $this->flushSession();
         $this->get(route('attendance.import.template'))->assertOk()->assertDownload('attendance-template.xlsx');
         $this->get(route('attendance.index'))->assertSee('Import Attendance')->assertSee('Form 16');
 
@@ -139,6 +141,51 @@ class AttendanceImportTest extends TestCase
         // Clearing a day on the grid clears what the sheet marked.
         $this->post(route('attendance.monthly.reset'), ['employee' => $this->mathew->uuid, 'date' => '2026-10-01'])->assertSessionHas('status');
         $this->assertSame(0, AttendanceDay::where('employee_id', $this->mathew->id)->whereMonth('work_date', 10)->count());
+    }
+
+    public function test_the_template_is_the_form_16_sheet_with_the_companys_employees(): void
+    {
+        $content = $this->get(route('attendance.import.template', ['company' => $this->company->uuid, 'month' => '2026-10']))
+            ->assertOk()->assertDownload('form-16-attendance-ghcl-wwss-2026-10.xlsx')->streamedContent();
+        $path = tempnam(sys_get_temp_dir(), 'template').'.xlsx';
+        file_put_contents($path, $content);
+
+        $reader = SheetImport::reader();
+        $reader->open($path);
+        $rows = [];
+        foreach ($reader->getSheetIterator() as $sheet) {
+            $this->assertSame('Oct 26', $sheet->getName());
+            foreach ($sheet->getRowIterator() as $number => $row) {
+                $rows[$number] = array_map(fn ($cell) => $cell->getValue(), $row->cells);
+            }
+        }
+        $reader->close();
+
+        $this->assertSame('Form 16 Attendence Sheet', $rows[1][0]);
+        $this->assertStringContainsString('GHCL - WWSS', $rows[3][0]);
+        $this->assertSame('For the month of - October 2026', $rows[6][0]);
+        $this->assertSame(['Sr. No.', 'Employee Name ', ' Designation', 'EMP Code', 'DOJ'], array_slice($rows[8], 0, 5));
+        $this->assertSame('2026-10-01', $rows[8][6]->format('Y-m-d'));
+        $this->assertSame('2026-10-31', $rows[8][36]->format('Y-m-d'));
+        $this->assertSame(['Opening EL Balance', 'leave', 'EL', 'EL Applied', 'Closing Balance EL ', 'PRESENT DAY', 'PH', 'WEEK OFF', 'ABSENT', 'Total Days', 'Payable Days', 'TOTAL OT'], array_slice($rows[8], 37));
+        $this->assertSame(['Days', 'Thu', 'Fri'], array_slice($rows[9], 5, 3));
+
+        // Day, PH(P) and OT rows per employee, with the sheet's formulas.
+        $this->assertSame([1, 'SS1703', 'Day'], [$rows[10][0], $rows[10][3], $rows[10][5]]);
+        $this->assertSame(['PH(P)', 'OT'], [$rows[11][5], $rows[12][5]]);
+        $this->assertSame([2, 'SS1704', 'Day'], [$rows[13][0], $rows[13][3], $rows[13][5]]);
+        $this->assertSame('=COUNTIF(G10:AK10,"P")+COUNTIF(G10:AK10,"H")/2+COUNTIF(G10:AK10,"SL")+COUNTIF(G10:AK10,"PL")', $rows[10][42]);
+        $this->assertSame('=AQ10+AO10+AR10', $rows[10][47], 'payable days: present + EL applied + PH');
+        $this->assertSame('=SUM(G12:AK12)', $rows[10][48]);
+
+        // It reads back as the two employees, nothing marked yet.
+        $read = AttendanceSheet::read($path, 'xlsx');
+        $this->assertSame([], $read['errors']);
+        $this->assertSame(['SS1703', 'SS1704'], array_keys($read['sheets'][0]['employees']));
+
+        // Without a company: an example employee for this month.
+        $this->flushSession();
+        $this->get(route('attendance.import.template'))->assertOk()->assertDownload('attendance-template.xlsx');
     }
 
     public function test_nothing_is_saved_when_the_sheet_has_a_mistake(): void

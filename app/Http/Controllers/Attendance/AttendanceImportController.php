@@ -14,7 +14,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\CellAlignment;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\Common\Helper\CellHelper;
+use OpenSpout\Writer\XLSX\Options as WriterOptions;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -25,20 +32,96 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class AttendanceImportController extends Controller
 {
-    public function template(): StreamedResponse
+    /**
+     * The Form 16 attendance sheet for a month, laid out as GHCL's: the title
+     * rows, the heading row with a column per date and the sheet's totals
+     * (EL balance, present days, payable days, OT…, as its formulas), the
+     * weekdays, then Day, PH(P) and OT rows for each of the company's
+     * employees (or an example one).
+     */
+    public function template(Request $request): StreamedResponse
     {
-        $month = CarbonImmutable::today()->startOfMonth();
-        $dates = collect(range(1, $month->daysInMonth))->map(fn ($day) => $month->setDay($day));
-        $day = $dates->map(fn (CarbonImmutable $d) => $d->isSunday() ? 'WO' : 'P')->all();
-        $blank = array_fill(0, $dates->count(), '');
+        $month = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m', (string) $request->query('month')), null, false) ?? CarbonImmutable::today()->startOfMonth();
+        $company = $request->filled('company') ? Company::where('uuid', (string) $request->query('company'))->first() : null; // only the user's companies
+        $employees = $company
+            ? Employee::where('company_id', $company->id)->with('position')
+                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $month->endOfMonth()))
+                ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', $month))
+                ->orderBy('employee_code')->get()
+                ->map(fn (Employee $e) => [$e->full_name, $e->position?->name, $e->employee_code, $e->date_of_joining, []])
+            : collect([['Employee name', 'Operator', 'EMP0001', null, ['P', 'P', 'WO', 'EL']]]);
 
-        return SheetImport::template('attendance-template.xlsx',
-            ['Sr. No.', 'Employee Name', 'Designation', 'EMP Code', 'DOJ', 'Days', ...$dates->map->format('Y-m-d')->all()],
-            [
-                [1, 'Employee name', 'Operator', 'EMP0001', '', 'Day', ...$day],
-                ['', '', '', '', '', 'PH(P)', ...$blank],
-                ['', '', '', '', '', 'OT', ...array_replace($blank, [1 => 4])],
-            ]);
+        $dates = collect(range(1, $month->daysInMonth))->map(fn ($day) => $month->setDay($day));
+        $first = 6; // dates from column G
+        $column = fn (int $i) => CellHelper::getColumnLettersFromColumnIndex($i);
+        [$from, $to] = [$column($first), $column($first + $dates->count() - 1)];
+        $totals = ['Opening EL Balance', 'leave', 'EL', 'EL Applied', 'Closing Balance EL ', 'PRESENT DAY', 'PH', 'WEEK OFF', 'ABSENT', 'Total Days', 'Payable Days', 'TOTAL OT'];
+        $at = fn (string $heading) => $column($first + $dates->count() + array_search($heading, $totals, true));
+
+        $bold = (new Style)->withFontBold(true);
+        $heading = $bold->withCellAlignment(CellAlignment::CENTER)->withShouldWrapText(true);
+        $date = $heading->withFormat('dd-mm-yyyy');
+        $establishment = $company ? collect([$company->establishment_name, $company->address_line_1, $company->address_line_2])->filter()->implode(', ') : '';
+
+        return response()->streamDownload(function () use ($month, $company, $employees, $dates, $first, $from, $to, $totals, $at, $bold, $heading, $date, $establishment) {
+            $writer = SheetImport::writer(function (WriterOptions $options) use ($first, $dates, $totals) {
+                $options->setColumnWidth(6, 1);
+                $options->setColumnWidth(26, 2);
+                $options->setColumnWidth(14, 3, 4, 5);
+                $options->setColumnWidthForRange(11, $first + 1, $first + $dates->count());
+                $options->setColumnWidthForRange(10, $first + $dates->count() + 1, $first + $dates->count() + count($totals));
+            });
+            $writer->openToFile('php://output');
+            $writer->getCurrentSheet()->setName($month->format('M y'));
+
+            foreach ([
+                'Form 16 Attendence Sheet',
+                'Name and address of Contractor : '.'Srympex Staffing Pvt. Ltd, 208, 209 7X The Business Hub, College Rd, Bharuch, Gujarat 392001',
+                'Name and address of establishment in/under which contract is carried on : '.$establishment,
+                'Nature and location of work : ',
+                'Name and address of Principal Employer : ',
+                'For the month of - '.$month->format('F Y'),
+                'Contractor\'s Name:- Srympex Staffing Pvt Ltd',
+            ] as $i => $title) {
+                $writer->addRow(new Row([Cell::fromValue($title, $i === 0 ? $bold : null)]));
+            }
+
+            $writer->addRow(new Row([
+                ...array_map(fn ($h) => Cell::fromValue($h, $heading), ['Sr. No.', 'Employee Name ', ' Designation', 'EMP Code', 'DOJ', '']),
+                ...$dates->map(fn (CarbonImmutable $d) => Cell::fromValue($d, $date))->all(),
+                ...array_map(fn ($h) => Cell::fromValue($h, $heading), $totals),
+            ]));
+            $writer->addRow(new Row(array_map(fn ($v) => Cell::fromValue($v, $heading), ['', '', '', '', '', 'Days', ...$dates->map->format('D')->all()])));
+
+            $row = 10; // the first employee's Day row
+            foreach ($employees->values() as $i => [$name, $designation, $code, $joined, $example]) {
+                $range = "{$from}{$row}:{$to}{$row}";
+                $count = fn (string $mark) => "COUNTIF({$range},\"{$mark}\")";
+                $cell = fn (string $heading) => $at($heading).$row;
+                $writer->addRow(Row::fromValues([
+                    $i + 1, $name, (string) $designation, $code, $joined ? $joined->format('d-m-Y') : '', 'Day',
+                    ...array_replace(array_fill(0, $dates->count(), ''), $example),
+                    '',
+                    '='.$count('EL'),
+                    '=('.$cell('PRESENT DAY').'*0.05)+'.$cell('Opening EL Balance'),
+                    '='.$count('EL'),
+                    '='.$cell('EL').'-'.$cell('EL Applied'),
+                    '='.$count('P').'+'.$count('H').'/2+'.$count('SL').'+'.$count('PL'),
+                    '='.$count('PH').'+'.$count('2PH').'*2',
+                    '='.$count('WO'),
+                    '='.$count('A'),
+                    "=COUNTA({$range})",
+                    '='.$cell('PRESENT DAY').'+'.$cell('EL Applied').'+'.$cell('PH'),
+                    '=SUM('.$from.($row + 2).':'.$to.($row + 2).')',
+                ]));
+                $writer->addRow(Row::fromValues(['', '', '', '', '', 'PH(P)']));
+                $writer->addRow(Row::fromValues(['', '', '', '', '', 'OT']));
+                $row += 3;
+            }
+
+            $writer->close();
+        }, $company ? 'form-16-attendance-'.Str::slug($company->establishment_name).'-'.$month->format('Y-m').'.xlsx' : 'attendance-template.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     public function store(Request $request): RedirectResponse

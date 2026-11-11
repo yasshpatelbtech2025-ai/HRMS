@@ -123,9 +123,15 @@ class SheetImport
         return new XlsxReader(new ReaderOptions(tempFolder: self::tempFolder()));
     }
 
-    public static function writer(): Writer
+    /** @param  (callable(WriterOptions): void)|null  $configure  e.g. column widths */
+    public static function writer(?callable $configure = null): Writer
     {
-        return new Writer(new WriterOptions(tempFolder: self::tempFolder()));
+        $options = new WriterOptions(tempFolder: self::tempFolder());
+        if ($configure) {
+            $configure($options);
+        }
+
+        return new Writer($options);
     }
 
     private static function tempFolder(): string
