@@ -88,13 +88,19 @@
                         @endforeach
                     </tbody>
                     <tfoot class="bg-gray-50 text-right font-semibold">
+                        @php $totals = $chart['totals']; @endphp
                         <tr>
-                            <td colspan="{{ 5 + count($chart['earnings']) }}" class="px-2 py-2">{{ __('Total') }}</td>
-                            <td class="px-2 py-2">{{ $money($chart['totals']['gross']) }}</td>
-                            <td colspan="{{ count($chart['deductions']) }}"></td>
-                            <td class="px-2 py-2">{{ $money($chart['totals']['total_deductions']) }}</td>
-                            <td class="px-2 py-2">{{ $money($chart['totals']['net']) }}</td>
-                            <td colspan="{{ count($chart['employer']) + 1 }}"></td>
+                            <td colspan="2" class="px-2 py-2 text-left">{{ __('Total') }}</td>
+                            <td class="px-2 py-2">{{ $totals['paid_days'] + 0 }}</td>
+                            <td class="px-2 py-2">{{ $totals['lop'] + 0 }}</td>
+                            <td class="px-2 py-2">{{ $totals['ot'] + 0 }}</td>
+                            @foreach ($chart['earnings'] as $label)<td class="px-2 py-2">{{ $money($totals['earnings'][$label]) }}</td>@endforeach
+                            <td class="bg-success-soft px-2 py-2">{{ $money($totals['gross']) }}</td>
+                            @foreach ($chart['deductions'] as $label)<td class="px-2 py-2">{{ $money($totals['deductions'][$label]) }}</td>@endforeach
+                            <td class="bg-danger-soft px-2 py-2">{{ $money($totals['total_deductions']) }}</td>
+                            <td class="bg-gray-100 px-2 py-2 font-bold text-gray-900">{{ $money($totals['net']) }}</td>
+                            @foreach ($chart['employer'] as $label)<td class="px-2 py-2">{{ $money($totals['employer'][$label]) }}</td>@endforeach
+                            <td class="print:hidden"></td>
                         </tr>
                     </tfoot>
                 </table>

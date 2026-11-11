@@ -142,14 +142,16 @@ class SalaryGenerateController extends Controller
     {
         $chart = $this->chart($sheet);
         $headings = ['Sl', 'Employee id', 'Employee name', 'Paid days', 'LOP', 'OT hrs', ...$chart['earnings'], 'Gross', ...$chart['deductions'], 'Total deductions', 'Net pay', ...$chart['employer']];
+        $line = fn (array $row) => [
+            $row['paid_days'], $row['lop'], $row['ot'],
+            ...array_map(fn ($l) => $row['earnings'][$l] ?? 0, $chart['earnings']), $row['gross'],
+            ...array_map(fn ($l) => $row['deductions'][$l] ?? 0, $chart['deductions']), $row['total_deductions'], $row['net'],
+            ...array_map(fn ($l) => $row['employer'][$l] ?? 0, $chart['employer']),
+        ];
 
         return TableExport::download($request->query('format') === 'csv' ? 'csv' : 'xlsx', 'salary-'.$sheet->month->format('Y-m').'-'.Str::slug($sheet->company->establishment_name), $headings,
-            $chart['rows']->values()->map(fn ($row, $i) => [
-                $i + 1, $row['code'], $row['name'], $row['paid_days'], $row['lop'], $row['ot'],
-                ...array_map(fn ($l) => $row['earnings'][$l] ?? 0, $chart['earnings']), $row['gross'],
-                ...array_map(fn ($l) => $row['deductions'][$l] ?? 0, $chart['deductions']), $row['total_deductions'], $row['net'],
-                ...array_map(fn ($l) => $row['employer'][$l] ?? 0, $chart['employer']),
-            ]),
+            $chart['rows']->values()->map(fn ($row, $i) => [$i + 1, $row['code'], $row['name'], ...$line($row)])
+                ->push(['', '', __('Total'), ...$line($chart['totals'])]),
         );
     }
 
@@ -163,9 +165,10 @@ class SalaryGenerateController extends Controller
     {
         $sheet->load(['company', 'payslips.employee.position']);
         $payslips = $sheet->payslips->sortBy(fn (Payslip $p) => $p->employee->employee_code);
-        // Loan and advance lines carry their own numbers; group them into one column each.
+        // Loan and advance lines carry their own numbers, and overtime and PH wages each employee's hours
+        // or days; group them into one column each.
         $label = fn (array $line) => match (explode(':', $line['key'])[0]) {
-            'loan' => 'LOAN', 'advance' => 'SALARY ADVANCE', default => $line['label'],
+            'loan' => 'LOAN', 'advance' => 'SALARY ADVANCE', 'overtime' => 'OVERTIME', 'ph_wages' => 'PH PRESENT WAGES', default => $line['label'],
         };
         $columns = fn (string $list) => $payslips->flatMap(fn ($p) => array_map($label, $p->{$list}))->unique()->values()->all();
         $sumBy = fn (array $lines) => collect($lines)->groupBy($label)->map(fn ($g) => round($g->sum('amount'), 2))->all();
@@ -186,15 +189,23 @@ class SalaryGenerateController extends Controller
             'net' => (float) $p->net_pay,
         ]);
 
+        $total = fn (string $list, array $labels) => collect($labels)->mapWithKeys(fn ($l) => [$l => round($rows->sum(fn ($row) => $row[$list][$l] ?? 0), 2)])->all();
+
         return [
-            'earnings' => $columns('earnings'),
-            'deductions' => $columns('deductions'),
-            'employer' => $columns('employer'),
+            'earnings' => $earnings = $columns('earnings'),
+            'deductions' => $deductions = $columns('deductions'),
+            'employer' => $employer = $columns('employer'),
             'rows' => $rows,
             'totals' => [
+                'paid_days' => $rows->sum('paid_days'),
+                'lop' => $rows->sum('lop'),
+                'ot' => round($rows->sum('ot'), 2),
+                'earnings' => $total('earnings', $earnings),
                 'gross' => round($rows->sum('gross'), 2),
+                'deductions' => $total('deductions', $deductions),
                 'total_deductions' => round($rows->sum('total_deductions'), 2),
                 'net' => round($rows->sum('net'), 2),
+                'employer' => $total('employer', $employer),
             ],
         ];
     }

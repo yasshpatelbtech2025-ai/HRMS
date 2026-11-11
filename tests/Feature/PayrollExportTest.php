@@ -68,4 +68,35 @@ class PayrollExportTest extends TestCase
         $this->get(route('payroll.chart.export', [$sheet, 'format' => 'csv']))->assertOk()->assertDownload();
         $this->get(route('payroll.salaries.export', ['format' => 'docx']))->assertNotFound();
     }
+
+    public function test_the_salary_chart_has_one_overtime_column_and_a_total_under_every_column(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        $sheet = SalarySheet::create(['company_id' => $company->id, 'month' => '2026-10-01', 'generated_at' => now()]);
+        foreach ([['Mathew', 16, 2153.36, 2, 1745], ['Barad', 64, 8392, 1, 1637]] as [$name, $hours, $ot, $phDays, $pf]) {
+            $employee = Employee::factory()->create(['company_id' => $company->id, 'first_name' => $name]);
+            $earnings = [
+                ['key' => 'basic', 'label' => 'BASIC', 'amount' => 13000],
+                ['key' => 'ph_wages', 'label' => "PH PRESENT WAGES ({$phDays} days)", 'amount' => 1000 * $phDays],
+                ['key' => 'overtime', 'label' => "OVERTIME ({$hours} hrs)", 'amount' => $ot],
+            ];
+            $gross = 13000 + 1000 * $phDays + $ot;
+            Payslip::create([
+                'salary_sheet_id' => $sheet->id, 'company_id' => $company->id, 'employee_id' => $employee->id, 'month' => '2026-10-01',
+                'pay_frequency' => 'daily', 'attendance' => ['paid_days' => 26, 'lop' => 0, 'unpaid_leave' => 0, 'ot_hours' => $hours],
+                'earnings' => $earnings, 'deductions' => [['key' => 'pf', 'label' => 'PF', 'amount' => $pf]], 'employer' => [],
+                'gross_earnings' => $gross, 'total_deductions' => $pf, 'net_pay' => $gross - $pf,
+            ]);
+        }
+
+        $this->get(route('payroll.chart', $sheet))->assertOk()
+            ->assertSeeInOrder(['BASIC', 'PH PRESENT WAGES', 'OVERTIME', 'Gross', 'PF'])
+            ->assertDontSee('OVERTIME (16 hrs)')
+            ->assertSeeInOrder(['Total', '52', '0', '80', '26,000.00', '3,000.00', '10,545.36', '39,545.36', '3,382.00', '3,382.00', '36,163.36']);
+
+        $csv = $this->get(route('payroll.chart.export', [$sheet, 'format' => 'csv']))->streamedContent();
+        $this->assertStringContainsString('OVERTIME,Gross', $csv);
+        $this->assertStringContainsString('Total,52,0,80,26000,3000,10545.36,39545.36,3382,3382,36163.36', $csv);
+    }
 }
