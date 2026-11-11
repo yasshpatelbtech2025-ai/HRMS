@@ -193,8 +193,37 @@ class SalaryStructureTest extends TestCase
         $this->assertEquals(['SS1742', $employee->full_name, 'Per day', 860.5385, 516.3077, '', '', 43.6923, '', 1420.54], $rows[1]);
 
         $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => new UploadedFile($path, 'template.xlsx', null, null, true)])
-            ->assertSessionHas('status', 'Salary structure saved for 1 employee.');
+            ->assertSessionHas('status', 'Salary structure saved for 1 employee. Every employee in the sheet is paid daily: '.$company->establishment_name.' is now paid daily.');
         $this->assertSame(['basic' => [860.5385, 22374.0], 'bonus_amount' => [43.6923, 1136.0], 'hra' => [516.3077, 13424.0]], $this->amounts($employee));
+    }
+
+    public function test_rates_per_day_in_the_template_are_read_per_day_whatever_the_salary_type_says(): void
+    {
+        // Agrwal Metal: the template, downloaded while its staff were on monthly pay, says "Per month";
+        // the rates filled in are per day.
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create(['establishment_name' => 'Agrwal Metal - WWSS']);
+        $satish = Employee::factory()->for($company)->create(['employee_code' => 'SS1766', 'pay_frequency' => 'monthly']);
+        $office = Employee::factory()->for($company)->create(['employee_code' => 'SS1770', 'pay_frequency' => 'monthly']);
+
+        $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => $this->csv(
+            'Employee Code *,Name,Salary Type,Basic,HRA,Other Allowance,Conveyance,Bonus,Leave,Total Gross',
+            'SS1766,Thakor SatishKumar,Per month,548.69,329.23,,109.06,44.54,,1031.52',
+            'SS1770,Office,Per day,513.50,254.50,,,,,768',
+        )])->assertSessionHas('status', 'Salary structure saved for 2 employees. Basic under ₹2,000 is a rate per day, so read per day for: SS1766. Every employee in the sheet is paid daily: Agrwal Metal - WWSS is now paid daily.');
+
+        $this->assertEquals(['basic' => [548.69, 14265.94], 'bonus_amount' => [44.54, 1158.04], 'conveyance' => [109.06, 2835.56], 'hra' => [329.23, 8559.98]], $this->amounts($satish));
+        $this->assertSame(['daily', 'daily'], [$satish->fresh()->pay_frequency, $office->fresh()->pay_frequency]);
+        $this->assertSame('daily', PayrollSetting::basisFor($company->id));
+
+        // "Per month" with a monthly Basic stays monthly.
+        $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => $this->csv(
+            'Employee Code *,Salary Type,Basic',
+            'SS1770,Per month,15000',
+        )])->assertSessionHas('status', 'Salary structure saved for 1 employee. 1 employee was not in the sheet and keeps their salary.');
+        $this->assertSame('monthly', $office->fresh()->pay_frequency);
+        $this->assertEquals([round(15000 / 26, 4), 15000.0], $this->amounts($office)['basic']);
     }
 
     public function test_the_heading_can_say_the_amount_is_per_day_or_per_month(): void

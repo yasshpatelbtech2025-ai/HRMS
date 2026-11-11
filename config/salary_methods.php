@@ -21,7 +21,7 @@
 |
 */
 
-return [
+$config = [
     // PF is worked out on wages up to this ceiling, by salary month (date => ₹).
     // Every client wage sheet moved from ₹15,000 to ₹25,000 on 17 September 2026.
     'pf_wage_ceilings' => [
@@ -106,3 +106,8 @@ return [
         ],
     ],
 ];
+
+// Daily-rate staff are paid as on the daily wage sheets whatever the method: the standard method has no daily rules of its own.
+$config['methods']['standard']['daily_rules'] = $config['methods']['wage_register']['daily_rules'] + $config['methods']['wage_register']['rules'];
+
+return $config;

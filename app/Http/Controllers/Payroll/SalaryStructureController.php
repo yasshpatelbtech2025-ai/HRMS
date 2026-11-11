@@ -51,6 +51,12 @@ class SalaryStructureController extends Controller
 
     private const MINIMUM_WAGE = ['Minimum Wages', 'Minimum Wage', 'Min Wages', 'Min Wage'];
 
+    /** The template's "Per day" / "Per month" column. */
+    private const SALARY_TYPE = ['Salary Type', 'Pay Type', 'Wage Type', 'Rate Type', 'Pay Frequency'];
+
+    /** A Basic under this is a day's rate, whatever the sheet says: no monthly wage is so low. */
+    private const DAILY_RATE_BELOW = 2000;
+
     /** Columns only a wage sheet has: the month's attendance. "Days in a month" marks a monthly one. */
     private const ATTENDANCE = ['Present Days', 'Total Attendance', 'Total Present', 'Payable Days', 'Payable Day', 'Total Payable Days'];
 
@@ -181,7 +187,8 @@ class SalaryStructureController extends Controller
 
             return $basis ?? ($units->count() === 1 ? $units->first() : null);
         });
-        $basisOf = []; // employee id => their wage sheet's basis
+        $basisOf = []; // employee id => their wage sheet's basis, or their row's (Salary Type, or a Basic per day)
+        $readAsDaily = []; // codes whose Basic was a rate per day though the sheet said per month
         $minimumWages = []; // employee id => the sheet's minimum wage per day
 
         foreach ($sheets as $i => $sheet) {
@@ -224,6 +231,21 @@ class SalaryStructureController extends Controller
                 $seenIn[$employee->id] = $i;
                 $salaries[$employee->id] = [];
                 $minimumWage = (float) str_replace(',', '', $row[self::MINIMUM_WAGE[0]]);
+                // A structure sheet's row is per day or per month by its Salary Type column, or by its Basic: under
+                // ₹2,000 is a rate per day (the template says "Per month" for an employee still on monthly pay).
+                $typed = self::unitOf((string) $row[self::SALARY_TYPE[0]]);
+                $basic = isset($present[$i]['basic']) ? (float) str_replace([',', '₹', ' '], '', $row[$present[$i]['basic']->keys()->first(fn ($h) => trim($row[$h]) !== '') ?? $present[$i]['basic']->keys()->first()]) : 0.0;
+                $basicUnit = $present[$i]['basic'] ?? null ? $columns[$present[$i]['basic']->keys()->first()]['unit'] : null;
+                $rowUnit = null;
+                if (! $basis && $basicUnit === null) {
+                    $rowUnit = $basic > 0 && $basic < self::DAILY_RATE_BELOW ? 'daily' : $typed;
+                    if ($rowUnit === 'daily' && $typed !== 'daily' && ($typed === 'monthly' || $employee->pay_frequency !== 'daily')) {
+                        $readAsDaily[] = $code;
+                    }
+                    if ($rowUnit) {
+                        $basisOf[$employee->id] = $rowUnit;
+                    }
+                }
                 if ($basis) {
                     $basisOf[$employee->id] = $basis;
                     if ($minimumWage > 0) {
@@ -250,7 +272,7 @@ class SalaryStructureController extends Controller
                     }
 
                     // A wage sheet's structure is per day.
-                    $salaries[$employee->id][$element] = [$amount, $wageSheet ? 'daily' : $columns[$heading]['unit']];
+                    $salaries[$employee->id][$element] = [$amount, $wageSheet ? 'daily' : ($columns[$heading]['unit'] ?? $rowUnit)];
                 }
             }
         }
@@ -265,10 +287,20 @@ class SalaryStructureController extends Controller
         // The company's salary basis follows its wage sheet (when all its sheets agree).
         $sheetBases = $bases->filter()->unique();
         $companyBasis = $sheetBases->count() === 1 ? $sheetBases->first() : null;
+        // Or, without one, its rows': when every employee paid a Basic is in the sheet and paid the same way, and the
+        // company is paid otherwise. Rows left blank (new staff without a salary yet) don't count.
+        $paid = collect($salaries)->filter(fn ($elements) => ($elements['basic'][0] ?? 0) > 0)->keys();
+        $paidElsewhere = $employees->except(array_keys($salaries))->contains(fn (Employee $e) => $e->salaryElements->contains('element', 'basic'));
+        $rowBases = $paid->map(fn ($id) => $basisOf[$id] ?? null)->unique();
+        $rowBasis = $sheetBases->isEmpty() && $paid->isNotEmpty() && ! $paidElsewhere && $rowBases->count() === 1 && $rowBases->first() && $rowBases->first() !== PayrollSetting::basisFor($company->id)
+            ? $rowBases->first() : null;
+        $companyBasis ??= $rowBasis;
 
         $notes = array_values(array_filter([
             $skipped ? __('Read the latest month\'s sheet (:used); earlier months left out: :skipped.', ['used' => $sheets->pluck('name')->map(fn ($name) => trim($name))->implode(', '), 'skipped' => collect($skipped)->map(fn ($name) => trim($name))->implode(', ')]) : null,
-            $companyBasis ? __('Read as a :basis wage sheet: :company is now paid :basis.', ['basis' => $companyBasis, 'company' => $company->establishment_name]) : null,
+            $readAsDaily ? __('Basic under ₹2,000 is a rate per day, so read per day for: :codes.', ['codes' => implode(', ', $readAsDaily)]) : null,
+            $rowBasis ? __('Every employee in the sheet is paid :basis: :company is now paid :basis.', ['basis' => $rowBasis, 'company' => $company->establishment_name]) : null,
+            $companyBasis && ! $rowBasis ? __('Read as a :basis wage sheet: :company is now paid :basis.', ['basis' => $companyBasis, 'company' => $company->establishment_name]) : null,
             $notFound ? __('Not employees of :company, so left out: :codes.', ['company' => $company->establishment_name, 'codes' => implode(', ', $notFound)]) : null,
             ($missing = $employees->count() - count($salaries)) > 0
                 ? trans_choice('{1} 1 employee was not in the sheet and keeps their salary.|[2,*] :count employees were not in the sheet and keep their salary.', $missing, ['count' => $missing])
@@ -340,7 +372,7 @@ class SalaryStructureController extends Controller
      */
     private static function headings(): array
     {
-        $headings = [self::CODE, self::NAME, self::SR, self::MINIMUM_WAGE, self::DAYS_IN_MONTH, ...array_map(fn ($name) => [$name], self::ATTENDANCE)];
+        $headings = [self::CODE, self::NAME, self::SR, self::MINIMUM_WAGE, self::SALARY_TYPE, self::DAYS_IN_MONTH, ...array_map(fn ($name) => [$name], self::ATTENDANCE)];
         $columns = [];
         $units = [
             null => ['%s'],
@@ -360,6 +392,18 @@ class SalaryStructureController extends Controller
         }
 
         return [$headings, $columns];
+    }
+
+    /** "Per day" / "Daily" → daily, "Per month" / "Monthly" → monthly, otherwise null. */
+    private static function unitOf(string $type): ?string
+    {
+        $type = mb_strtolower($type);
+
+        return match (true) {
+            str_contains($type, 'day') || str_contains($type, 'daily') => 'daily',
+            str_contains($type, 'month') => 'monthly',
+            default => null,
+        };
     }
 
     /** A sheet name's month as yyyymm ("Sep 26(1-16)" → 202609, "OCTOBER 2026" → 202610), or null. */

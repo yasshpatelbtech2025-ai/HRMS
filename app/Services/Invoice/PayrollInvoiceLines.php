@@ -45,7 +45,7 @@ class PayrollInvoiceLines
             $ot = $amount($payslip->earnings, 'overtime');
             $earned = (float) $payslip->gross_earnings - $ot;
 
-            if ($register) {
+            if ($register || $payslip->pay_frequency === 'daily') { // daily-rate staff are paid as on the wage sheets
                 $ph = $amount($payslip->earnings, 'ph_wages');
                 $pf += $amount($payslip->employer, 'employer_eps', 'employer_epf', 'employer_pf_admin');
             } else {

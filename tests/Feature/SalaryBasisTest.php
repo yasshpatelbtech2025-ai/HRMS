@@ -125,6 +125,24 @@ class SalaryBasisTest extends TestCase
         $this->assertEquals(round((23.5 * 512.50 + 1537.50 + 1281.25) * 0.0075), $this->amount($result['deductions'], 'esi'), 'on basic + PH wages + overtime');
     }
 
+    public function test_daily_staff_are_paid_as_on_the_daily_sheet_whatever_the_method(): void
+    {
+        // Agrwal Metal: four employees, the standard method; PF and ESI still apply and holidays worked are paid.
+        $this->setting->update(['calculation_method' => 'standard', 'esi_effect_on' => 'gross']);
+        $employee = $this->dailyEmployee(['basic' => 548.69, 'hra' => 329.23]);
+        $employee->update(['shift_id' => null]);
+        $attendance = $this->october(26);
+        $attendance['days']['2026-10-02'] = ['status' => 'P', 'holiday' => 'Gandhi Jayanti', 'mark' => 'P'] + $attendance['days']['2026-10-02'];
+
+        $result = app(PayrollCalculator::class)->calculate($employee->fresh(['shift', 'salaryElements', 'position']), CarbonImmutable::parse('2026-10-01'), $attendance, $this->setting, 4);
+
+        $this->assertEquals(26, $result['attendance']['paid_days']);
+        $this->assertEquals(1097.38, $this->amount($result['earnings'], 'ph_wages'), '2 × 548.69');
+        $this->assertEquals(ceil(26 * 548.69 * 0.12), $this->amount($result['deductions'], 'pf'), 'PF however small the company');
+        $this->assertEquals(round((26 * 548.69 + 1097.38) * 0.0075), $this->amount($result['deductions'], 'esi'), 'ESI on basic + PH, though gross is over ₹21,000');
+        $this->assertEquals(200, $this->amount($result['deductions'], 'pt'));
+    }
+
     public function test_esi_stops_when_basic_per_day_is_over_808(): void
     {
         $employee = $this->dailyEmployee(['basic' => 820]);

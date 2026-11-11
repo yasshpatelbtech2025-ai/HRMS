@@ -60,7 +60,7 @@ use Illuminate\Support\Collection;
  *        when ESI wages are ₹21,000 or less; employer 3.25%; not rounded
  *   PT   ₹200 when wages are ₹12,000 or more
  *   Net pay is rounded to the rupee.
- * Daily-rate employees on the wage register, as on the daily wage sheets
+ * Daily-rate employees, whatever the method, as on the daily wage sheets
  * (Marico, GHCL, Micron and the other Thermax sites):
  *   Paid days  present + holidays taken + paid leave (week-offs per the shift)
  *   Wages and net pay to the paisa, not rounded; hourly rates not rounded
@@ -133,8 +133,9 @@ class PayrollCalculator
      */
     public function calculate(Employee $employee, CarbonImmutable $month, array $attendance, PayrollSetting $setting, int $organisationSize, ?float $payableDays = null): array
     {
-        $register = $setting->usesWageRegister();
-        $daily = $register && $employee->pay_frequency === 'daily'; // the daily wage sheets' rules
+        // Daily-rate staff are paid as on the daily wage sheets whatever the company's method.
+        $daily = $employee->pay_frequency === 'daily';
+        $register = $setting->usesWageRegister() || $daily;
         $shift = $employee->shift;
         $elements = $employee->salaryElements->keyBy('element');
         // An element's amount: per day for daily-rate employees (their elements' daily amounts),
@@ -311,7 +312,8 @@ class PayrollCalculator
         }
 
         if ($register) {
-            $esiWages = $setting->esi_effect_on === 'basic' ? $earnedBasic : $earnedGross;
+            // The daily sheets' ESI is on basic + PH + OT, whatever the company's ESI setting.
+            $esiWages = $daily || $setting->esi_effect_on === 'basic' ? $earnedBasic : $earnedGross;
             $esiBase = $esiWages + $phWages + $overtime;
             // Daily-rate employees qualify on their basic per day, ₹21,000 ÷ 26 (₹808) or less.
             $eligible = $daily ? $monthly('basic') <= round(21000 / self::WORKING_DAYS) : $esiWages <= 21000;
