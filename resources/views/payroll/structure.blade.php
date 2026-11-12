@@ -93,7 +93,18 @@
                                     @foreach ($upload->notes ?? [] as $note)<br>{{ $note }}@endforeach
                                 </p>
                             </div>
-                            <span class="text-xs text-gray-500">{{ $upload->created_at->format('d M Y, h:i A') }}@if ($upload->uploader) · {{ $upload->uploader->name }}@endif</span>
+                            <div class="flex items-center gap-3">
+                                <span class="text-xs text-gray-500">{{ $upload->created_at->format('d M Y, h:i A') }}@if ($upload->uploader) · {{ $upload->uploader->name }}@endif</span>
+                                {{-- The latest upload can be undone: the salaries go back to how they were before it. --}}
+                                @if ($loop->first && $upload->canUndo() && auth()->user()->isAdmin())
+                                    <form method="POST" action="{{ route('payroll.structure.destroy', $upload) }}"
+                                          data-confirm="{{ __('Delete :file and put the salaries back as they were before it was uploaded?', ['file' => $upload->file_name]) }}">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50">{{ __('Delete & undo') }}</button>
+                                    </form>
+                                @endif
+                            </div>
                         </li>
                     @endforeach
                 </ul>

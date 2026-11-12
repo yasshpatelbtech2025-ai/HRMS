@@ -288,6 +288,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::post('/', 'store')->name('payroll.structure.store');
             Route::get('template/{company}', 'template')->name('payroll.structure.template');
             Route::get('uploads/{upload}', 'download')->name('payroll.structure.download');
+            Route::delete('uploads/{upload}', 'destroy')->name('payroll.structure.destroy');
         });
 
         Route::controller(TdsController::class)->prefix('tds')->group(function () {

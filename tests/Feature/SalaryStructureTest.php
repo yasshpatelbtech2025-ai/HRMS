@@ -226,6 +226,44 @@ class SalaryStructureTest extends TestCase
         $this->assertEquals([round(15000 / 26, 4), 15000.0], $this->amounts($office)['basic']);
     }
 
+    public function test_deleting_the_latest_upload_puts_the_salaries_back(): void
+    {
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        $haresh = Employee::factory()->for($company)->create(['employee_code' => 'SS1165', 'pay_frequency' => 'monthly']);
+        $upload = fn (string ...$lines) => $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => $this->csv(...$lines)]);
+        $upload('Employee Code,Basic per month,HRA per month', 'SS1165,15000,3000')->assertSessionHas('status');
+        $first = SalaryStructureUpload::latest('id')->first();
+        $before = $this->amounts($haresh);
+        // The wrong sheet: per-day rates that make the company daily and add a DA.
+        $upload('Employee Code,Salary Type,Basic,DA', 'SS1165,Per day,462,72.5')->assertSessionHas('status');
+        $wrong = SalaryStructureUpload::latest('id')->first();
+        $this->assertSame(['daily', 'daily'], [$haresh->fresh()->pay_frequency, PayrollSetting::basisFor($company->id)]);
+
+        $this->get(route('payroll.structure', ['company' => $company->uuid]))->tap(fn ($r) => file_put_contents('C:/Users/Administrator/AppData/Local/Temp/claude/dbg.html', $r->getContent()))->assertSee('Delete &amp; undo', false)
+            ->assertSee('action="'.route('payroll.structure.destroy', $wrong).'"', false)->assertDontSee('action="'.route('payroll.structure.destroy', $first).'"', false);
+        $this->delete(route('payroll.structure.destroy', $first))->assertSessionHas('error', 'Delete the later uploads first: only the latest upload can be undone.');
+
+        $this->delete(route('payroll.structure.destroy', $wrong))
+            ->assertSessionHas('status', 'Deleted structure.csv: the salary of 1 employee is back as it was before it.');
+        $this->assertEquals($before, $this->amounts($haresh));
+        $this->assertSame('monthly', $haresh->fresh()->pay_frequency);
+        $this->assertModelMissing($wrong);
+        Storage::disk('local')->assertMissing($wrong->path);
+
+        // An upload from before the salaries were kept can't be undone.
+        $first->forceFill(['salaries_before' => null])->save();
+        $this->delete(route('payroll.structure.destroy', $first))->assertSessionHas('error');
+        $this->assertModelExists($first);
+
+        // Users cannot delete.
+        $this->actingAs(User::factory()->user([$company])->create());
+        $first->forceFill(['salaries_before' => ['basis' => null, 'employees' => []]])->save();
+        $this->delete(route('payroll.structure.destroy', $first));
+        $this->assertModelExists($first);
+    }
+
     public function test_a_basic_without_a_da_column_is_basic_and_da(): void
     {
         // Rallis C44: the wage sheet had Basic 462 + DA 72.50; the structure template has Basic 534.50 and no DA.

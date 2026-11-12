@@ -316,6 +316,16 @@ class SalaryStructureController extends Controller
                 : null,
         ]));
 
+        // The salaries as they are, which deleting the upload puts back: every employee's pay basis (the
+        // company's may change it), and the salary of those in the sheet.
+        $previous = [
+            'basis' => PayrollSetting::where('company_id', $company->id)->value('salary_basis'),
+            'employees' => $employees->mapWithKeys(fn (Employee $e) => [$e->id => [
+                'pay_frequency' => $e->pay_frequency,
+                'follows_company_basis' => (bool) $e->follows_company_basis,
+            ] + (isset($salaries[$e->id]) ? ['elements' => $e->salaryElements->map->only(['element', 'daily', 'monthly', 'yearly'])->values()->all()] : [])])->all(),
+        ];
+
         DB::transaction(function () use ($salaries, $employees, $company, $companyBasis, $basisOf, $minimumWages, $withoutDa) {
             if ($companyBasis) {
                 PayrollSetting::updateOrCreate(['company_id' => $company->id], ['salary_basis' => $companyBasis]);
@@ -358,6 +368,7 @@ class SalaryStructureController extends Controller
             'employees_updated' => count($salaries),
             'elements' => array_values(array_intersect(array_keys(self::ELEMENTS), $present->flatMap(fn ($elements) => $elements->keys())->all())),
             'notes' => $notes,
+            'salaries_before' => $previous,
             'uploaded_by' => $request->user()->id,
         ]);
 
@@ -367,6 +378,49 @@ class SalaryStructureController extends Controller
             trans_choice('{1} Salary structure saved for 1 employee.|[2,*] Salary structure saved for :count employees.', count($salaries), ['count' => count($salaries)]),
             ...$notes,
         ])->implode(' '));
+    }
+
+    /**
+     * Delete an upload and put back the salaries as they were before it. Only the company's latest
+     * upload: the ones after it were made on top of it.
+     */
+    public function destroy(SalaryStructureUpload $upload): RedirectResponse
+    {
+        $company = Company::findOrFail($upload->company_id);
+        $back = redirect()->route('payroll.structure', ['company' => $company->uuid]);
+        if (! $upload->canUndo()) {
+            return $back->with('error', __(':file was uploaded before uploads could be undone, so its salaries can\'t be put back. Upload a corrected sheet instead.', ['file' => $upload->file_name]));
+        }
+        if (SalaryStructureUpload::where('company_id', $company->id)->where('id', '>', $upload->id)->exists()) {
+            return $back->with('error', __('Delete the later uploads first: only the latest upload can be undone.'));
+        }
+
+        DB::transaction(function () use ($upload, $company) {
+            $previous = $upload->salaries_before;
+            if ($previous['basis'] !== null) {
+                PayrollSetting::where('company_id', $company->id)->update(['salary_basis' => $previous['basis']]);
+            }
+            $employees = Employee::where('company_id', $company->id)->whereIn('id', array_keys($previous['employees']))->get()->keyBy('id');
+            foreach ($previous['employees'] as $id => $was) {
+                $employee = $employees->get($id);
+                if (! $employee) {
+                    continue; // deleted since
+                }
+                $employee->forceFill(['pay_frequency' => $was['pay_frequency'], 'follows_company_basis' => $was['follows_company_basis']])->save();
+                if (array_key_exists('elements', $was)) {
+                    $employee->salaryElements()->delete();
+                    foreach ($was['elements'] as $element) {
+                        $employee->salaryElements()->create($element);
+                    }
+                }
+            }
+            Storage::disk('local')->delete($upload->path);
+            $upload->delete();
+        });
+
+        Activity::record('deleted', description: __('Deleted the salary structure upload :file of :company and put back the salaries from before it', ['file' => $upload->file_name, 'company' => $company->establishment_name]), companyId: $company->id);
+
+        return $back->with('status', trans_choice('{1} Deleted :file: the salary of 1 employee is back as it was before it.|[2,*] Deleted :file: the salaries of :count employees are back as they were before it.', $upload->employees_updated, ['file' => $upload->file_name, 'count' => $upload->employees_updated]));
     }
 
     public function download(SalaryStructureUpload $upload): StreamedResponse
