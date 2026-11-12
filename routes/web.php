@@ -48,6 +48,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeparationController;
 use App\Http\Controllers\SiteAttendanceController;
+use App\Http\Controllers\SiteAuthController;
 use App\Http\Controllers\SubDepartmentController;
 use Illuminate\Support\Facades\Route;
 
@@ -60,8 +61,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 Route::get('/search', SearchController::class)->middleware(['auth', 'verified', 'throttle:60,1'])->name('search');
 
-// The site attendance app site managers mark the day's attendance on, from their phone.
+// The site attendance app site managers mark the day's attendance on, from their phone or a PC:
+// its own sign-in (mobile number and PIN), apart from the HRMS.
 Route::get('site/manifest.webmanifest', [SiteAttendanceController::class, 'manifest'])->middleware('throttle:60,1')->name('site.manifest');
+Route::redirect('site', 'site/attendance');
+Route::controller(SiteAuthController::class)->prefix('site')->group(function () {
+    Route::get('login', 'create')->middleware('throttle:60,1')->name('site.login');
+    Route::post('login', 'store')->middleware('throttle:20,1')->name('site.login.store');
+    Route::post('logout', 'destroy')->middleware('auth')->name('site.logout');
+});
 Route::controller(SiteAttendanceController::class)->prefix('site')->middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     Route::get('attendance', 'index')->name('site.attendance');
     Route::post('attendance', 'store')->name('site.attendance.store');

@@ -25,39 +25,14 @@
         ]];
     });
 @endphp
-<!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <meta name="csrf-token" content="{{ csrf_token() }}">
-        <meta name="theme-color" content="#DD2A1B">
-        <meta name="mobile-web-app-capable" content="yes">
-        <meta name="apple-mobile-web-app-capable" content="yes">
-        <meta name="apple-mobile-web-app-title" content="{{ __('Attendance') }}">
-        <link rel="manifest" href="{{ route('site.manifest') }}">
-        <link rel="apple-touch-icon" href="{{ asset('images/site-app/icon-192.png') }}">
-        <link rel="icon" type="image/png" href="{{ asset('images/site-app/icon-192.png') }}">
-        <title>{{ __('Site Attendance') }} · {{ config('branding.name') }}</title>
-        <style>[x-cloak] { display: none !important; }</style>
-        <script>try { var t = localStorage.getItem('theme'); if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark'); } catch (e) {}</script>
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
-        <script>
-            if ('serviceWorker' in navigator) {
-                window.addEventListener('load', () => navigator.serviceWorker.register('/site-sw.js', { scope: '/site/' }).catch(() => {}));
-            }
-        </script>
-    </head>
-    <body class="bg-canvas font-sans text-ink antialiased">
-        <x-toasts />
-
-        <header class="sticky top-0 z-30 border-b border-line bg-surface/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur">
+<x-site-layout>
+        <header class="sticky top-0 z-30 border-b border-line bg-surface/95 px-4 pb-3 lg:px-[max(1rem,calc((100vw-64rem)/2))] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur">
             <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
                     <p class="text-xs font-medium uppercase tracking-wide text-ink-3">{{ __('Site Attendance') }}</p>
                     <p class="truncate text-sm text-ink-2">{{ auth()->user()->name }}</p>
                 </div>
-                <form method="POST" action="{{ route('logout') }}">
+                <form method="POST" action="{{ route('site.logout') }}">
                     @csrf
                     <button class="rounded-md border border-line px-3 py-1.5 text-sm font-medium text-ink-2 active:bg-sunken">{{ __('Sign out') }}</button>
                 </form>
@@ -90,7 +65,7 @@
             </nav>
         </header>
 
-        <main class="mx-auto max-w-xl px-4 pb-32 pt-4">
+        <main class="mx-auto max-w-xl px-4 pb-32 pt-4 lg:max-w-5xl">
             @if (! $company)
                 <p class="rounded-lg border border-line bg-surface p-4 text-sm">{{ __('No site is assigned to your login yet. Ask the office to add your site.') }}</p>
             @else
@@ -135,8 +110,8 @@
                         <ul class="space-y-3">
                             @foreach ($employees as $employee)
                                 @php $mark = $marks->get($employee->id); $key = $employee->uuid; @endphp
-                                <li class="rounded-xl border border-line bg-surface p-3 shadow-sm" x-bind:class="! marks['{{ $key }}'].code && 'ring-1 ring-danger/40'">
-                                    <div class="mb-2 flex items-baseline justify-between gap-2">
+                                <li class="rounded-xl border border-line bg-surface p-3 shadow-sm lg:grid lg:grid-cols-[minmax(0,15rem)_minmax(0,26rem)_1fr] lg:items-center lg:gap-x-5" x-bind:class="! marks['{{ $key }}'].code && 'ring-1 ring-danger/40'">
+                                    <div class="mb-2 flex items-baseline justify-between gap-2 lg:mb-0 lg:block">
                                         <p class="min-w-0 truncate font-semibold">{{ $employee->full_name }}</p>
                                         <p class="shrink-0 font-mono text-xs text-ink-3">{{ $employee->employee_code }}</p>
                                     </div>
@@ -148,14 +123,14 @@
                                         @foreach ($codes as $code => $label)
                                             <label class="block">
                                                 <input type="radio" name="marks[{{ $key }}][code]" value="{{ $code }}" x-model="marks['{{ $key }}'].code" class="peer sr-only">
-                                                <span class="flex h-11 flex-col items-center justify-center rounded-lg border border-line text-sm font-bold text-ink-2 {{ $tone[$code] }} peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
-                                                      title="{{ __($label) }}">{{ $code === 'H' ? 'HD' : $code }}</span>
+                                                <span class="flex h-12 cursor-pointer flex-col items-center justify-center rounded-lg border border-line text-sm font-bold leading-tight text-ink-2 {{ $tone[$code] }} peer-focus-visible:ring-2 peer-focus-visible:ring-primary"
+                                                      title="{{ __($label) }}">{{ $code === 'H' ? 'HD' : $code }}<span class="text-[10px] font-medium opacity-80">{{ __($label) }}</span></span>
                                             </label>
                                         @endforeach
                                     </fieldset>
 
                                     {{-- Overtime and a holiday worked, on a day worked. --}}
-                                    <div class="mt-2 flex items-center gap-3" x-show="['P', 'H'].includes(marks['{{ $key }}'].code)" x-cloak>
+                                    <div class="mt-2 flex flex-wrap items-center gap-3 lg:mt-0" x-show="['P', 'H'].includes(marks['{{ $key }}'].code)" x-cloak>
                                         <label class="flex items-center gap-2 text-sm">
                                             {{ __('OT hrs') }}
                                             <input type="number" name="marks[{{ $key }}][ot]" x-model="marks['{{ $key }}'].ot" min="0" max="24" step="0.5" inputmode="decimal" @disabled($locked)
@@ -169,7 +144,7 @@
                                         </label>
                                     </div>
 
-                                    <div class="mt-2 flex items-center justify-between text-xs text-ink-3">
+                                    <div class="mt-2 flex items-center justify-between text-xs text-ink-3 lg:col-span-3 lg:mt-1">
                                         <span>
                                             @if ($mark?->marker)
                                                 {{ __('Marked by :name, :time', ['name' => $mark->marker->name, 'time' => $mark->updated_at->format('d M H:i')]) }}
@@ -187,7 +162,7 @@
 
                         @unless ($locked)
                             <div class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
-                                <div class="mx-auto max-w-xl">
+                                <div class="mx-auto max-w-xl lg:max-w-5xl">
                                     <button class="w-full rounded-xl bg-primary py-3.5 text-base font-semibold text-white active:opacity-90">
                                         {{ __('Save attendance for :date', ['date' => $date->format('d M')]) }}
                                     </button>
@@ -199,5 +174,4 @@
                 @endif
             @endif
         </main>
-    </body>
-</html>
+</x-site-layout>

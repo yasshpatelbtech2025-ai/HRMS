@@ -123,17 +123,67 @@ class SiteAttendanceTest extends TestCase
         $this->post(route('attendance.import'), ['company_id' => $this->site->id])->assertForbidden();
     }
 
-    public function test_an_admin_adds_a_site_manager_with_their_sites(): void
+
+    public function test_an_admin_adds_a_site_manager_with_a_mobile_number_and_pin(): void
     {
         $this->actingAs(User::factory()->create());
+        $this->get(route('company.user-access'))->assertSee('Mobile number')->assertSee('4-digit PIN');
         $this->post(route('company.user-access.store'), [
-            'name' => 'Rallis Manager', 'email' => 'rallis@srympex.com', 'password' => 'Secret-pass-123', 'password_confirmation' => 'Secret-pass-123',
+            'name' => 'Rallis Manager', 'mobile' => '+91 98765 43210', 'pin' => '4821', 'pin_confirmation' => '4821',
             'role' => 'site', 'is_active' => '1', 'companies' => [$this->site->id],
         ])->assertSessionHasNoErrors();
 
-        $user = User::where('email', 'rallis@srympex.com')->sole();
+        $user = User::where('mobile', '9876543210')->sole();
         $this->assertSame(['site', [$this->site->id]], [$user->role, $user->companies->modelKeys()]);
-        $this->get(route('company.user-access'))->assertSee('Site manager');
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('4821', $user->password));
+        $this->get(route('company.user-access'))->assertSee('Site manager')->assertSee('Mobile 9876543210');
+
+        // Editing keeps the PIN unless a new one is given; a mobile number is only one login's.
+        $this->put(route('company.user-access.update', $user), ['name' => 'Rallis Site', 'mobile' => '9876543210', 'role' => 'site', 'is_active' => '1', 'companies' => [$this->site->id]])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('4821', $user->fresh()->password));
+        $this->post(route('company.user-access.store'), ['name' => 'Twin', 'mobile' => '9876543210', 'pin' => '1111', 'pin_confirmation' => '1111', 'role' => 'site', 'is_active' => '1', 'companies' => [$this->site->id]])
+            ->assertSessionHasErrors(['mobile' => 'Another login already has this mobile number.']);
+        $this->post(route('company.user-access.store'), ['name' => 'Short', 'mobile' => '98765', 'pin' => '12', 'pin_confirmation' => '12', 'role' => 'site', 'is_active' => '1', 'companies' => [$this->site->id]])
+            ->assertSessionHasErrors(['mobile', 'pin']);
+    }
+
+    public function test_site_managers_sign_in_on_the_app_with_their_mobile_number_and_pin(): void
+    {
+        $this->manager->forceFill(['mobile' => '9876543210', 'password' => '4821'])->save();
+
+        // Signed out, the app opens on its own sign-in, never the HRMS login.
+        $this->get('/site')->assertRedirect('/site/attendance');
+        $this->get(route('site.attendance'))->assertRedirect(route('site.login'));
+        $this->get(route('site.login'))->assertOk()->assertSee('Site Attendance')->assertSee('Mobile number')->assertDontSee('Forgot your password');
+
+        $this->post(route('site.login.store'), ['mobile' => '98765 43210', 'pin' => '1234'])->assertSessionHasErrors('pin');
+        $this->assertGuest();
+        $this->post(route('site.login.store'), ['mobile' => '98765 43210', 'pin' => '4821'])->assertRedirect(route('site.attendance'));
+        $this->assertAuthenticatedAs($this->manager);
+        $this->assertNotNull($this->manager->fresh()->remember_token, 'kept signed in on the phone');
+        $this->get(route('site.login'))->assertRedirect(route('site.attendance'));
+
+        $this->post(route('site.logout'))->assertRedirect(route('site.login'));
+        $this->assertGuest();
+
+        // Office logins, and site managers who are switched off, can't sign in here.
+        $office = User::factory()->user([$this->site])->create();
+        $office->forceFill(['mobile' => '9000000000', 'password' => '1234'])->save();
+        $this->post(route('site.login.store'), ['mobile' => '9000000000', 'pin' => '1234'])->assertSessionHasErrors('pin');
+        $this->manager->forceFill(['is_active' => false])->save();
+        $this->post(route('site.login.store'), ['mobile' => '9876543210', 'pin' => '4821'])->assertSessionHasErrors('pin');
+        $this->assertGuest();
+    }
+
+    public function test_wrong_pins_are_limited(): void
+    {
+        $this->manager->forceFill(['mobile' => '9876543210', 'password' => '4821'])->save();
+        foreach (range(1, 5) as $try) {
+            $this->post(route('site.login.store'), ['mobile' => '9876543210', 'pin' => '0000']);
+        }
+        $this->post(route('site.login.store'), ['mobile' => '9876543210', 'pin' => '4821'])->assertSessionHasErrors('pin');
+        $this->assertGuest();
     }
 
     public function test_the_app_installs_to_the_home_screen(): void

@@ -29,28 +29,53 @@
             <x-text-input id="{{ $modal }}-name" name="name" class="block w-full" :value="$value('name')" required autocomplete="off" />
         </x-form-row>
 
-        <x-form-row :label="__('Email')" for="{{ $modal }}-email" required :messages="$error('email')">
-            <x-text-input id="{{ $modal }}-email" name="email" type="email" class="block w-full" :value="$value('email')" required autocomplete="off" />
-        </x-form-row>
+        {{-- Admins and users sign in to the HRMS with an email and password. --}}
+        <div class="space-y-4" x-show="role !== 'site'">
+            <x-form-row :label="__('Email')" for="{{ $modal }}-email" required :messages="$error('email')">
+                <x-text-input id="{{ $modal }}-email" name="email" type="email" class="block w-full" :value="$user->isSiteManager() ? old('email') : $value('email')" required autocomplete="off"
+                              x-bind:disabled="role === 'site'" />
+            </x-form-row>
 
-        {{-- When editing, the password boxes stay off (and unsent) until asked for, so a browser filling in a saved password can't block the save. --}}
-        <div class="space-y-4" x-data="{ changing: @js(! $editing || $error('password') !== []) }">
-            @if ($editing)
-                <x-form-row :label="__('Password')" x-show="! changing">
-                    <button type="button" x-on:click="changing = true; $nextTick(() => $refs.password.focus())"
-                            class="mt-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Change password') }}</button>
+            {{-- When editing, the password boxes stay off (and unsent) until asked for, so a browser filling in a saved password can't block the save. --}}
+            <div class="space-y-4" x-data="{ changing: @js(! $editing || $user->isSiteManager() || $error('password') !== []) }">
+                @if ($editing && ! $user->isSiteManager())
+                    <x-form-row :label="__('Password')" x-show="! changing">
+                        <button type="button" x-on:click="changing = true; $nextTick(() => $refs.password.focus())"
+                                class="mt-1 rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Change password') }}</button>
+                    </x-form-row>
+                @endif
+
+                <x-form-row :label="$editing && ! $user->isSiteManager() ? __('New password') : __('Password')" for="{{ $modal }}-password" required :messages="$error('password')" x-show="changing">
+                    <x-text-input id="{{ $modal }}-password" name="password" type="password" class="block w-full" required autocomplete="new-password"
+                                  x-ref="password" x-bind:disabled="! changing || role === 'site'" />
                 </x-form-row>
-            @endif
 
-            <x-form-row :label="$editing ? __('New password') : __('Password')" for="{{ $modal }}-password" required :messages="$error('password')" x-show="changing">
-                <x-text-input id="{{ $modal }}-password" name="password" type="password" class="block w-full" required autocomplete="new-password"
-                              x-ref="password" x-bind:disabled="! changing" />
-            </x-form-row>
+                <x-form-row :label="__('Confirm password')" for="{{ $modal }}-password_confirmation" required x-show="changing">
+                    <x-text-input id="{{ $modal }}-password_confirmation" name="password_confirmation" type="password" class="block w-full" required autocomplete="new-password"
+                                  x-bind:disabled="! changing || role === 'site'" />
+                </x-form-row>
+            </div>
+        </div>
 
-            <x-form-row :label="__('Confirm password')" for="{{ $modal }}-password_confirmation" required x-show="changing">
-                <x-text-input id="{{ $modal }}-password_confirmation" name="password_confirmation" type="password" class="block w-full" required autocomplete="new-password"
-                              x-bind:disabled="! changing" />
+        {{-- A site manager signs in to the site attendance app with a mobile number and a 4-digit PIN. --}}
+        <div class="space-y-4" x-show="role === 'site'" x-cloak>
+            <x-form-row :label="__('Mobile number')" for="{{ $modal }}-mobile" required :messages="$error('mobile')">
+                <x-text-input id="{{ $modal }}-mobile" name="mobile" type="tel" inputmode="numeric" maxlength="14" class="block w-full" :value="$value('mobile')" required autocomplete="off"
+                              x-bind:disabled="role !== 'site'" />
             </x-form-row>
+            @php $pinRequired = ! $user->isSiteManager(); @endphp
+            <x-form-row :label="$pinRequired ? __('4-digit PIN') : __('New PIN')" for="{{ $modal }}-pin" :required="$pinRequired" :messages="$error('pin')">
+                <x-text-input id="{{ $modal }}-pin" name="pin" type="password" inputmode="numeric" maxlength="4" pattern="\d{4}" class="block w-full" autocomplete="new-password"
+                              :required="$pinRequired" x-bind:disabled="role !== 'site'" />
+                @unless ($pinRequired)
+                    <p class="mt-1 text-xs text-gray-500">{{ __('Leave blank to keep their PIN.') }}</p>
+                @endunless
+            </x-form-row>
+            <x-form-row :label="__('Confirm PIN')" for="{{ $modal }}-pin_confirmation" :required="$pinRequired">
+                <x-text-input id="{{ $modal }}-pin_confirmation" name="pin_confirmation" type="password" inputmode="numeric" maxlength="4" class="block w-full" autocomplete="new-password"
+                              :required="$pinRequired" x-bind:disabled="role !== 'site'" />
+            </x-form-row>
+            <p class="text-xs text-gray-500">{{ __('They sign in at :url with this mobile number and PIN. Tell them the PIN yourself; nothing is sent.', ['url' => route('site.login')]) }}</p>
         </div>
 
         <x-form-row :label="__('Role')" required :messages="$error('role')">

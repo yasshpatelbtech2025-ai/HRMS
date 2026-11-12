@@ -170,7 +170,7 @@ class RoleAccessTest extends TestCase
         $this->get(route('company.user-access'))->assertOk()
             ->assertSee('Change password')
             ->assertSee('id="edit-user-'.$user->id.'-password" name="password" type="password"', false)
-            ->assertSee('x-bind:disabled="! changing"', false);
+            ->assertSee('x-bind:disabled="! changing', false);
 
         $this->put(route('company.user-access.update', $user), [
             'name' => 'Kumkum Shah', 'email' => $user->email, 'role' => 'user', 'is_active' => '1', 'companies' => [$this->mine->id],

@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // The top-bar company carries across pages (?company=).
         $middleware->appendToGroup('web', \App\Http\Middleware\UseCurrentCompany::class);
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        // The site attendance app signs in on its own page, never the HRMS login.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('site', 'site/*') ? route('site.login') : route('login'));
 
         // Published through a Cloudflare Tunnel: cloudflared on this server forwards to
         // localhost, so trust X-Forwarded-* (notably Proto=https) only from loopback.

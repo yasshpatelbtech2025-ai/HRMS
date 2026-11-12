@@ -37,7 +37,7 @@
                         <tr class="hover:bg-gray-50">
                             <td class="px-5 py-3">
                                 <p class="font-medium text-gray-900">{{ $user->name }} @if ($user->is(auth()->user()))<span class="text-xs font-normal text-gray-500">({{ __('you') }})</span>@endif</p>
-                                <p class="text-xs text-gray-500">{{ $user->email }}</p>
+                                <p class="text-xs text-gray-500">{{ $user->isSiteManager() ? __('Mobile :mobile', ['mobile' => $user->mobile]) : $user->email }}</p>
                             </td>
                             <td class="px-5 py-3">
                                 <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium {{ $user->isAdmin() ? 'bg-ink text-canvas' : 'bg-brand-50 text-brand-700' }}">{{ __(\App\Models\User::ROLES[$user->role] ?? $user->role) }}</span>
