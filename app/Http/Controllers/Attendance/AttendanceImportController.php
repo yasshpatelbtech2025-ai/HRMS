@@ -13,6 +13,7 @@ use App\Support\SheetImport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -136,7 +137,7 @@ class AttendanceImportController extends Controller
         ['sheets' => $sheets, 'errors' => $errors] = AttendanceSheet::read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx');
 
         if ($sheets === [] && $errors === []) {
-            return back()->withErrors(['file' => __('The file has no attendance. Each month\'s sheet needs a heading row with "EMP Code" and a column for each date, then a "Day" row per employee.')]);
+            return back()->withErrors(['file' => __('The file has no attendance. Each month\'s sheet needs a heading row with "EMP Code" (or "Name") and a column for each date, then a "Day" row per employee.')]);
         }
 
         $employees = Employee::where('company_id', $company->id)->get();
@@ -146,8 +147,25 @@ class AttendanceImportController extends Controller
         $today = CarbonImmutable::today()->toDateString();
 
         foreach ($sheets as $i => $sheet) {
+            $matched = []; // employee id => the name on the sheet
             foreach ($sheet['employees'] as $code => $marks) {
-                $employee = $byCode->get(mb_strtolower($code)) ?? (ctype_digit($code) ? $byNumber->get(ltrim($code, '0')) : null);
+                if ($sheet['by'] === 'name') {
+                    $named = self::named($employees, $code);
+                    $employee = $named->count() === 1 ? $named->first() : null;
+                    $other = $employee ? ($matched[$employee->id] ?? null) : null;
+                    if (! $employee || $other !== null) {
+                        $errors[] = match (true) {
+                            $named->isEmpty() => __(':sheet row :row: no employee named ":name" in :company. Add an "EMP Code" column.', ['sheet' => $sheet['name'], 'row' => $marks['row'], 'name' => $code, 'company' => $company->establishment_name]),
+                            $other !== null => __(':sheet row :row: ":name" and ":other" are both :employee. Add an "EMP Code" column.', ['sheet' => $sheet['name'], 'row' => $marks['row'], 'name' => $code, 'other' => $other, 'employee' => $employee->full_name]),
+                            default => __(':sheet row :row: ":name" could be :employees. Add an "EMP Code" column.', ['sheet' => $sheet['name'], 'row' => $marks['row'], 'name' => $code, 'employees' => $named->map(fn (Employee $e) => $e->full_name.' ('.$e->employee_code.')')->implode(', ')]),
+                        };
+
+                        continue;
+                    }
+                    $matched[$employee->id] = $code;
+                } else {
+                    $employee = $byCode->get(mb_strtolower($code)) ?? (ctype_digit($code) ? $byNumber->get(ltrim($code, '0')) : null);
+                }
                 if (! $employee) {
                     $errors[] = __(':sheet row :row: no employee with code ":code" in :company.', ['sheet' => $sheet['name'], 'row' => $marks['row'], 'code' => $code, 'company' => $company->establishment_name]);
 
@@ -199,5 +217,28 @@ class AttendanceImportController extends Controller
 
         return redirect()->route('attendance.index', ['company' => $company->uuid, 'year' => $latest->year, 'month' => $latest->month])
             ->with('status', trans_choice('{1} Attendance imported for 1 employee (:days days) for :months.|[2,*] Attendance imported for :count employees (:days days) for :months.', count($people), ['count' => count($people), 'days' => $days, 'months' => $months]));
+    }
+
+    /**
+     * The employees a name on a sheet without codes can be: the same name, or the same first and last
+     * name where the sheet leaves out the middle one ("Nagendra Yadav" is Nagendra Kumar Yadav) and
+     * one spelling of the first name starts the other ("Aditya Patel" is Adity Kiranbhai Patel).
+     */
+    private static function named(Collection $employees, string $name): Collection
+    {
+        $words = fn (string $text) => preg_split('/\s+/', trim(preg_replace('/[^a-z]+/', ' ', mb_strtolower($text))), -1, PREG_SPLIT_NO_EMPTY);
+        $sheet = $words($name);
+        $exact = $employees->filter(fn (Employee $e) => $words($e->full_name) === $sheet);
+        if ($exact->isNotEmpty() || count($sheet) < 2) {
+            return $exact->values();
+        }
+
+        return $employees->filter(function (Employee $e) use ($words, $sheet) {
+            $theirs = $words($e->full_name);
+            [$first, $last] = [$sheet[0], end($sheet)];
+
+            return count($theirs) >= 2 && end($theirs) === $last
+                && min(strlen($first), strlen($theirs[0])) >= 3 && (str_starts_with($first, $theirs[0]) || str_starts_with($theirs[0], $first));
+        })->values();
     }
 }

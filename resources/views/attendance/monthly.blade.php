@@ -172,7 +172,8 @@
                                             @php
                                                 $status = $d['status'];
                                                 $options = match ($status) {
-                                                    'P', 'HD' => [$status => $status, 'P_EDIT' => __('Edit time'), 'A' => 'LOP', 'LEAVE' => 'LEAVE'],
+                                                    // A holiday worked on the sheet shows as PH, as the sheet counts it.
+                                                    'P', 'HD' => [$status => $d['workedHoliday'] ? 'PH' : $status, 'P_EDIT' => __('Edit time'), 'A' => 'LOP', 'LEAVE' => 'LEAVE'],
                                                     'WO' => ['WO' => 'WO', 'P' => 'P'],
                                                     'PH' => ['PH' => 'PH', 'P' => 'P'],
                                                     'LEAVE' => ['LEAVE' => $d['mark'] ?? 'LEAVE', 'A' => __('Clear')],
@@ -187,7 +188,7 @@
                                                     $d['ot'] ? __('OT :hours hrs', ['hours' => $d['ot'] + 0]) : null,
                                                     $d['missing'] ? __('Missing punch') : null,
                                                     $d['late'] ? __('Late: half day penalty') : null,
-                                                    $d['holiday'], $d['leave'],
+                                                    $d['holiday'], $d['workedHoliday'] ? __('Worked: paid PH present wages') : null, $d['leave'],
                                                     $d['locked'] ? __('Locked') : null,
                                                 ])->filter()->implode(' · ');
                                                 // Prefill the time modal with the day's punches, or the shift's first part.
@@ -203,7 +204,7 @@
                                                 ];
                                             @endphp
                                             <select data-day="{{ (int) substr($date, 8, 2) }}" x-on:change="choose($event, @js($cell))" x-on:keydown="step($event, @js($cell))" title="{{ $title }}" aria-label="{{ $employee->full_name }} {{ $date }}"
-                                                    class="w-16 cursor-pointer rounded border px-1 py-1 text-center text-xs font-semibold {{ $d['missing'] && $status === 'A' ? 'bg-warn-soft text-warn border-amber-300' : $styles[$status] }} {{ $d['locked'] ? 'ring-1 ring-gray-500' : '' }}">
+                                                    class="w-16 cursor-pointer rounded border px-1 py-1 text-center text-xs font-semibold {{ $d['missing'] && $status === 'A' ? 'bg-warn-soft text-warn border-amber-300' : $styles[$d['workedHoliday'] ? 'PH' : $status] }} {{ $d['locked'] ? 'ring-1 ring-gray-500' : '' }}">
                                                 @foreach ($options as $value => $label)
                                                     <option value="{{ $value === 'P_EDIT' ? 'P' : $value }}" @selected($value === $status) class="bg-white text-gray-900">
                                                         {{ $value === $status && $status === 'A' && $d['missing'] ? 'MP' : $label }}

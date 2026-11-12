@@ -111,9 +111,10 @@ class AttendanceImportTest extends TestCase
             ->assertSessionHas('status', 'Attendance imported for 2 employees (45 days) for September 2026, October 2026.');
 
         $september = $this->totals($this->mathew, '2026-09');
-        $this->assertSame(30.0, $september['P']);
+        // The holiday worked is paid as worked (status P) but counted under PH, as on the sheet's totals.
+        $this->assertSame([29.0, 1.0], [$september['P'], $september['PH']]);
         $this->assertSame(12.5, $september['ot']);
-        $this->assertSame(['P', true], [$september['days']['2026-09-15']['status'], $september['days']['2026-09-15']['offDayWork']], 'PH in the OT row is a holiday worked');
+        $this->assertSame(['P', true, true], [$september['days']['2026-09-15']['status'], $september['days']['2026-09-15']['offDayWork'], $september['days']['2026-09-15']['workedHoliday']], 'PH in the OT row is a holiday worked');
 
         $mer = $this->totals($this->mer, '2026-09');
         $this->assertSame(['P', 'HD', 'LEAVE', 'WO', 'A', 'PH', 'LEAVE', 'LEAVE', 'LEAVE'], array_column(array_slice($mer['days'], 0, 9), 'status'));
@@ -128,7 +129,8 @@ class AttendanceImportTest extends TestCase
         $this->assertSame(['P', 2.0], [$october['days']['2026-10-05']['status'], $october['days']['2026-10-05']['ot']], 'overtime on a day with no code is a present day');
         $this->assertTrue($this->totals($this->mer, '2026-10')['days']['2026-10-01']['offDayWork']);
 
-        $this->get(route('attendance.index', ['company' => $this->company->uuid, 'year' => 2026, 'month' => 10]))->assertOk()->assertSee('Sheet: EL');
+        $this->get(route('attendance.index', ['company' => $this->company->uuid, 'year' => 2026, 'month' => 10]))->assertOk()->assertSee('Sheet: EL')
+            ->assertSee('Worked: paid PH present wages');
 
         // Importing a month again replaces it.
         $this->post(route('attendance.import'), ['company_id' => $this->company->id, 'file' => $this->sheet([
@@ -186,6 +188,41 @@ class AttendanceImportTest extends TestCase
         // Without a company: an example employee for this month.
         $this->flushSession();
         $this->get(route('attendance.import.template'))->assertOk()->assertDownload('attendance-template.xlsx');
+    }
+
+    public function test_a_sheet_without_codes_is_read_by_name_with_the_days_numbered(): void
+    {
+        // Asian Paints: names, not codes; the dates are 1–31 of the month in the title; holidays worked on a "PH OT" row.
+        $company = Company::factory()->create(['establishment_name' => 'Asian Paints - WWSS']);
+        $nagendra = Employee::factory()->for($company)->create(['employee_code' => 'SS1883', 'first_name' => 'Nagendra', 'middle_name' => 'kumar', 'last_name' => 'yadav']);
+        $aditya = Employee::factory()->for($company)->create(['employee_code' => 'SS1886', 'first_name' => 'Adity', 'middle_name' => 'Kiranbhai', 'last_name' => 'Patel']);
+
+        $path = tempnam(sys_get_temp_dir(), 'attendance').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        $writer->getCurrentSheet()->setName('Oct 26');
+        $writer->addRow(Row::fromValues(['ASIAN PAINTS  ATTENDANCE OCTOBER-2026']));
+        $writer->addRow(Row::fromValues(["SR \nNO", ' NAME', 'Designation', 'Days', ...range(1, 31), 'Total W.DAY']));
+        $writer->addRow(Row::fromValues([1, 'NAGENDRA YADAV', 'OPERATOR', 'Day', 'P', 'P', 'W/O', ...array_fill(0, 28, ''), 3]));
+        $writer->addRow(Row::fromValues(['', '', '', 'PH OT', '', 'PH', '', '', 8]));
+        $writer->addRow(Row::fromValues(['', '', '', 'OT', '', '', '', 4]));
+        $writer->addRow(Row::fromValues([2, 'ADITYA PATEL', 'OPERATOR', 'Day', 'EL', ...array_fill(0, 29, ''), 'P']));
+        $writer->addRow(Row::fromValues(['', '', '', '', ...array_fill(0, 31, ''), 4]));
+        $writer->close();
+
+        $this->post(route('attendance.import'), ['company_id' => $company->id, 'file' => new UploadedFile($path, 'Asian paints Attendence.xlsx', null, null, true)])
+            ->assertSessionHas('status', 'Attendance imported for 2 employees (7 days) for October 2026.');
+
+        $marks = fn (Employee $e) => AttendanceDay::where('employee_id', $e->id)->orderBy('work_date')->get()
+            ->map(fn ($d) => [$d->work_date->format('d'), $d->code, $d->holiday_worked, (float) $d->ot_hours])->all();
+        // Hours in the "PH OT" row are overtime, as in the OT row.
+        $this->assertEquals([['01', 'P', false, 0], ['02', 'P', true, 0], ['03', 'WO', false, 0], ['04', 'P', false, 4], ['05', 'P', false, 8]], $marks($nagendra));
+        $this->assertEquals([['01', 'EL', false, 0], ['31', 'P', false, 0]], $marks($aditya));
+
+        // A name that is no one's, or could be two people, needs codes.
+        Employee::factory()->for($company)->create(['employee_code' => 'SS1887', 'first_name' => 'Aditya', 'last_name' => 'Patel', 'middle_name' => 'R']);
+        $this->post(route('attendance.import'), ['company_id' => $company->id, 'file' => new UploadedFile($path, 'Asian paints Attendence.xlsx', null, null, true)])
+            ->assertSessionHas('import_errors', ['Oct 26 row 6: "ADITYA PATEL" could be Adity Kiranbhai Patel (SS1886), Aditya R Patel (SS1887). Add an "EMP Code" column.']);
     }
 
     public function test_nothing_is_saved_when_the_sheet_has_a_mistake(): void

@@ -82,7 +82,7 @@
                                 <td class="px-4 py-2">{{ $hours($d['hours']) }}</td>
                                 <td class="px-4 py-2">{{ $hours($d['ot']) }}</td>
                                 <td class="px-4 py-2 font-semibold">
-                                    {{ $d['status'] ? ($d['missing'] && $d['status'] === 'A' ? 'MP' : $labels[$d['status']]) : '-' }}
+                                    {{ $d['status'] ? ($d['missing'] && $d['status'] === 'A' ? 'MP' : $labels[$d['workedHoliday'] ? 'PH' : $d['status']]) : '-' }}
                                     @if ($d['late'])<span class="text-xs font-normal text-violet-700">({{ __('late') }})</span>@endif
                                     @if ($d['holiday'])<span class="text-xs font-normal text-info">{{ $d['holiday'] }}</span>@endif
                                 </td>

@@ -64,7 +64,7 @@ class SalaryStructureController extends Controller
 
     /** Element => its heading in the template, then the other names recognised. */
     private const ELEMENTS = [
-        'basic' => ['Basic', 'Basic Salary', 'Basic Pay', 'Basic Wages', 'Basic Wage', 'Basic Rate'],
+        'basic' => ['Basic', 'Basic Salary', 'Basic Pay', 'Basic Wages', 'Basic Wage', 'Basic Rate', 'Basic DA', 'Basic and DA'],
         'da' => ['DA', 'Dearness Allowance', 'VDA', 'Special DA'],
         'hra' => ['HRA', 'House Rent Allowance', 'House Rent'],
         'allowance' => ['Other Allowance', 'Allowance', 'Other Allowances', 'Other Allow', 'Other Allownace', 'OA'],
@@ -245,6 +245,9 @@ class SalaryStructureController extends Controller
                     if ($rowUnit) {
                         $basisOf[$employee->id] = $rowUnit;
                     }
+                    // Without a Salary Type, a Basic of ₹2,000 or more is a month's: the amounts are read per month,
+                    // and the employee is still paid as before.
+                    $rowUnit ??= $basic >= self::DAILY_RATE_BELOW ? 'monthly' : null;
                 }
                 if ($basis) {
                     $basisOf[$employee->id] = $basis;

@@ -89,7 +89,8 @@ class MonthlyAttendance
                 $days[$date] = $result_day;
 
                 if ($result_day['status']) {
-                    $totals[$result_day['status']]++;
+                    // A holiday worked on the sheet counts as a PH, as on the sheet's totals (it is still paid as worked).
+                    $totals[$result_day['workedHoliday'] ? 'PH' : $result_day['status']]++;
                     $totals['hours'] += $result_day['hours'];
                     $totals['ot'] += $result_day['ot'];
                 }
@@ -119,7 +120,7 @@ class MonthlyAttendance
             'missing' => $punches->contains('is_missing', true), 'locked' => $punches->contains('is_locked', true),
             'late' => false, 'offDayWork' => false, 'holiday' => $holiday, 'weeklyOff' => $weeklyOff,
             'leave' => $leave?->leaveType?->code, 'leavePaid' => (bool) $leave?->leaveType?->is_paid, 'inId' => $in?->uuid, 'outId' => $out?->uuid,
-            'mark' => $marked?->code,
+            'mark' => $marked?->code, 'workedHoliday' => false,
         ];
 
         if ($day->gt($today) || ! $this->calendar->isEmployed($employee, $day)) {
@@ -142,6 +143,7 @@ class MonthlyAttendance
                 'status' => $status,
                 'ot' => $marked->ot_hours,
                 'offDayWork' => $marked->worksHoliday(),
+                'workedHoliday' => $marked->worksHoliday() && in_array($status, ['P', 'HD'], true),
                 'holiday' => $marked->worksHoliday() || $status === 'PH' ? ($holiday ?? __('Holiday')) : $holiday,
                 'leave' => $status === 'LEAVE' ? $marked->code : null,
                 'leavePaid' => $status === 'LEAVE',

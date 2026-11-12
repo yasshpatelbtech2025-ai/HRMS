@@ -226,6 +226,25 @@ class SalaryStructureTest extends TestCase
         $this->assertEquals([round(15000 / 26, 4), 15000.0], $this->amounts($office)['basic']);
     }
 
+    public function test_a_monthly_structure_for_a_daily_company_is_read_per_month(): void
+    {
+        // Thermax Savli: paid daily, its structure sheet has monthly amounts and no Salary Type.
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        PayrollSetting::create(['company_id' => $company->id, 'salary_basis' => 'daily']);
+        $employee = Employee::factory()->for($company)->create(['employee_code' => 'SS1748', 'pay_frequency' => 'daily']);
+
+        $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => $this->csv(
+            'Sr No,EMP Code,Names,Minimum Wages,Basic+DA,HRA,Conveyance,Gross Salary,Bonus (8.33%),Leave(5%)',
+            '1,SS1748,Jadav Vikrambhai,13585,13585,3001.30,0,16586.30,1131.63,0',
+        )])->assertSessionHas('status', 'Salary structure saved for 1 employee.');
+
+        $this->assertEquals(['basic' => [522.5, 13585.0], 'bonus_amount' => [round(1131.63 / 26, 4), 1131.63], 'hra' => [round(3001.30 / 26, 4), 3001.3]], $this->amounts($employee));
+        $this->assertSame('daily', $employee->fresh()->pay_frequency);
+        $this->assertSame('daily', PayrollSetting::basisFor($company->id));
+    }
+
     public function test_the_heading_can_say_the_amount_is_per_day_or_per_month(): void
     {
         Storage::fake('local');
