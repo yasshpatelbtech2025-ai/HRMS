@@ -47,6 +47,14 @@ class UserFactory extends Factory
     /**
      * Indicate that the model's email address should be unverified.
      */
+    /**
+     * A site manager of the given sites (companies).
+     */
+    public function siteManager(iterable $companies = []): static
+    {
+        return $this->user($companies)->state(['role' => 'site']);
+    }
+
     public function unverified(): static
     {
         return $this->state(fn (array $attributes) => [

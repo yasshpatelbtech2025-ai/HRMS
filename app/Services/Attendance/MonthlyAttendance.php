@@ -63,7 +63,7 @@ class MonthlyAttendance
         $compOffs = CompOffUse::whereIn('employee_id', $ids)->whereDate('work_date', '>=', $first)->whereDate('work_date', '<=', $last)
             ->get()->groupBy('employee_id')->map(fn ($uses) => $uses->keyBy(fn ($u) => $u->work_date->toDateString()));
         $marked = AttendanceDay::whereIn('employee_id', $ids)->whereDate('work_date', '>=', $first)->whereDate('work_date', '<=', $last)
-            ->get()->keyBy(fn (AttendanceDay $d) => $d->employee_id.'|'.$d->work_date->toDateString());
+            ->with('marker:id,name')->get()->keyBy(fn (AttendanceDay $d) => $d->employee_id.'|'.$d->work_date->toDateString());
         $today = CarbonImmutable::today();
         $this->calendar->preloadRosters($employees, $first, $last);
 
@@ -121,6 +121,8 @@ class MonthlyAttendance
             'late' => false, 'offDayWork' => false, 'holiday' => $holiday, 'weeklyOff' => $weeklyOff,
             'leave' => $leave?->leaveType?->code, 'leavePaid' => (bool) $leave?->leaveType?->is_paid, 'inId' => $in?->uuid, 'outId' => $out?->uuid,
             'mark' => $marked?->code, 'workedHoliday' => false,
+            // Marked on the site attendance app: by whom and when.
+            'markedBy' => $marked?->marker ? $marked->marker->name.', '.$marked->updated_at->format('d M H:i') : null,
         ];
 
         if ($day->gt($today) || ! $this->calendar->isEmployed($employee, $day)) {

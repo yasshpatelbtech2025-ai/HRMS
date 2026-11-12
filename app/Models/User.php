@@ -24,7 +24,8 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use Auditable, HasFactory, Notifiable;
 
-    public const ROLES = ['admin' => 'Admin', 'user' => 'User'];
+    /** A site manager only marks the attendance of their sites on the site attendance app. */
+    public const ROLES = ['admin' => 'Admin', 'user' => 'User', 'site' => 'Site manager'];
 
     /**
      * Get the attributes that should be cast.
@@ -52,6 +53,11 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
+    }
+
+    public function isSiteManager(): bool
+    {
+        return $this->role === 'site';
     }
 
     /** The companies a user works on (admins have all). */

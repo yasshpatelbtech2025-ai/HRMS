@@ -9,6 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Role rules on every request (config/access.php):
  * - admin-only pages (by route name) are refused to users;
+ * - site managers only have the site attendance app;
  * - users cannot delete anything: DELETE requests and bulk "delete"
  *   actions are refused;
  * - a deactivated account is signed out;
@@ -37,6 +38,14 @@ class EnforceRoleAccess
 
         if ($user->isAdmin()) {
             return $next($request);
+        }
+
+        // A site manager only has the site attendance app (and signing out, their password).
+        if ($user->isSiteManager() && ! $request->routeIs('site.*', 'logout', 'password.update')) {
+            if ($request->isMethod('GET') && ! $request->expectsJson()) {
+                return redirect()->route('site.attendance');
+            }
+            abort(403, __('Site managers can only mark attendance.'));
         }
 
         $route = $request->route()?->getName();

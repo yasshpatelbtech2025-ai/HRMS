@@ -44,7 +44,7 @@ class UserAccessController extends Controller
         DB::transaction(function () use ($data) {
             $user = new User(['name' => $data['name'], 'email' => $data['email'], 'password' => $data['password']]);
             $user->forceFill(['role' => $data['role'], 'is_active' => $data['is_active'], 'email_verified_at' => now()])->save();
-            $user->companies()->sync($data['role'] === 'user' ? $data['companies'] : []);
+            $user->companies()->sync($data['role'] === 'admin' ? [] : $data['companies']);
         });
 
         return back()->with('status', __('Login added for :name.', ['name' => $data['name']]));
@@ -63,7 +63,7 @@ class UserAccessController extends Controller
         DB::transaction(function () use ($user, $data) {
             $user->fill(['name' => $data['name'], 'email' => $data['email']] + array_filter(['password' => $data['password']]));
             $user->forceFill(['role' => $data['role'], 'is_active' => $data['is_active']])->save();
-            $user->companies()->sync($data['role'] === 'user' ? $data['companies'] : []);
+            $user->companies()->sync($data['role'] === 'admin' ? [] : $data['companies']);
         });
         CompanyAccess::forget();
 
@@ -78,7 +78,7 @@ class UserAccessController extends Controller
             'password' => [$user ? 'nullable' : 'required', 'confirmed', Password::defaults()],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'is_active' => ['boolean'],
-            'companies' => ['array', Rule::requiredIf($request->input('role') === 'user')],
+            'companies' => ['array', Rule::requiredIf($request->input('role') !== 'admin')],
             'companies.*' => ['integer', Rule::exists('companies', 'id')->whereNull('deleted_at')],
         ], ['companies.required' => __('Pick at least one company for this user.')]);
 

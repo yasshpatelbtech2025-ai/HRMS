@@ -5,12 +5,13 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A day's attendance as marked on the Form 16 attendance sheet, which
  * decides the day instead of punches.
  */
-#[Fillable(['company_id', 'employee_id', 'work_date', 'code', 'holiday_worked', 'ot_hours', 'file_name'])]
+#[Fillable(['company_id', 'employee_id', 'work_date', 'code', 'holiday_worked', 'ot_hours', 'file_name', 'marked_by'])]
 class AttendanceDay extends Model
 {
     use BelongsToCompany;
@@ -37,5 +38,11 @@ class AttendanceDay extends Model
     public function worksHoliday(): bool
     {
         return $this->holiday_worked || $this->code === '2PH';
+    }
+
+    /** The site manager who marked the day on the site attendance app (null: from a sheet). */
+    public function marker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'marked_by');
     }
 }

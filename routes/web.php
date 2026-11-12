@@ -47,6 +47,7 @@ use App\Http\Controllers\PositionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeparationController;
+use App\Http\Controllers\SiteAttendanceController;
 use App\Http\Controllers\SubDepartmentController;
 use Illuminate\Support\Facades\Route;
 
@@ -58,6 +59,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/context/company', [\App\Http\Controllers\CompanyContextController::class, 'update'])->name('context.company');
 });
 Route::get('/search', SearchController::class)->middleware(['auth', 'verified', 'throttle:60,1'])->name('search');
+
+// The site attendance app site managers mark the day's attendance on, from their phone.
+Route::get('site/manifest.webmanifest', [SiteAttendanceController::class, 'manifest'])->middleware('throttle:60,1')->name('site.manifest');
+Route::controller(SiteAttendanceController::class)->prefix('site')->middleware(['auth', 'verified', 'throttle:app'])->group(function () {
+    Route::get('attendance', 'index')->name('site.attendance');
+    Route::post('attendance', 'store')->name('site.attendance.store');
+});
 
 // The public joining form new employees fill in, from the link on Employee › New joiners.
 Route::controller(JoiningFormController::class)->prefix('join/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->group(function () {
