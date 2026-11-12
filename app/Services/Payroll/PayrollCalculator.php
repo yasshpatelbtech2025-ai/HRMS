@@ -166,9 +166,12 @@ class PayrollCalculator
         $paysOffDays = $employee->pay_frequency === 'monthly' || ($shift?->pay_daily_rate_on_wo_ph ?? false);
         // A holiday worked is paid as the company says (Configs › Payroll): the present day and PH present
         // wages (2 × basic per day, as 8 hours' overtime), or two present days: the day counts twice.
+        // The holiday itself is a full paid day, so on a half day worked it is one present and 4 hours'
+        // overtime, or one and a half presents.
         $twoPresents = $setting->holiday_work_pay === 'double';
+        $halfDayHolidays = $workedHolidays->where('status', 'HD')->count();
         // The daily sheets pay holidays taken (payable days = present + PH taken + EL), not week-offs.
-        $paidDays = $present + $halfDays / 2 + $compOffs + $paidLeave + ($paysOffDays ? $weekOffs + $holidays : ($daily ? $holidays : 0))
+        $paidDays = $present + $halfDays / 2 + $halfDayHolidays / 2 + $compOffs + $paidLeave + ($paysOffDays ? $weekOffs + $holidays : ($daily ? $holidays : 0))
             + ($twoPresents ? $holidayDaysWorked : 0);
         $unpaidDays = $daysInMonth - $paidDays;
         $fixedPayableDays = $employee->usesFixedPayableDays();

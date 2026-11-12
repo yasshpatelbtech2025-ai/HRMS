@@ -116,13 +116,13 @@ class SalaryBasisTest extends TestCase
 
         $result = app(PayrollCalculator::class)->calculate($employee->fresh(['shift', 'salaryElements', 'position']), CarbonImmutable::parse('2026-10-01'), $attendance, $this->setting, 17);
 
-        $this->assertEquals(23.5, $result['attendance']['paid_days'], '22 present + ½ + the holiday taken');
+        $this->assertEquals(24, $result['attendance']['paid_days'], '22 present + the holiday worked as a half day (a full paid day) + the holiday taken');
         $this->assertEquals(1.5, $result['attendance']['ph_days']);
         $this->assertEquals(1537.50, $this->amount($result['earnings'], 'ph_wages'), '1.5 days × 2 × 512.50, as on the August sheet');
         $this->assertEquals(1281.25, $this->amount($result['earnings'], 'overtime'), '10 hrs × 512.50 ÷ 8 × 2');
         $this->assertEquals(10, $result['attendance']['ot_hours']);
-        $this->assertEquals(ceil(23.5 * 512.50 * 0.12), $this->amount($result['deductions'], 'pf'), 'PF whatever the company size');
-        $this->assertEquals(round((23.5 * 512.50 + 1537.50 + 1281.25) * 0.0075), $this->amount($result['deductions'], 'esi'), 'on basic + PH wages + overtime');
+        $this->assertEquals(ceil(24 * 512.50 * 0.12), $this->amount($result['deductions'], 'pf'), 'PF whatever the company size');
+        $this->assertEquals(round((24 * 512.50 + 1537.50 + 1281.25) * 0.0075), $this->amount($result['deductions'], 'esi'), 'on basic + PH wages + overtime');
     }
 
     public function test_daily_staff_are_paid_as_on_the_daily_sheet_whatever_the_method(): void
@@ -151,22 +151,31 @@ class SalaryBasisTest extends TestCase
         $attendance = $this->october(24);
         $attendance['days']['2026-10-02'] = ['status' => 'P', 'holiday' => 'Gandhi Jayanti', 'mark' => 'P'] + $attendance['days']['2026-10-02'];
         $attendance['days']['2026-10-20'] = ['status' => 'PH', 'holiday' => 'Dussehra', 'mark' => 'PH', 'ot' => 0.0] + $attendance['days']['2026-10-20'];
-        $calculate = fn () => app(PayrollCalculator::class)->calculate($employee->fresh(['shift', 'salaryElements', 'position']), CarbonImmutable::parse('2026-10-01'), $attendance, $this->setting->fresh(), 5);
+        $calculate = fn (array $attendance) => app(PayrollCalculator::class)->calculate($employee->fresh(['shift', 'salaryElements', 'position']), CarbonImmutable::parse('2026-10-01'), $attendance, $this->setting->fresh(), 5);
 
         // Present + 8 hrs OT (the default): the day, and 2 × basic.
-        $ot = $calculate();
+        $ot = $calculate($attendance);
         $this->assertEquals(24, $ot['attendance']['paid_days'], '23 present (2 Oct among them) + the holiday taken');
         $this->assertEquals(1069, $this->amount($ot['earnings'], 'ph_wages'));
 
         // Two presents: the day counts twice, every element is paid for it, and there is no PH line.
         $this->setting->update(['holiday_work_pay' => 'double']);
-        $double = $calculate();
+        $double = $calculate($attendance);
         $this->assertEquals(25, $double['attendance']['paid_days'], 'the holiday worked twice, the holiday taken once');
         $this->assertNull(collect($double['earnings'])->firstWhere('key', 'ph_wages'));
         $this->assertEquals(25 * 534.50, $this->amount($double['earnings'], 'basic'));
         $this->assertEquals(round(25 * 320.70, 2), $this->amount($double['earnings'], 'hra'));
         $this->assertEquals(ceil(25 * 534.50 * 0.12), $this->amount($double['deductions'], 'pf'));
         $this->assertEquals(round(25 * 534.50 * 0.0075), $this->amount($double['deductions'], 'esi'));
+
+        // A half day worked on the holiday: the holiday is still a full day, and the half day's work is
+        // 4 hours' overtime (2 × basic ÷ 2), or half a present more.
+        $attendance['days']['2026-10-02']['status'] = 'HD';
+        $this->assertEquals(24.5, $calculate($attendance)['attendance']['paid_days'], '22 present + one and a half for the holiday + the holiday taken');
+        $this->setting->update(['holiday_work_pay' => 'ot']);
+        $half = $calculate($attendance);
+        $this->assertEquals(24, $half['attendance']['paid_days'], 'one present');
+        $this->assertEquals(534.50, $this->amount($half['earnings'], 'ph_wages'), '4 hrs × 534.50 ÷ 8 × 2');
     }
 
     public function test_esi_stops_when_basic_per_day_is_over_808(): void
