@@ -299,7 +299,13 @@ class SalaryStructureController extends Controller
             ? $rowBases->first() : null;
         $companyBasis ??= $rowBasis;
 
+        // Without a DA column, Basic is Basic + DA (as on the structure templates): a DA saved before goes.
+        $withoutDa = $present->every(fn ($elements) => ! $elements->has('da'))
+            ? collect($salaries)->filter(fn ($elements, $id) => isset($elements['basic']) && $employees->find($id)->salaryElements->contains('element', 'da'))->keys()->all()
+            : [];
+
         $notes = array_values(array_filter([
+            $withoutDa ? __('No DA column, so Basic is taken as Basic + DA and the DA saved before is removed for: :codes.', ['codes' => $employees->only($withoutDa)->pluck('employee_code')->implode(', ')]) : null,
             $skipped ? __('Read the latest month\'s sheet (:used); earlier months left out: :skipped.', ['used' => $sheets->pluck('name')->map(fn ($name) => trim($name))->implode(', '), 'skipped' => collect($skipped)->map(fn ($name) => trim($name))->implode(', ')]) : null,
             $readAsDaily ? __('Basic under ₹2,000 is a rate per day, so read per day for: :codes.', ['codes' => implode(', ', $readAsDaily)]) : null,
             $rowBasis ? __('Every employee in the sheet is paid :basis: :company is now paid :basis.', ['basis' => $rowBasis, 'company' => $company->establishment_name]) : null,
@@ -310,7 +316,7 @@ class SalaryStructureController extends Controller
                 : null,
         ]));
 
-        DB::transaction(function () use ($salaries, $employees, $company, $companyBasis, $basisOf, $minimumWages) {
+        DB::transaction(function () use ($salaries, $employees, $company, $companyBasis, $basisOf, $minimumWages, $withoutDa) {
             if ($companyBasis) {
                 PayrollSetting::updateOrCreate(['company_id' => $company->id], ['salary_basis' => $companyBasis]);
                 Employee::where('company_id', $company->id)->where('follows_company_basis', true)
@@ -331,6 +337,9 @@ class SalaryStructureController extends Controller
                     if (isset($elements[$bonus])) {
                         $replaced[] = $other;
                     }
+                }
+                if (in_array($id, $withoutDa, true)) {
+                    $replaced[] = 'da';
                 }
                 $employee->salaryElements()->whereIn('element', $replaced)->delete();
 

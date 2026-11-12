@@ -226,6 +226,29 @@ class SalaryStructureTest extends TestCase
         $this->assertEquals([round(15000 / 26, 4), 15000.0], $this->amounts($office)['basic']);
     }
 
+    public function test_a_basic_without_a_da_column_is_basic_and_da(): void
+    {
+        // Rallis C44: the wage sheet had Basic 462 + DA 72.50; the structure template has Basic 534.50 and no DA.
+        Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        $haresh = Employee::factory()->for($company)->create(['employee_code' => 'SS1165', 'pay_frequency' => 'daily']);
+        $other = Employee::factory()->for($company)->create(['employee_code' => 'SS1816', 'pay_frequency' => 'daily']);
+        $upload = fn (string ...$lines) => $this->post(route('payroll.structure.store'), ['company_id' => $company->id, 'file' => $this->csv(...$lines)]);
+
+        $upload('Employee Code,Basic per day,DA per day', 'SS1165,462,72.5', 'SS1816,462,72.5')->assertSessionHas('status');
+        $upload('Employee Code,Salary Type,Basic,HRA', 'SS1165,Per day,534.5,320.7')
+            ->assertSessionHas('status', 'Salary structure saved for 1 employee. No DA column, so Basic is taken as Basic + DA and the DA saved before is removed for: SS1165. 1 employee was not in the sheet and keeps their salary.');
+
+        $this->assertSame(['basic', 'hra'], array_keys($this->amounts($haresh)));
+        $this->assertEquals(534.5, $this->amounts($haresh)['basic'][0]);
+        $this->assertArrayHasKey('da', $this->amounts($other), 'an employee not in the sheet keeps their DA');
+
+        // A sheet with only another element (no Basic) leaves the DA alone.
+        $upload('Employee Code,HRA per day', 'SS1816,300')->assertSessionHas('status');
+        $this->assertArrayHasKey('da', $this->amounts($other));
+    }
+
     public function test_a_monthly_structure_for_a_daily_company_is_read_per_month(): void
     {
         // Thermax Savli: paid daily, its structure sheet has monthly amounts and no Salary Type.
