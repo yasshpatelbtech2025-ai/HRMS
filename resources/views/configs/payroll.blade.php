@@ -16,6 +16,7 @@
             'lwf_paid_by_company' => ['LWF Contribution by Company ?', $yesNo],
             'pf_effect_on' => ['Employee PF Deduction Effect On ?', config('attendance.effect_on')],
             'esi_effect_on' => ['Employee ESI Deduction Effect On ?', ['gross' => 'On Gross Salary', 'basic' => 'On Basic Salary']],
+            'holiday_work_pay' => ['Public Holiday Worked Paid As ?', \App\Http\Controllers\PayrollSettingController::HOLIDAY_WORK_PAY],
         ];
     @endphp
 
@@ -150,6 +151,9 @@
                             @endif
                             @if ($field === 'salary_structure')
                                 <p class="mt-1 text-xs text-gray-500">{{ __('New Structure limits salary elements to Basic, Allowance and Bonus, with Basic at least half of gross.') }}</p>
+                            @endif
+                            @if ($field === 'holiday_work_pay')
+                                <p class="mt-1 text-xs text-gray-500">{{ __('Present + 8 hrs OT: the day\'s wage and PH present wages of 2 × basic per day. Two presents: the day counts twice, so two days\' gross (PF and ESI on it). Either way a holiday not worked is one paid day.') }}</p>
                             @endif
                             <x-input-error class="mt-1" :messages="$errors->get($field)" />
                         </div>

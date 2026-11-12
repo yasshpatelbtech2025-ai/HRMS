@@ -24,6 +24,9 @@ class PayrollSettingController extends Controller
 
     public const SALARY_BASES = ['monthly' => 'Monthly', 'daily' => 'Daily'];
 
+    /** How a public holiday worked is paid (PayrollCalculator). */
+    public const HOLIDAY_WORK_PAY = ['ot' => 'Present + 8 hrs OT', 'double' => 'Two presents (gross)'];
+
     public function index(Request $request): View
     {
         $companies = Company::with('parent')->orderBy('establishment_name')->get();
@@ -53,6 +56,7 @@ class PayrollSettingController extends Controller
             'lwf_paid_by_company' => ['required', 'boolean'],
             'pf_effect_on' => ['required', Rule::in(array_keys(config('attendance.effect_on')))],
             'esi_effect_on' => ['required', Rule::in(array_keys(config('attendance.effect_on')))],
+            'holiday_work_pay' => ['sometimes', 'required', Rule::in(array_keys(self::HOLIDAY_WORK_PAY))],
         ], [], ['probation_period_months' => 'probation period', 'notice_period_days' => 'notice period']);
 
         $setting = PayrollSetting::updateOrCreate(['company_id' => $company->id], $data);

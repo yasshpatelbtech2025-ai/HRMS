@@ -143,6 +143,32 @@ class SalaryBasisTest extends TestCase
         $this->assertEquals(200, $this->amount($result['deductions'], 'pt'));
     }
 
+    public function test_a_holiday_worked_is_paid_as_two_presents_where_the_company_says(): void
+    {
+        // Rallis-style rates; 2 Oct worked, 20 Oct taken.
+        $employee = $this->dailyEmployee(['basic' => 534.50, 'hra' => 320.70]);
+        $employee->update(['shift_id' => null]);
+        $attendance = $this->october(24);
+        $attendance['days']['2026-10-02'] = ['status' => 'P', 'holiday' => 'Gandhi Jayanti', 'mark' => 'P'] + $attendance['days']['2026-10-02'];
+        $attendance['days']['2026-10-20'] = ['status' => 'PH', 'holiday' => 'Dussehra', 'mark' => 'PH', 'ot' => 0.0] + $attendance['days']['2026-10-20'];
+        $calculate = fn () => app(PayrollCalculator::class)->calculate($employee->fresh(['shift', 'salaryElements', 'position']), CarbonImmutable::parse('2026-10-01'), $attendance, $this->setting->fresh(), 5);
+
+        // Present + 8 hrs OT (the default): the day, and 2 × basic.
+        $ot = $calculate();
+        $this->assertEquals(24, $ot['attendance']['paid_days'], '23 present (2 Oct among them) + the holiday taken');
+        $this->assertEquals(1069, $this->amount($ot['earnings'], 'ph_wages'));
+
+        // Two presents: the day counts twice, every element is paid for it, and there is no PH line.
+        $this->setting->update(['holiday_work_pay' => 'double']);
+        $double = $calculate();
+        $this->assertEquals(25, $double['attendance']['paid_days'], 'the holiday worked twice, the holiday taken once');
+        $this->assertNull(collect($double['earnings'])->firstWhere('key', 'ph_wages'));
+        $this->assertEquals(25 * 534.50, $this->amount($double['earnings'], 'basic'));
+        $this->assertEquals(round(25 * 320.70, 2), $this->amount($double['earnings'], 'hra'));
+        $this->assertEquals(ceil(25 * 534.50 * 0.12), $this->amount($double['deductions'], 'pf'));
+        $this->assertEquals(round(25 * 534.50 * 0.0075), $this->amount($double['deductions'], 'esi'));
+    }
+
     public function test_esi_stops_when_basic_per_day_is_over_808(): void
     {
         $employee = $this->dailyEmployee(['basic' => 820]);

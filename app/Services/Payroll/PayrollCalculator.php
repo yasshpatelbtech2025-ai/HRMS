@@ -164,8 +164,12 @@ class PayrollCalculator
         $holidayDaysWorked = $workedHolidays->sum(fn ($d) => $d['status'] === 'HD' ? 0.5 : 1);
         $hoursWorked = round($days->sum('hours'), 2);
         $paysOffDays = $employee->pay_frequency === 'monthly' || ($shift?->pay_daily_rate_on_wo_ph ?? false);
+        // A holiday worked is paid as the company says (Configs › Payroll): the present day and PH present
+        // wages (2 × basic per day, as 8 hours' overtime), or two present days: the day counts twice.
+        $twoPresents = $setting->holiday_work_pay === 'double';
         // The daily sheets pay holidays taken (payable days = present + PH taken + EL), not week-offs.
-        $paidDays = $present + $halfDays / 2 + $compOffs + $paidLeave + ($paysOffDays ? $weekOffs + $holidays : ($daily ? $holidays : 0));
+        $paidDays = $present + $halfDays / 2 + $compOffs + $paidLeave + ($paysOffDays ? $weekOffs + $holidays : ($daily ? $holidays : 0))
+            + ($twoPresents ? $holidayDaysWorked : 0);
         $unpaidDays = $daysInMonth - $paidDays;
         $fixedPayableDays = $employee->usesFixedPayableDays();
         if ($fixedPayableDays) {
@@ -235,7 +239,7 @@ class PayrollCalculator
         if ($daily) {
             // As on the daily sheets: a holiday worked is 2 × basic per day (½ for a half day), and
             // overtime is basic per day ÷ daily hours × 2, with or without a shift.
-            if ($holidayDaysWorked > 0) {
+            if ($holidayDaysWorked > 0 && ! $twoPresents) {
                 $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayDaysWorked} days)",
                     $holidayDaysWorked * $basis($shift->ph_ot_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
             }
@@ -251,7 +255,8 @@ class PayrollCalculator
                 // PH present hours are paid on a line of their own; rates and amounts are rounded to the rupee.
                 $whole = fn (float $amount) => round($amount);
                 $perHour = fn (string $on, string $rate) => $whole($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
-                if ($holidayOtHours > 0) {
+                // Paid as two present days, the hours on a holiday are its work.
+                if ($holidayOtHours > 0 && ! $twoPresents) {
                     $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", $whole($holidayOtHours * $perHour($shift->ph_ot_effect_on, $shift->ph_ot_rate)));
                 }
                 if ($regular > 0) {
@@ -261,7 +266,7 @@ class PayrollCalculator
             } else {
                 $perHour = fn (string $on) => $this->hourlyRate($employee, $basis($on), $daysInMonth);
                 $otPay = $regular * $perHour($shift->ot_effect_on) * $multiplier($shift->ot_rate)
-                    + $holidayOtHours * $perHour($shift->ph_ot_effect_on) * $multiplier($shift->ph_ot_rate);
+                    + ($twoPresents ? 0 : $holidayOtHours * $perHour($shift->ph_ot_effect_on) * $multiplier($shift->ph_ot_rate));
                 $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)", $otPay);
             }
         }
