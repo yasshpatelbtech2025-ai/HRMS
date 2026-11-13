@@ -153,10 +153,10 @@ class SalaryGenerationTest extends TestCase
             ->assertSeeInOrder(['PI Industry', 'Gopal Bhat', '2026-09', '11,933.96', 'Payslip', 'Download PDF', 'Regenerate']);
 
         $this->get(route('payroll.payslips.show', $payslip))->assertOk()
-            ->assertSeeInOrder(['PI Industry', 'Pay slip for the month of September 2026', 'Draft', 'Gopal Bhat', '0001'], false)
-            ->assertSeeInOrder(['Earnings', 'Amount', 'Deductions', 'Amount', 'BASIC', '11,200.00', 'PF', '1,344.00'])
-            ->assertSee('Net pay: ₹ 11,933.96', false)
-            ->assertSee('Rupees Eleven Thousand Nine Hundred Thirty-Three and Ninety-Six Paise Only');
+            // The statutory Wage Slip; with no firm saved, the company issues it. Rates: basic, HRA and the 8.33% bonus.
+            ->assertSeeInOrder(['Draft', 'WAGE SLIP', 'Name of the Establishment', 'PI Industry', 'Period', 'September 2026', 'Name of employee', 'Gopal Bhat',
+                'Rate of Wages payable (per month)', '15,999.6', 'Basic + DA', '12,000', 'HRA', '3,000', 'Total attendance / Unit of work done', '28',
+                'Gross wages payable', 'Total Deductions', 'PF', '1,344.00', 'Net wages Paid', '11,933.96', 'Employer / Pay-in-charge signature']);
 
         $this->get(route('payroll.chart.export', SalarySheet::sole()))->assertOk()->assertDownload();
         $this->post(route('payroll.generate'), ['company_id' => $this->company->id, 'salary_month' => '2026-12'])->assertSessionHasErrors('salary_month');
