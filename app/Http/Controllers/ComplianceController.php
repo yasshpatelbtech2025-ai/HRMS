@@ -30,7 +30,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ComplianceController extends Controller
 {
     /** Forms laid out in landscape when printed or saved as PDF. */
-    private const LANDSCAPE = ['form-17', 'form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'];
+    private const LANDSCAPE = ['form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'];
 
     public function __construct(private ComplianceForms $forms) {}
 

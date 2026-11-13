@@ -17,7 +17,7 @@
         $size = match (true) {
             isset($layout['size']) => $layout['size'] === 'xwide' ? 'wide xwide' : $layout['size'],
             $view === 'form-32' => 'wide xwide',
-            in_array($view, ['form-17', 'form-29', 'bonus-form-c'], true) => 'wide',
+            in_array($view, ['form-29', 'bonus-form-c'], true) => 'wide',
             default => '',
         };
     @endphp

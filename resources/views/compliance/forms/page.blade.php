@@ -23,7 +23,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <form method="GET" action="{{ route('compliance.forms.show', [$company, $form]) }}" class="flex flex-wrap items-center gap-2">
-                @if ($period === 'month' || in_array($view, ['form-17', 'pf-statement'], true))
+                @if ($period === 'month' || $view === 'pf-statement')
                     <input type="month" name="month" value="{{ $month->format('Y-m') }}" class="{{ $select }}" aria-label="{{ __('Month') }}">
                 @elseif ($period === 'employee' || in_array($view, ['gratuity-form-f', 'pf-form-10c', 'pf-form-19', 'police-verification'], true))
                     <select name="employee" class="{{ $select }} min-w-64" aria-label="{{ __('Employee') }}">
@@ -75,7 +75,7 @@
         <x-input-error class="mb-3" :messages="collect($errors->getMessages())->flatten()->unique()->all()" />
     @endunless
 
-    @php $wide = in_array($view, ['form-17', 'form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'], true) || ($layout['landscape'] ?? false); @endphp
+    @php $wide = in_array($view, ['form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'], true) || ($layout['landscape'] ?? false); @endphp
     @if ($examView)
         @include('compliance.forms._examinations')
     @else

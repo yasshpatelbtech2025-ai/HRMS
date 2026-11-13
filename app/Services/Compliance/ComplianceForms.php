@@ -17,6 +17,7 @@ use App\Models\Payslip;
 use App\Models\SalaryAdvance;
 use App\Models\SalarySheet;
 use App\Services\Attendance\MonthlyAttendance;
+use App\Services\Payroll\WageSheet;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -60,7 +61,6 @@ class ComplianceForms
         }
 
         return $base + match ($view) {
-            'form-17' => $this->wages($company, $this->month($request)),
             'gratuity-form-f', 'pf-form-10c', 'pf-form-19' => $this->employeePicker($company, $request, $view),
             'police-verification' => $this->employeePicker($company, $request, $view) + [
                 'station' => ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => 'police-verification', 'period' => 'company']),
@@ -135,39 +135,6 @@ class ComplianceForms
 
 
 
-    /**
-     * Payslip figures for the month (Form B, 17, 18).
-     */
-    private function wages(Company $company, CarbonImmutable $month): array
-    {
-        $employees = $this->employedIn($company, $month);
-        $sheet = SalarySheet::where('company_id', $company->id)->whereDate('month', $month)->first();
-        $payslips = $sheet ? $sheet->payslips()->get()->keyBy('employee_id') : collect();
-
-        $wages = $employees->mapWithKeys(function (Employee $e) use ($payslips) {
-            /** @var Payslip|null $p */
-            $p = $payslips->get($e->id);
-            $statutory = ['pf', 'esi', 'pt', 'lwf', 'vpf'];
-            $deductions = collect($p?->deductions ?? []);
-            $earnings = collect($p?->earnings ?? []);
-
-            return [$e->id => $p ? [
-                'days' => $p->attendance['paid_days'],
-                'ot_hours' => $p->attendance['ot_hours'],
-                'basic' => (float) ($earnings->firstWhere('key', 'basic')['amount'] ?? 0),
-                'da' => (float) ($earnings->firstWhere('key', 'da')['amount'] ?? 0),
-                'overtime' => (float) ($earnings->firstWhere('key', 'overtime')['amount'] ?? 0),
-                'other' => round($earnings->whereNotIn('key', ['basic', 'da', 'overtime'])->sum('amount'), 2),
-                'gross' => (float) $p->gross_earnings,
-                'statutory' => round($deductions->whereIn('key', $statutory)->sum('amount'), 2),
-                'other_deductions' => round($deductions->whereNotIn('key', $statutory)->sum('amount'), 2),
-                'deductions' => (float) $p->total_deductions,
-                'net' => (float) $p->net_pay,
-            ] : null];
-        });
-
-        return ['month' => $month, 'employees' => $employees, 'wages' => $wages, 'sheet' => $sheet];
-    }
 
     /**
      * Form C: advances and loan installments for the month, plus rows typed in.
@@ -560,6 +527,8 @@ class ComplianceForms
             // Form 1 lists each employee's fines and damage deductions of the month beside their wages.
             'gj-form-1', 'lc-form-1', 'lc-form-13' => $this->staff->for($company, $month) + ['fines' => $entryRows('form-21', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-21' || ($r['type'] ?? '') === 'Fines'))->groupBy(fn ($r) => $r['employee']?->id),
                 'damages' => $entryRows('form-20', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-20' || in_array($r['type'] ?? '', ['Damage', 'Loss'], true)))->groupBy(fn ($r) => $r['employee']?->id)],
+            // Form 17 is the Payroll wage sheet's register, laid out the same.
+            'gj-form-17' => ['sheet' => $sheet = SalarySheet::where('company_id', $company->id)->whereDate('month', $month)->first(), 'register' => $sheet ? WageSheet::table($sheet) : null, 'month' => $month],
             'gj-form-22', 'mp-form-xxii' => $this->staff->for($company, $month) + ['advances' => $this->advances($company, $month)['advances']],
             'gj-form-18-leave' => $this->leaveYear($company, $request),
             'lc-form-19', 'lc-form-20' => $this->leaveLedger($this->leaveYear($company, $request)),

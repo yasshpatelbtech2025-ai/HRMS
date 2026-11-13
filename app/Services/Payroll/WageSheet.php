@@ -34,6 +34,24 @@ class WageSheet
 
     public static function download(SalarySheet $sheet): StreamedResponse
     {
+        ['groups' => $groups, 'lines' => $lines, 'totals' => $totals, 'width' => $width] = self::table($sheet);
+
+        $company = $sheet->company;
+        $firm = Firm::query()->first();
+        $file = 'wage-sheet-'.$sheet->month->format('Y-m').'-'.Str::slug($company->establishment_name).'.xlsx';
+        Activity::record('exported', $sheet, $file);
+
+        return self::stream($sheet, $groups, $lines, $totals, $width, $company, $firm, $file);
+    }
+
+    /**
+     * The register's column groups (group => headings), one line per employee (values in heading order) and the
+     * total row; shared by the Excel download and the Compliance › Form 17 page.
+     *
+     * @return array{groups: array<string, list<string>>, lines: \Illuminate\Support\Collection<int, list<mixed>>, totals: list<mixed>, width: int, money: list<int>}
+     */
+    public static function table(SalarySheet $sheet): array
+    {
         $sheet->load(['company', 'payslips.employee.position', 'payslips.employee.salaryElements', 'payslips.employee.department', 'payslips.employee.subDepartment']);
         $payslips = $sheet->payslips->sortBy(fn (Payslip $p) => $p->employee->employee_code)->values();
 
@@ -129,11 +147,16 @@ class WageSheet
             return round($lines->sum(fn ($line) => is_numeric($line[$col]) ? $line[$col] : 0), 2);
         }, range(0, $width - 1));
 
-        $company = $sheet->company;
-        $firm = Firm::query()->first();
-        $file = 'wage-sheet-'.$sheet->month->format('Y-m').'-'.Str::slug($company->establishment_name).'.xlsx';
-        Activity::record('exported', $sheet, $file);
+        // Amount columns (shown with two decimals on the page): everything from the rates to CTC except the OT and PH day / hour counts.
+        $otHoursColumn = $otRateColumn + 1;
+        $phPresentColumn = $otRateColumn + 3;
+        $money = array_values(array_diff(range($rateFrom, $detailsFrom - 1), [$otHoursColumn, $phPresentColumn]));
 
+        return ['groups' => $groups, 'lines' => $lines, 'totals' => $totals, 'width' => $width, 'money' => $money];
+    }
+
+    private static function stream(SalarySheet $sheet, array $groups, $lines, array $totals, int $width, $company, ?Firm $firm, string $file): StreamedResponse
+    {
         return response()->streamDownload(function () use ($groups, $lines, $totals, $company, $firm, $sheet, $width) {
             $bold = (new Style)->withFontBold(true);
             $head = (new Style)->withFontBold(true)->withShouldWrapText(true)->withBackgroundColor('F2F2F2')->withCellAlignment(CellAlignment::CENTER);

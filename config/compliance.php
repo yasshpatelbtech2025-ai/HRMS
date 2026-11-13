@@ -24,7 +24,7 @@ return [
                 'gj-form-15-service' => ['title' => 'Form 15 - Service Certificate / Full and Final Statement', 'view' => 'gj-form-15-service', 'period' => 'employee'],
                 'gj-form-15-adult' => ['title' => 'Form 15 - Adult Register', 'view' => 'gj-form-15-adult', 'landscape' => true, 'size' => 'wide'],
                 'gj-form-16' => ['title' => 'Form 16 - Muster Roll', 'view' => 'gj-form-16', 'landscape' => true, 'size' => 'wide'],
-                'gj-form-17' => ['title' => 'Form 17 - Register of Wages', 'view' => 'form-17', 'landscape' => true, 'size' => 'wide'],
+                'gj-form-17' => ['title' => 'Form 17 - Register of Wages', 'view' => 'gj-form-17', 'landscape' => true, 'size' => 'xwide'],
                 'gj-form-18' => ['title' => 'Form 18 - Register of Leave with Wages', 'view' => 'gj-form-18-leave', 'period' => 'year', 'landscape' => true, 'size' => 'xwide'],
                 'gj-form-19' => ['title' => 'Form 19 - Wage Slip', 'view' => 'gj-form-19'],
                 'gj-form-20' => ['title' => 'Form 20 - Register of Deduction for Damages or Loss', 'view' => 'gj-form-20', 'landscape' => true, 'size' => 'mid'],
