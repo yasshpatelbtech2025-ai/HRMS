@@ -2,6 +2,7 @@
 
 namespace App\Services\Payroll;
 
+use App\Models\AttendanceDay;
 use App\Models\Firm;
 use App\Models\Payslip;
 use App\Models\SalarySheet;
@@ -58,6 +59,12 @@ class WageSheet
         $sum = fn (array $lines, \Closure $match) => round(collect($lines)->filter(fn ($l) => $match(explode(':', $l['key'])[0], $l))->sum('amount'), 2);
         $key = fn (string ...$keys) => fn (string $k) => in_array($k, $keys, true);
 
+        // Holiday work from the attendance sheet: a PH day with hours in the OT row, a PH marked worked, or 2PH.
+        $holidayDays = AttendanceDay::whereIn('employee_id', $payslips->pluck('employee_id'))
+            ->whereDate('work_date', '>=', $sheet->month)->whereDate('work_date', '<=', $sheet->month->endOfMonth())
+            ->where(fn ($q) => $q->where('holiday_worked', true)->orWhere('code', '2PH')->orWhere(fn ($q) => $q->where('code', 'PH')->where('ot_hours', '>', 0)))
+            ->get()->groupBy('employee_id');
+
         // Salary elements besides basic / HRA / conveyance that anyone on the sheet has (DA, special allowance, washing …).
         $bonusKeys = ['bonus', 'bonus_amount'];
         $extra = collect(config('employee.gross_salary_elements'))
@@ -80,15 +87,15 @@ class WageSheet
         $groups = [
             '' => ['Sr. No.', 'Emp Code', 'Employee Name', 'Department', 'Designation', 'D.O.J', 'Present Days', 'PH Taken', 'EL', 'Payable Day'],
             'Salary Structure' => [...array_map(fn ($e) => $name($e).$per, $elements), 'Bonus'.$per, 'Gross'.$per],
-            'Earnings' => [...array_map($name, $elements), 'Gross Salary', 'Bonus', 'Gross Salary With Advance', 'PF Gross', 'ESIC Gross'],
-            'OT' => ['OT Per Hours', 'OT', 'OT Amount'],
-            'PH' => ['PH Present', 'PH Wages'],
+            'Earnings' => [...array_map($name, $elements), 'Gross Salary', 'Adv Bonus', 'Gross Salary With Advance', 'PF Gross', 'ESIC Gross'],
+            'OT' => ['OT Per Hours', 'OT Hours', 'OT Earnings'],
+            'PH' => ['PH', 'PH OT', 'PH Wages'],
             'Deductions' => ['PF', 'PT', 'Employee ESIC (0.75%)', 'PF Adjustment', 'LWF', ...($hasOther ? ['Other Deductions'] : []), 'Total Deduction'],
             ' ' => ['Arrear', 'Net Payable', 'PF 13%', 'ESIC 3.25%', 'PF 13% Adjustment Claim in Invoice', 'CTC'],
             'Bank Details' => ['UAN', 'ESIC No', 'A/C No', 'IFSC Code', 'Bank Name', 'Contact No', 'Email ID', 'FIRST NAME', 'LAST NAME', 'NAME'],
         ];
 
-        $lines = $payslips->map(function (Payslip $p, int $i) use ($elements, $sum, $key, $bonusKeys, $isPfAdjustment, $otherDeduction, $hasOther) {
+        $lines = $payslips->map(function (Payslip $p, int $i) use ($holidayDays, $elements, $sum, $key, $bonusKeys, $isPfAdjustment, $otherDeduction, $hasOther) {
             $e = $p->employee;
             $a = $p->attendance;
             $isDaily = $p->pay_frequency === 'daily';
@@ -105,6 +112,16 @@ class WageSheet
             $gross = round(array_sum($earned) + $sum($p->earnings, $key('round_off')), 2);
             $ot = $sum($p->earnings, $key('overtime'));
             $otHours = (float) ($a['ot_hours'] ?? 0);
+            // PH: holidays worked (days); PH OT: the hours worked on them. Hours the payslip counted as overtime
+            // because the sheet marked the day PH with hours in the OT row come out of OT Hours.
+            $worked = $holidayDays[$e->id] ?? collect();
+            $phDays = (float) ($a['ph_days'] ?? 0) ?: (float) $worked->sum(fn (AttendanceDay $d) => $d->code === '2PH' ? 2 : 1);
+            if ((float) ($a['ph_hours'] ?? 0) > 0) {
+                $phOt = (float) $a['ph_hours'];
+            } else {
+                $phOt = (float) $worked->sum('ot_hours');
+                $otHours = max(0, round($otHours - $worked->where('code', 'PH')->where('holiday_worked', false)->sum('ot_hours'), 2));
+            }
             $basicDa = $rate('basic') + $rate('da');
             $otRate = $otHours > 0 && $ot > 0 ? $ot / $otHours : ($isDaily ? $basicDa : $basicDa / 26) / (float) ($e->daily_hour ?: 8) * 2;
             $ph = $sum($p->earnings, $key('ph_wages'));
@@ -121,7 +138,7 @@ class WageSheet
                 ...$earned, $gross, $bonus, round($gross + $bonus, 2), round($earned[0] + $sum($p->earnings, $key('da')), 2),
                 $esi > 0 ? round($earned[0] + $sum($p->earnings, $key('da')) + $ot + $ph, 2) : 0,
                 round($otRate, 2), $otHours, $ot,
-                (float) ($a['ph_days'] ?? $a['ph_hours'] ?? 0), $ph,
+                $phDays, $phOt, $ph,
                 $sum($p->deductions, $key('pf')), $sum($p->deductions, $key('pt')), $esi, $sum($p->deductions, $isPfAdjustment), $sum($p->deductions, $key('lwf')),
                 ...($hasOther ? [$sum($p->deductions, $otherDeduction)] : []), (float) $p->total_deductions,
                 $arrear, (float) $p->net_pay, $employerPf, $employerEsi, $employerOther ?: 0, round((float) $p->gross_earnings + (float) collect($p->employer)->sum('amount'), 2),
@@ -149,8 +166,8 @@ class WageSheet
 
         // Amount columns (shown with two decimals on the page): everything from the rates to CTC except the OT and PH day / hour counts.
         $otHoursColumn = $otRateColumn + 1;
-        $phPresentColumn = $otRateColumn + 3;
-        $money = array_values(array_diff(range($rateFrom, $detailsFrom - 1), [$otHoursColumn, $phPresentColumn]));
+        $phColumn = $otRateColumn + 3;
+        $money = array_values(array_diff(range($rateFrom, $detailsFrom - 1), [$otHoursColumn, $phColumn, $phColumn + 1]));
 
         return ['groups' => $groups, 'lines' => $lines, 'totals' => $totals, 'width' => $width, 'money' => $money];
     }

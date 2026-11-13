@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AttendanceDay;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Payslip;
@@ -32,6 +33,12 @@ class WageSheetTest extends TestCase
                 'gross_earnings' => $basic, 'total_deductions' => $pf, 'net_pay' => $basic - $pf,
             ]);
         }
+
+        // Haresh worked the 2 Oct holiday: the sheet marks it PH with 8 hours in the OT row, which the payslip counted as overtime.
+        $haresh = Employee::where('employee_code', 'SS1165')->first();
+        AttendanceDay::create(['company_id' => $company->id, 'employee_id' => $haresh->id, 'work_date' => '2026-10-02', 'code' => 'PH', 'ot_hours' => 8]);
+        $slip = Payslip::where('employee_id', $haresh->id)->first();
+        $slip->update(['attendance' => ['ot_hours' => 10] + $slip->attendance]);
 
         $this->get(route('payroll.chart', $sheet))->assertSee('Wage sheet (Excel)');
         $this->get(route('payroll.index'))->assertSee('Wage sheet');
@@ -74,6 +81,12 @@ class WageSheetTest extends TestCase
         $this->assertEquals(13897, $haresh['Basic']);
         $this->assertEquals(13897, $haresh['Gross Salary With Advance']);
         $this->assertEquals(133.63, $haresh['OT Per Hours']);
+        foreach (['Basic', 'HRA', 'Conveyance', 'Adv Bonus', 'Gross Salary', 'OT Hours', 'OT Earnings', 'PH', 'PH OT', 'PH Wages'] as $column) {
+            $this->assertContains($column, $headings);
+        }
+        $this->assertEquals(2, $haresh['OT Hours']);
+        $this->assertEquals(1, $haresh['PH']);
+        $this->assertEquals(8, $haresh['PH OT']);
         $this->assertEquals(1668, $haresh['PF']);
         $this->assertEquals(12229, $haresh['Net Payable']);
         $this->assertEquals(500, $haresh['PF 13%']);
