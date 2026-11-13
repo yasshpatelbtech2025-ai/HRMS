@@ -51,26 +51,41 @@ class WageSheetTest extends TestCase
         $reader->close();
         unlink($path);
 
-        $this->assertSame('Form 17 Wage Sheet', $rows[0][0]);
-        $this->assertSame('Rallis C44 - Direct', $rows[1][6]);
+        // Laid out as the Agrawal Metal 26-27 wage sheet.
+        $this->assertSame('Form 17 Register of Wages', $rows[0][0]);
+        $this->assertSame('CONTRACTOR NAME :', $rows[1][0]);
         $this->assertSame('October 2026', $rows[3][2]);
-        $at = collect($rows)->search(fn ($row) => ($row[0] ?? null) === 'Sr No');
+        $this->assertSame('Site Name:', $rows[4][0]);
+        $this->assertStringStartsWith('Rallis C44 - Direct, Plot No. C - 44', $rows[4][2]);
+        $this->assertContains('Salary Structure', $rows[4]);
+        $this->assertContains('Bank Details', $rows[4]);
+        $at = collect($rows)->search(fn ($row) => ($row[0] ?? null) === 'Sr. No.');
         $headings = $rows[$at];
+        $this->assertSame(['Sr. No.', 'Emp Code', 'Employee Name', 'Department', 'Designation', 'D.O.J', 'Present Days', 'PH Taken', 'EL', 'Payable Day',
+            'Basic Per Day', 'HRA Per Day', 'Conveyance Per Day', 'Bonus Per Day', 'Gross Per Day'], array_slice($headings, 0, 15));
         $haresh = array_combine($headings, $rows[$at + 1]);
-        $this->assertSame('SS1165', $haresh['Emp. Code']);
-        $this->assertEquals(26, $haresh['Paid days']);
-        $this->assertSame('Day', $haresh['Rate per']);
-        $this->assertEquals(534.5, $haresh['Basic + DA']);
-        $this->assertEquals(855.2, $haresh['Gross rate']);
-        $this->assertEquals(13897, $haresh['BASIC']);
+        $this->assertSame('SS1165', $haresh['Emp Code']);
+        $this->assertEquals(24, $haresh['Present Days']);
+        $this->assertEquals(2, $haresh['PH Taken']);
+        $this->assertEquals(26, $haresh['Payable Day']);
+        $this->assertEquals(534.5, $haresh['Basic Per Day']);
+        $this->assertEquals(320.7, $haresh['HRA Per Day']);
+        $this->assertEquals(855.2, $haresh['Gross Per Day']);
+        $this->assertEquals(13897, $haresh['Basic']);
+        $this->assertEquals(13897, $haresh['Gross Salary With Advance']);
+        $this->assertEquals(133.63, $haresh['OT Per Hours']);
+        $this->assertEquals(1668, $haresh['PF']);
         $this->assertEquals(12229, $haresh['Net Payable']);
+        $this->assertEquals(500, $haresh['PF 13%']);
         $this->assertEquals(14397, $haresh['CTC']);
-        $this->assertSame('123456789012', $haresh['Aadhar No']);
+        $this->assertSame('HARESH', $haresh['FIRST NAME']);
+        $this->assertSame('HARESH P', $haresh['NAME']);
 
         $total = array_combine($headings, $rows[$at + 3]);
-        $this->assertSame('Total', $total['Name']);
+        $this->assertSame('Total', $total['Employee Name']);
         $this->assertEquals(27259.5, $total['Gross Salary']);
         $this->assertEquals(3272, $total['PF']);
-        $this->assertEquals(52, $total['Paid days']);
+        $this->assertEquals(52, $total['Payable Day']);
+        $this->assertEmpty($total['Basic Per Day']);
     }
 }

@@ -18,71 +18,111 @@ use OpenSpout\Writer\XLSX\Options;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * A month's generated salary as the Form 17 wage sheet the sites are sent
- * (Excel): the firm and site on top, then per employee the attendance, wage
- * rates, earnings, deductions, net pay, employer cost (CTC) and the UAN, ESIC,
- * bank and Aadhar details, with a total row.
+ * A month's generated salary as the Form 17 Register of Wages the sites are
+ * sent (Excel), laid out as the Agrawal Metal 26-27 wage sheet: contractor,
+ * address, wage month and site on top; per employee the attendance, salary
+ * structure (rates), earnings, OT, PH, deductions, arrear, net payable,
+ * employer PF / ESIC and CTC, and the bank details; then a total row.
  */
 class WageSheet
 {
-    /** The row the column headings are on (group names on the row above). */
-    private const HEADING_ROW = 7;
+    /** The row the column headings are on (group names on the row above, beside the site name). */
+    private const HEADING_ROW = 6;
+
+    /** Earning keys with columns of their own; every other salary element gets one only when someone has it. */
+    private const MAIN = ['basic', 'hra', 'conveyance'];
 
     public static function download(SalarySheet $sheet): StreamedResponse
     {
-        $chart = SalaryChart::for($sheet);
-        $sheet->loadMissing('payslips.employee.salaryElements', 'payslips.employee.department', 'payslips.employee.subDepartment');
-        $rows = $chart['rows']->values();
-        $rates = $rows->map(fn ($row) => WageSlip::rates($row['payslip']));
-        $rateLabels = $rates->flatMap(fn ($r) => array_column($r['lines'], 'label'))->unique()->values()->all();
+        $sheet->load(['company', 'payslips.employee.position', 'payslips.employee.salaryElements', 'payslips.employee.department', 'payslips.employee.subDepartment']);
+        $payslips = $sheet->payslips->sortBy(fn (Payslip $p) => $p->employee->employee_code)->values();
 
-        // Group => column headings; each row below fills them in the same order.
+        $sum = fn (array $lines, \Closure $match) => round(collect($lines)->filter(fn ($l) => $match(explode(':', $l['key'])[0], $l))->sum('amount'), 2);
+        $key = fn (string ...$keys) => fn (string $k) => in_array($k, $keys, true);
+
+        // Salary elements besides basic / HRA / conveyance that anyone on the sheet has (DA, special allowance, washing …).
+        $bonusKeys = ['bonus', 'bonus_amount'];
+        $extra = collect(config('employee.gross_salary_elements'))
+            ->reject(fn ($e) => in_array($e, [...self::MAIN, ...$bonusKeys], true))
+            ->filter(fn ($e) => $payslips->contains(fn (Payslip $p) => $sum($p->earnings, $key($e)) > 0 || (float) ($p->employee->salaryElements->firstWhere('element', $e)?->{$p->pay_frequency === 'daily' ? 'daily' : 'monthly'} ?? 0) > 0))
+            ->values()->all();
+        $elements = [...self::MAIN, ...$extra];
+        $name = fn (string $e) => match ($e) { 'basic' => 'Basic', 'hra' => 'HRA', 'conveyance' => 'Conveyance', default => Str::headline(str_replace('_allowance', '', $e)) };
+
+        $daily = $payslips->every(fn (Payslip $p) => $p->pay_frequency === 'daily');
+        $monthly = $payslips->every(fn (Payslip $p) => $p->pay_frequency !== 'daily');
+        $per = $daily ? ' Per Day' : ($monthly ? ' Per Month' : ' Rate');
+
+        // Deductions without a column of their own (advance, loan, TDS, others) go in "Other Deductions" when anyone has one.
+        $known = ['pf', 'pt', 'esi', 'lwf'];
+        $isPfAdjustment = fn (string $k, array $l) => $k === 'vpf' || ($k === 'adjustment' && preg_match('/\bP\.?F\b/i', $l['label']));
+        $otherDeduction = fn (string $k, array $l) => ! in_array($k, $known, true) && ! $isPfAdjustment($k, $l);
+        $hasOther = $payslips->contains(fn (Payslip $p) => $sum($p->deductions, $otherDeduction) > 0);
+
         $groups = [
-            '' => ['Sr No', 'Name', 'Emp. Code', 'Department', 'Designation', 'DOJ'],
-            'Attendance' => ['Days in month', 'Present days', 'Week offs', 'Holidays', 'LOP', 'Paid days', 'OT hrs'],
-            'Salary Structure (rate)' => ['Rate per', ...$rateLabels, 'Bonus', 'Gross rate'],
-            'Earnings' => [...$chart['earnings'], 'Gross Salary'],
-            'Deductions' => [...$chart['deductions'], 'Total Deductions'],
-            'Net Payable' => ['Net Payable'],
-            'CTC' => [...$chart['employer'], 'CTC'],
-            'Employee details' => ['UAN', 'ESIC No', 'Bank A/C No', 'IFSC Code', 'Bank Name', 'Email ID', 'Contact No', 'Aadhar No'],
+            '' => ['Sr. No.', 'Emp Code', 'Employee Name', 'Department', 'Designation', 'D.O.J', 'Present Days', 'PH Taken', 'EL', 'Payable Day'],
+            'Salary Structure' => [...array_map(fn ($e) => $name($e).$per, $elements), 'Bonus'.$per, 'Gross'.$per],
+            'Earnings' => [...array_map($name, $elements), 'Gross Salary', 'Bonus', 'Gross Salary With Advance', 'PF Gross', 'ESIC Gross'],
+            'OT' => ['OT Per Hours', 'OT', 'OT Amount'],
+            'PH' => ['PH Present', 'PH Wages'],
+            'Deductions' => ['PF', 'PT', 'Employee ESIC (0.75%)', 'PF Adjustment', 'LWF', ...($hasOther ? ['Other Deductions'] : []), 'Total Deduction'],
+            ' ' => ['Arrear', 'Net Payable', 'PF 13%', 'ESIC 3.25%', 'PF 13% Adjustment Claim in Invoice', 'CTC'],
+            'Bank Details' => ['UAN', 'ESIC No', 'A/C No', 'IFSC Code', 'Bank Name', 'Contact No', 'Email ID', 'FIRST NAME', 'LAST NAME', 'NAME'],
         ];
 
-        $lines = $rows->map(function (array $row, int $i) use ($chart, $rates, $rateLabels) {
-            /** @var Payslip $p */
-            $p = $row['payslip'];
+        $lines = $payslips->map(function (Payslip $p, int $i) use ($elements, $sum, $key, $bonusKeys, $isPfAdjustment, $otherDeduction, $hasOther) {
             $e = $p->employee;
             $a = $p->attendance;
-            $rate = $rates[$i];
-            $byLabel = collect($rate['lines'])->pluck('amount', 'label');
-            $employer = array_sum($row['employer']);
+            $isDaily = $p->pay_frequency === 'daily';
+            $column = $isDaily ? 'daily' : 'monthly';
+            $rate = fn (string $el) => (float) ($e->salaryElements->firstWhere('element', $el)?->{$column} ?? 0)
+                ?: ($el === 'basic' && $isDaily ? (float) $e->daily_rate : 0.0);
+            $rates = array_map(fn ($el) => round($rate($el), 2), $elements);
+
+            $paid = (float) ($a['paid_days'] ?? 0);
+            $earned = array_map(fn ($el) => $sum($p->earnings, $key($el)), $elements);
+            $bonus = $sum($p->earnings, $key(...$bonusKeys));
+            $bonusRate = ($rate('bonus_amount') + $rate('basic') * (float) ($e->salaryElements->firstWhere('element', 'bonus')?->monthly ?? 0) / 100)
+                ?: ($bonus > 0 && $paid > 0 && $isDaily ? $bonus / $paid : 0);
+            $gross = round(array_sum($earned) + $sum($p->earnings, $key('round_off')), 2);
+            $ot = $sum($p->earnings, $key('overtime'));
+            $otHours = (float) ($a['ot_hours'] ?? 0);
+            $basicDa = $rate('basic') + $rate('da');
+            $otRate = $otHours > 0 && $ot > 0 ? $ot / $otHours : ($isDaily ? $basicDa : $basicDa / 26) / (float) ($e->daily_hour ?: 8) * 2;
+            $ph = $sum($p->earnings, $key('ph_wages'));
+            $esi = $sum($p->deductions, $key('esi'));
+            $employerPf = $sum($p->employer, $key('employer_eps', 'employer_epf', 'employer_pf_admin'));
+            $employerEsi = $sum($p->employer, $key('employer_esi'));
+            $employerOther = round((float) collect($p->employer)->sum('amount') - $employerPf - $employerEsi, 2);
+            $arrear = $sum($p->earnings, fn ($k) => $k === 'adjustment');
 
             return [
-                $i + 1, $e->full_name, $e->employee_code, $e->subDepartment?->name ?? $e->department?->name, $e->position?->name, $e->date_of_joining?->format('d-m-Y'),
-                $a['days_in_month'] ?? null, ($a['present'] ?? 0) + ($a['half_days'] ?? 0) / 2, $a['week_offs'] ?? 0, $a['holidays'] ?? 0,
-                ($a['lop'] ?? 0) + ($a['unpaid_leave'] ?? 0), $a['paid_days'] ?? 0, $a['ot_hours'] ?? 0,
-                $rate['per'] === __('per day') ? 'Day' : 'Month',
-                ...array_map(fn ($label) => isset($byLabel[$label]) ? round($byLabel[$label], 2) : null, $rateLabels),
-                round($rate['total'] - array_sum($byLabel->all()), 2) ?: null, round($rate['total'], 2),
-                ...array_map(fn ($l) => $row['earnings'][$l] ?? null, $chart['earnings']), $row['gross'],
-                ...array_map(fn ($l) => $row['deductions'][$l] ?? null, $chart['deductions']), $row['total_deductions'],
-                $row['net'],
-                ...array_map(fn ($l) => $row['employer'][$l] ?? null, $chart['employer']), round($row['gross'] + $employer, 2),
-                $e->uan_code, $e->ip_number, $e->account_number, $e->ifsc_code, $e->bank_name, $e->email, $e->phone, $e->aadhar_card_no,
+                $i + 1, $e->employee_code, $e->full_name, $e->subDepartment?->name ?? $e->department?->name, $e->position?->name, $e->date_of_joining?->format('d-m-Y'),
+                ($a['present'] ?? 0) + ($a['half_days'] ?? 0) / 2, (float) ($a['holidays'] ?? 0), (float) ($a['paid_leave'] ?? 0), $paid,
+                ...$rates, round($bonusRate, 2), round(array_sum($rates) + $bonusRate, 2),
+                ...$earned, $gross, $bonus, round($gross + $bonus, 2), round($earned[0] + $sum($p->earnings, $key('da')), 2),
+                $esi > 0 ? round($earned[0] + $sum($p->earnings, $key('da')) + $ot + $ph, 2) : 0,
+                round($otRate, 2), $otHours, $ot,
+                (float) ($a['ph_days'] ?? $a['ph_hours'] ?? 0), $ph,
+                $sum($p->deductions, $key('pf')), $sum($p->deductions, $key('pt')), $esi, $sum($p->deductions, $isPfAdjustment), $sum($p->deductions, $key('lwf')),
+                ...($hasOther ? [$sum($p->deductions, $otherDeduction)] : []), (float) $p->total_deductions,
+                $arrear, (float) $p->net_pay, $employerPf, $employerEsi, $employerOther ?: 0, round((float) $p->gross_earnings + (float) collect($p->employer)->sum('amount'), 2),
+                $e->uan_code, $e->ip_number, $e->account_number, $e->ifsc_code, $e->bank_name, $e->phone, $e->email,
+                Str::upper(trim($e->first_name.' '.$e->middle_name)), Str::upper((string) $e->last_name), Str::upper(trim($e->first_name.' '.$e->last_name)),
             ];
         });
 
-        // The total row: the sum of every number column except Sr No, the days in month and the rates.
+        // The total row: every number column except Sr. No., the rates, the OT rate and the bank details.
         $width = array_sum(array_map('count', $groups));
-        $noTotal = [0, 6];
-        $start = count($groups['']) + count($groups['Attendance']);
-        $noTotal = [...$noTotal, ...range($start, $start + count($groups['Salary Structure (rate)']) - 1)];
-        $detailsFrom = $width - count($groups['Employee details']);
-        $totals = array_map(function (int $col) use ($lines, $noTotal, $detailsFrom) {
-            if ($col === 1) {
+        $rateFrom = count($groups['']);
+        $rateTo = $rateFrom + count($groups['Salary Structure']) - 1;
+        $otRateColumn = $rateTo + count($groups['Earnings']) + 1;
+        $detailsFrom = $width - count($groups['Bank Details']);
+        $totals = array_map(function (int $col) use ($lines, $rateFrom, $rateTo, $otRateColumn, $detailsFrom) {
+            if ($col === 2) {
                 return __('Total');
             }
-            if (in_array($col, $noTotal, true) || $col >= $detailsFrom || $col < 6) {
+            if ($col < 6 || ($col >= $rateFrom && $col <= $rateTo) || $col === $otRateColumn || $col >= $detailsFrom) {
                 return null;
             }
 
@@ -91,8 +131,8 @@ class WageSheet
 
         $company = $sheet->company;
         $firm = Firm::query()->first();
-        $name = 'wage-sheet-'.$sheet->month->format('Y-m').'-'.Str::slug($company->establishment_name).'.xlsx';
-        Activity::record('exported', $sheet, $name);
+        $file = 'wage-sheet-'.$sheet->month->format('Y-m').'-'.Str::slug($company->establishment_name).'.xlsx';
+        Activity::record('exported', $sheet, $file);
 
         return response()->streamDownload(function () use ($groups, $lines, $totals, $company, $firm, $sheet, $width) {
             $bold = (new Style)->withFontBold(true);
@@ -103,31 +143,32 @@ class WageSheet
                 $options->mergeCells(0, 1, $width - 1, 1);
                 $col = 0;
                 foreach ($groups as $title => $columns) {
-                    if ($title !== '' && count($columns) > 1) {
+                    if (trim($title) !== '' && count($columns) > 1) {
                         $options->mergeCells($col, self::HEADING_ROW - 1, $col + count($columns) - 1, self::HEADING_ROW - 1);
                     }
                     $col += count($columns);
                 }
             });
             $writer->openToFile('php://output');
-            $writer->getCurrentSheet()->setName($sheet->month->format('M Y'));
+            $writer->getCurrentSheet()->setName($sheet->month->format('M y'));
             $writer->getCurrentSheet()->setSheetView((new SheetView)->withFreezeRow(self::HEADING_ROW + 1)->withFreezeColumn('D'));
 
             $text = fn (?string $value, ?Style $style = null) => new StringCell((string) $value, $style);
-            $site = collect([$company->address_line_1, $company->address_line_2, $company->village, $company->district, $company->state, $company->pin_code])->filter()->implode(', ');
-            $writer->addRow(new Row([$text(__('Form 17 Wage Sheet'), (new Style)->withFontBold(true)->withFontSize(14)->withCellAlignment(CellAlignment::CENTER))]));
-            $writer->addRow(new Row([$text(''), $text(__('Establishment:'), $bold), $text($firm?->establishment_name ?? ''), $text(''), $text(''), $text(__('Site name:'), $bold), $text($company->establishment_name)]));
-            $writer->addRow(new Row([$text(''), $text(__('Address:'), $bold), $text($firm?->address() ?? ''), $text(''), $text(''), $text(__('Site address:'), $bold), $text($site)]));
-            $writer->addRow(new Row([$text(''), $text(__('Wage period:'), $bold), $text($sheet->month->format('F Y')), $text(''), $text(''), $text(__('Status:'), $bold),
-                $text($sheet->isApproved() ? __('Approved :date', ['date' => $sheet->approved_at?->format('d-m-Y')]) : __('Draft — not approved yet'))]));
-            $writer->addRow(new Row([]));
+            $site = collect([$company->address_line_1, $company->address_line_2, $company->village, $company->city, $company->district, $company->state, $company->pincode])->filter()->unique()->implode(', ');
+            $writer->addRow(new Row([$text(__('Form 17 Register of Wages'), (new Style)->withFontBold(true)->withFontSize(14)->withCellAlignment(CellAlignment::CENTER))]));
+            $writer->addRow(new Row([$text(__('CONTRACTOR NAME :'), $bold), $text(''), $text($firm?->establishment_name ?? '')]));
+            $writer->addRow(new Row([$text(__('ADDRESS :'), $bold), $text(''), $text($firm?->address() ?? '')]));
+            $writer->addRow(new Row([$text(__('WAGE MONTH :'), $bold), $text(''), $text($sheet->month->format('F Y'))]));
 
+            // Site name on the left of the group row, the group names over their columns.
             $groupRow = [];
             foreach ($groups as $title => $columns) {
                 foreach ($columns as $i => $_) {
-                    $groupRow[] = $text($i === 0 ? $title : '', $title === '' ? null : $group);
+                    $groupRow[] = $text($i === 0 ? trim($title) : '', trim($title) === '' ? null : $group);
                 }
             }
+            $groupRow[0] = $text(__('Site Name:'), $bold);
+            $groupRow[2] = $text($company->establishment_name.($site ? ', '.$site : ''));
             $writer->addRow(new Row($groupRow));
             $writer->addRow(new Row(array_map(fn ($h) => $text($h, $head), array_merge(...array_values($groups))), 45));
 
@@ -138,6 +179,6 @@ class WageSheet
             $writer->addRow(new Row(array_map(fn ($v) => $cell($v, $bold), $totals)));
 
             $writer->close();
-        }, $name, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+        }, $file, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 }
