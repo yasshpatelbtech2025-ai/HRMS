@@ -69,15 +69,18 @@ class FirmController extends Controller
             'mail_protocol' => $text, 'mail_host' => $text, 'mail_port' => ['nullable', 'integer', 'between:1,65535'],
             'mail_username' => ['nullable', 'string', 'max:255'], 'mail_password' => ['nullable', 'string', 'max:255'],
             'mail_type' => ['required', Rule::in(['html', 'text'])],
+            'mail_accounts' => ['nullable', 'array:'.implode(',', array_keys(Firm::MAIL_PURPOSES))],
+            'mail_accounts.*.username' => ['nullable', 'email', 'max:255'], 'mail_accounts.*.password' => ['nullable', 'string', 'max:255'],
         ] + $person->mapWithKeys(fn ($rules, $f) => ["owners.*.{$f}" => $rules, "factory_manager.{$f}" => $rules])->all(), [], [
             'pan' => 'PAN', 'pin_code' => 'PIN code', 'owners.*.pan' => 'owner PAN', 'owners.*.email' => 'owner email',
+            'mail_accounts.joiners.username' => 'new joiners email', 'mail_accounts.payslips.username' => 'payslips email',
         ]);
 
         $firm = Firm::current();
         $clean = fn (?array $person) => collect($person ?? [])->only([...array_keys(Firm::PERSON_FIELDS), 'is_primary', 'is_factory_manager'])
             ->map(fn ($v) => is_string($v) ? trim($v) : $v)->filter(fn ($v) => $v !== null && $v !== '')->all();
 
-        $firm->fill(collect($data)->except(['logo', 'stamp', 'signature', 'stamp_signature', 'owners', 'factory_manager', 'mail_password'])->all());
+        $firm->fill(collect($data)->except(['logo', 'stamp', 'signature', 'stamp_signature', 'owners', 'factory_manager', 'mail_password', 'mail_accounts'])->all());
         $firm->pan = filled($data['pan'] ?? null) ? strtoupper($data['pan']) : null;
         $firm->is_factory_registered = $request->boolean('is_factory_registered');
         $firm->owners = collect($data['owners'] ?? [])->map($clean)->filter(fn ($o) => ($o['first_name'] ?? '') !== '' || ($o['last_name'] ?? '') !== '')->values()->all();
@@ -85,6 +88,14 @@ class FirmController extends Controller
         if (filled($data['mail_password'] ?? null)) {
             $firm->mail_password = $data['mail_password']; // left blank: keep the saved one
         }
+        // Each purpose's own account: an email (blank: send from the main account) and its password (blank: keep the saved one).
+        $firm->mail_accounts = collect(Firm::MAIL_PURPOSES)->keys()->mapWithKeys(function ($purpose) use ($data, $firm) {
+            $username = trim((string) ($data['mail_accounts'][$purpose]['username'] ?? ''));
+            $password = $data['mail_accounts'][$purpose]['password'] ?? null;
+            $saved = $firm->mailAccount($purpose);
+
+            return $username === '' ? [] : [$purpose => array_filter(['username' => $username, 'password' => filled($password) ? $password : $saved['password'] ?? null])];
+        })->all() ?: null;
 
         $disk = Storage::disk(config('filesystems.employee_files'));
         foreach (self::IMAGES as $field => [$column]) {
@@ -121,16 +132,19 @@ class FirmController extends Controller
         if (! $firm?->mailConfig()) {
             return back()->with('error', __('Save the mail setup (host, user and password) first.'));
         }
+        // The main account, or a purpose's own one.
+        $purpose = array_key_exists((string) $request->input('purpose'), Firm::MAIL_PURPOSES) ? $request->input('purpose') : null;
+        $config = $firm->mailConfig($purpose);
 
         try {
-            config(['mail.mailers.firm-test' => $firm->mailConfig()]);
-            Mail::mailer('firm-test')->raw(__('This is a test email from the HRMS mail setup of :firm.', ['firm' => $firm->establishment_name]), function ($message) use ($request, $firm) {
-                $message->to($request->user()->email)->from($firm->mail_username, $firm->establishment_name)->subject(__('HRMS mail setup test'));
+            config(['mail.mailers.firm-test' => $config]);
+            Mail::mailer('firm-test')->raw(__('This is a test email from the HRMS mail setup of :firm, sent from :from.', ['firm' => $firm->establishment_name, 'from' => $config['username']]), function ($message) use ($request, $firm, $config) {
+                $message->to($request->user()->email)->from($config['username'], $firm->establishment_name)->subject(__('HRMS mail setup test'));
             });
         } catch (Throwable $e) {
             return back()->with('error', __('The test email could not be sent: :reason', ['reason' => Str::limit($e->getMessage(), 200)]));
         }
 
-        return back()->with('status', __('Test email sent to :email.', ['email' => $request->user()->email]));
+        return back()->with('status', __('Test email sent from :from to :email.', ['from' => $config['username'], 'email' => $request->user()->email]));
     }
 }

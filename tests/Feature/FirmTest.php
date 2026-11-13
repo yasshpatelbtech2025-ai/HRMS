@@ -71,7 +71,7 @@ class FirmTest extends TestCase
         // A blank password keeps the saved one; the page shows saved values.
         $this->put(route('company.firm.update'), $this->details(['mail_password' => '', 'establishment_name' => 'Srympex']))->assertSessionHasNoErrors();
         $this->assertSame('app-pass-123', $firm->fresh()->mail_password);
-        $this->get(route('company.firm'))->assertSee('value="Srympex"', false)->assertSee('Saved — leave blank to keep')->assertSee('Jatin')->assertSee('Send test email to asha@example.com');
+        $this->get(route('company.firm'))->assertSee('value="Srympex"', false)->assertSee('Saved — leave blank to keep')->assertSee('Jatin')->assertSee('send a test email to asha@example.com from')->assertSee('Main account');
         $this->assertSame(['transport' => 'smtp', 'scheme' => 'smtps', 'host' => 'smtp.gmail.com', 'port' => 465, 'username' => 'hr@example.com', 'password' => 'app-pass-123'], $firm->fresh()->mailConfig());
     }
 
@@ -85,5 +85,34 @@ class FirmTest extends TestCase
     public function test_test_email_needs_a_saved_mail_setup(): void
     {
         $this->post(route('company.firm.test-mail'))->assertSessionHas('error', 'Save the mail setup (host, user and password) first.');
+    }
+
+    public function test_payslips_and_new_joiners_can_send_from_their_own_accounts(): void
+    {
+        $this->put(route('company.firm.update'), $this->details(['mail_accounts' => [
+            'payslips' => ['username' => 'payslip@example.com', 'password' => 'payslip-pass'],
+            'joiners' => ['username' => '', 'password' => ''],
+        ]]))->assertSessionHasNoErrors();
+
+        $firm = Firm::sole();
+        $this->assertSame(['payslips' => ['username' => 'payslip@example.com', 'password' => 'payslip-pass']], $firm->mail_accounts);
+        $this->assertStringNotContainsString('payslip-pass', DB::table('firms')->value('mail_accounts'));
+        // Same server, the payslip account's login; new joiners send from the main account.
+        $this->assertSame(['smtp.gmail.com', 'payslip@example.com', 'payslip-pass'], array_values(array_intersect_key($firm->mailConfig('payslips'), array_flip(['host', 'username', 'password']))));
+        $this->assertSame('hr@example.com', $firm->mailConfig('joiners')['username']);
+
+        // A blank password keeps the saved one; a blank email goes back to the main account.
+        $this->put(route('company.firm.update'), $this->details(['mail_accounts' => ['payslips' => ['username' => 'payslip@example.com', 'password' => '']]]));
+        $this->assertSame('payslip-pass', $firm->fresh()->mailAccount('payslips')['password']);
+        $this->get(route('company.firm'))->assertSee('Separate sending accounts')->assertSee('value="payslip@example.com"', false)
+            ->assertSee('name="purpose" value="payslips"', false)->assertDontSee('name="purpose" value="joiners"', false);
+
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->post(route('company.firm.test-mail'), ['purpose' => 'payslips'])->assertSessionHas('status', 'Test email sent from payslip@example.com to asha@example.com.');
+
+        $this->put(route('company.firm.update'), $this->details(['mail_accounts' => ['payslips' => ['username' => '']]]));
+        $this->assertNull($firm->fresh()->mail_accounts);
+        $this->put(route('company.firm.update'), $this->details(['mail_accounts' => ['payslips' => ['username' => 'not-an-email']]]))
+            ->assertSessionHasErrors(['mail_accounts.payslips.username' => 'The payslips email field must be a valid email address.']);
     }
 }

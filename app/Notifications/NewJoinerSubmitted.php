@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\JoiningForm;
+use App\Support\FirmMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -29,6 +30,7 @@ class NewJoinerSubmitted extends Notification implements ShouldQueue
         $pending = JoiningForm::pending()->count();
 
         return (new MailMessage)
+            ->mailer(FirmMail::mailer('joiners'))
             ->subject(__('New joiner: :name', ['name' => $this->form->full_name]))
             ->line(__(':name has filled in the joining form and is waiting for approval.', ['name' => $this->form->full_name]))
             ->line(__('Phone: :phone · Email: :email', ['phone' => $this->form->phone, 'email' => $this->form->email]))

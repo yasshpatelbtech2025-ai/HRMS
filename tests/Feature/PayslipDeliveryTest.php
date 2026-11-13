@@ -121,4 +121,18 @@ class PayslipDeliveryTest extends TestCase
         $this->assertSame('nagendra@example.com', $payslip->fresh()->emailed_to);
         $this->get(route('payroll.salaries', ['salary_month' => '2026-10']))->assertSee('Emailed '.now()->format('d M Y'))->assertSee('Email again');
     }
+
+    public function test_payslips_go_out_through_the_payslips_account_when_there_is_one(): void
+    {
+        Mail::fake();
+        $this->approve();
+        $payslip = $this->payslip(['email' => 'nagendra@example.com']);
+
+        (new SendPayslip($payslip))->handle();
+        Mail::assertSent(PayslipMail::class, fn (PayslipMail $mail) => $mail->mailer === null);
+
+        config(['mail.mailers.payslips' => ['transport' => 'array', 'from' => ['address' => 'payslip@example.com', 'name' => 'Srympex']]]);
+        (new SendPayslip($payslip))->handle();
+        Mail::assertSent(PayslipMail::class, fn (PayslipMail $mail) => $mail->mailer === 'payslips');
+    }
 }

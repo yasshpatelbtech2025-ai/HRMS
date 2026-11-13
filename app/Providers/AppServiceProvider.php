@@ -88,7 +88,8 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Send email through the SMTP account set in Company › Firm › Mail setup,
      * when there is one (cached encrypted - it holds the SMTP password;
-     * cleared when the firm is saved).
+     * cleared when the firm is saved). New joiner and payslip mail each get a
+     * mailer of their own (FirmMail), from their own account when one is set.
      */
     private function useFirmMailAccount(): void
     {
@@ -101,7 +102,13 @@ class AppServiceProvider extends ServiceProvider
                 $firm = Firm::query()->first();
                 $smtp = $firm?->mailConfig();
 
-                return $smtp ? Crypt::encrypt(['smtp' => $smtp, 'from' => ['address' => $firm->mail_username, 'name' => $firm->establishment_name]]) : false;
+                if (! $smtp) {
+                    return false;
+                }
+                $purposes = collect(Firm::MAIL_PURPOSES)->keys()->mapWithKeys(fn ($purpose) => [$purpose => $firm->mailConfig($purpose)
+                    + ['from' => ['address' => $firm->mailConfig($purpose)['username'], 'name' => $firm->establishment_name]]]);
+
+                return Crypt::encrypt(['smtp' => $smtp, 'from' => ['address' => $firm->mail_username, 'name' => $firm->establishment_name], 'purposes' => $purposes->all()]);
             });
             $mail = $mail ? Crypt::decrypt($mail) : null;
         } catch (Throwable) {
@@ -110,6 +117,9 @@ class AppServiceProvider extends ServiceProvider
 
         if ($mail) {
             config(['mail.default' => 'smtp', 'mail.mailers.smtp' => $mail['smtp'], 'mail.from' => $mail['from']]);
+            foreach ($mail['purposes'] ?? [] as $purpose => $mailer) {
+                config(["mail.mailers.{$purpose}" => $mailer]);
+            }
         }
     }
 }

@@ -162,7 +162,7 @@
             {{-- 3. Mail setup --}}
             <section x-show="step === 3" class="space-y-6 px-5 py-5" @if ($step !== 3) style="display: none;" @endif>
                 <h3 class="text-lg font-semibold text-gray-900">{{ __('Mail setup') }}</h3>
-                <p class="text-sm text-gray-600">{{ __('The email account the HRMS sends from (password reset and other mail). For Gmail use host smtp.gmail.com, port 465 and an app password (Google Account › Security › App passwords).') }}</p>
+                <p class="text-sm text-gray-600">{{ __('The main email account the HRMS sends from (password reset and other mail). For Gmail use host smtp.gmail.com, port 465 and an app password (Google Account › Security › App passwords).') }}</p>
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <div><label class="{{ $label }}" for="mail_protocol">{{ __('Protocol') }}</label>
                         <input id="mail_protocol" name="mail_protocol" value="{{ $val('mail_protocol') ?? 'SMTP' }}" class="{{ $input }}"></div>
@@ -180,10 +180,37 @@
                             <option value="text" @selected($val('mail_type') === 'text')>Text</option>
                         </select></div>
                 </div>
+
+                {{-- Some mail can go out from an account of its own, on the same mail server. --}}
+                <div>
+                    <h4 class="text-base font-semibold text-gray-900">{{ __('Separate sending accounts') }}</h4>
+                    <p class="text-sm text-gray-600">{{ __('Optional. Each sends from its own email on the same SMTP host and port as above; left blank, it sends from the main account.') }}</p>
+                    <div class="mt-3 space-y-3">
+                        @foreach (\App\Models\Firm::MAIL_PURPOSES as $purpose => $title)
+                            @php $account = $firm->mailAccount($purpose); @endphp
+                            <div class="grid items-end gap-4 sm:grid-cols-[10rem_1fr_1fr]">
+                                <p class="text-sm font-medium text-gray-800 sm:pb-2">{{ __($title) }}</p>
+                                <div><label class="{{ $label }}" for="mail_accounts_{{ $purpose }}_username">{{ __('Email') }}</label>
+                                    <input id="mail_accounts_{{ $purpose }}_username" name="mail_accounts[{{ $purpose }}][username]" type="email" autocomplete="off"
+                                           value="{{ old('mail_accounts.'.$purpose.'.username', $account['username'] ?? '') }}" placeholder="{{ $purpose === 'payslips' ? 'payslip@example.com' : 'newjoinee@example.com' }}" class="{{ $input }}">
+                                    <x-input-error :messages="$errors->get('mail_accounts.'.$purpose.'.username')" class="mt-1" /></div>
+                                <div><label class="{{ $label }}" for="mail_accounts_{{ $purpose }}_password">{{ __('Password') }}</label>
+                                    <input id="mail_accounts_{{ $purpose }}_password" name="mail_accounts[{{ $purpose }}][password]" type="password" autocomplete="new-password"
+                                           placeholder="{{ filled($account['password'] ?? null) ? __('Saved — leave blank to keep') : '' }}" class="{{ $input }}"></div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+
                 @if ($firm->mailConfig())
                     <div class="flex flex-wrap items-center gap-3 rounded-md bg-gray-50 px-4 py-3 text-sm text-gray-700">
-                        {{ __('Check the saved settings work:') }}
-                        <button type="submit" form="test-mail" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100">{{ __('Send test email to :email', ['email' => auth()->user()->email]) }}</button>
+                        {{ __('Check the saved settings work: send a test email to :email from', ['email' => auth()->user()->email]) }}
+                        <button type="submit" form="test-mail" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100">{{ __('Main account') }}</button>
+                        @foreach (\App\Models\Firm::MAIL_PURPOSES as $purpose => $title)
+                            @if ($firm->mailAccount($purpose))
+                                <button type="submit" form="test-mail" name="purpose" value="{{ $purpose }}" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100">{{ __($title) }}</button>
+                            @endif
+                        @endforeach
                     </div>
                 @endif
             </section>

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Mail\PayslipMail;
 use App\Models\Payslip;
+use App\Support\FirmMail;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Mail;
@@ -31,7 +32,8 @@ class SendPayslip implements ShouldQueue
             return;
         }
 
-        Mail::to($email, $payslip->employee->full_name)->send(new PayslipMail($payslip));
+        // From the payslips account when one is set (Company › Firm › Mail setup).
+        Mail::mailer(FirmMail::mailer('payslips'))->to($email, $payslip->employee->full_name)->send(new PayslipMail($payslip));
         $payslip->forceFill(['emailed_at' => now(), 'emailed_to' => $email])->saveQuietly();
     }
 }
