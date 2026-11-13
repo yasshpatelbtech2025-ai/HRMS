@@ -19,6 +19,8 @@ return [
     'admin_only' => [
         'company.firm*', 'company.id-card-formats*', 'company.devices', 'company.user-access*', 'company.store', 'company.update',
         'company.destroy', 'configs.recently-deleted', 'recently-deleted.*', 'configs.activity-log*', 'invoice*',
+        // Every employee's details with Aadhar, PAN and bank numbers in full.
+        'employees.export-full',
         // The holiday master list is shared by every company.
         'attendance.leave.holiday-list.store', 'attendance.leave.holiday-list.update',
     ],

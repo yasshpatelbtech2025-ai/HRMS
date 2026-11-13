@@ -123,6 +123,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::get('create', 'create')->name('employees.create');
             Route::post('/', 'store')->name('employees.store');
             Route::get('export/{format}', 'export')->name('employees.export');
+            Route::get('export-full', 'exportFull')->name('employees.export-full');
             Route::post('bulk', 'bulk')->name('employees.bulk');
             Route::post('columns', 'toggleColumn')->name('employees.columns');
         });

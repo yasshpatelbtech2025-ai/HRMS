@@ -16,6 +16,7 @@ use App\Models\JoiningForm;
 use App\Models\Position;
 use App\Models\Shift;
 use App\Models\SubDepartment;
+use App\Support\EmployeeFullExport;
 use App\Support\TableExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -220,6 +221,21 @@ class EmployeeController extends Controller
                 $e->subDepartment?->name ?? $e->department?->name, $e->status->label(),
             ]),
         );
+    }
+
+    /**
+     * Everything on the employees' profiles, numbers in full, a sheet per company:
+     * the selected rows, or everyone the filters show (EmployeeFullExport).
+     */
+    public function exportFull(Request $request): StreamedResponse|RedirectResponse
+    {
+        $ids = array_filter((array) $request->query('ids'), 'is_string');
+        $employees = $ids ? Employee::whereIn('uuid', $ids)->get() : $this->filtered($request, Employee::current())->get();
+        if ($employees->isEmpty()) {
+            return back()->with('error', __('No employees to download.'));
+        }
+
+        return EmployeeFullExport::download($employees);
     }
 
     /**
