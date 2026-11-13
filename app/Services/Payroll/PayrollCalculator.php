@@ -162,6 +162,11 @@ class PayrollCalculator
         // sheet that day is overtime besides; hours punched on a holiday are the holiday's work.
         $holidayOtHours = round(($daily ? $workedHolidays->whereNull('mark') : $workedHolidays)->sum('ot'), 2);
         $holidayDaysWorked = $workedHolidays->sum(fn ($d) => $d['status'] === 'HD' ? 0.5 : 1);
+        // Monthly staff: hours in the attendance sheet's OT row on a day marked PH are hours worked on the
+        // holiday, paid as PH present wages on top of the paid holiday.
+        if (! $daily) {
+            $holidayOtHours = round($holidayOtHours + $days->where('status', 'PH')->sum('ot'), 2);
+        }
         $hoursWorked = round($days->sum('hours'), 2);
         $paysOffDays = $employee->pay_frequency === 'monthly' || ($shift?->pay_daily_rate_on_wo_ph ?? false);
         // A holiday worked is paid as the company says (Configs › Payroll): the present day and PH present
@@ -251,7 +256,7 @@ class PayrollCalculator
                 $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)",
                     $otHours * $this->hourlyRate($employee, $basis($shift->ot_effect_on ?? 'basic'), self::WORKING_DAYS) * $multiplier($shift->ot_rate ?? 'double'));
             }
-        } elseif ($otHours > 0 && $shift) {
+        } elseif ($otHours > 0) {
             $regular = $otHours - $holidayOtHours;
 
             if ($register) {
@@ -260,16 +265,16 @@ class PayrollCalculator
                 $perHour = fn (string $on, string $rate) => $whole($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
                 // Paid as two present days, the hours on a holiday are its work.
                 if ($holidayOtHours > 0 && ! $twoPresents) {
-                    $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", $whole($holidayOtHours * $perHour($shift->ph_ot_effect_on, $shift->ph_ot_rate)));
+                    $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", $whole($holidayOtHours * $perHour($shift->ph_ot_effect_on ?? 'basic', $shift->ph_ot_rate ?? 'double')));
                 }
                 if ($regular > 0) {
-                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", $whole($regular * $perHour($shift->ot_effect_on, $shift->ot_rate)));
+                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", $whole($regular * $perHour($shift->ot_effect_on ?? 'basic', $shift->ot_rate ?? 'double')));
                 }
                 $otHours = $regular;
             } else {
                 $perHour = fn (string $on) => $this->hourlyRate($employee, $basis($on), $daysInMonth);
-                $otPay = $regular * $perHour($shift->ot_effect_on) * $multiplier($shift->ot_rate)
-                    + ($twoPresents ? 0 : $holidayOtHours * $perHour($shift->ph_ot_effect_on) * $multiplier($shift->ph_ot_rate));
+                $otPay = $regular * $perHour($shift->ot_effect_on ?? 'basic') * $multiplier($shift->ot_rate ?? 'double')
+                    + ($twoPresents ? 0 : $holidayOtHours * $perHour($shift->ph_ot_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
                 $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)", $otPay);
             }
         }

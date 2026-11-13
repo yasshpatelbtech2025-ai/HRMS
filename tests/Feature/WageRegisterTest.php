@@ -175,6 +175,24 @@ class WageRegisterTest extends TestCase
         $this->assertEquals(1000, $this->amount($result['earnings'], 'ph_wages'));
     }
 
+    public function test_overtime_from_the_attendance_is_paid_without_a_shift(): void
+    {
+        // No shift: the attendance sheet's hours are paid at double the basic rate (₹125 an hour here).
+        $employee = $this->employee('Helper', 501.50, ['basic' => 13039]);
+        $employee->update(['shift_id' => null]);
+        $attendance = $this->attendance();
+        $attendance['days']['2026-09-16']['ot'] = 3.0;
+        // A day the sheet marks PH with 8 hours in the OT row: worked on the holiday.
+        $attendance['days']['2026-09-22'] = ['status' => 'PH', 'leavePaid' => false, 'holiday' => 'Holiday', 'hours' => 0.0, 'ot' => 8.0];
+
+        $result = $this->calculate($employee->fresh(['shift', 'salaryElements', 'position']), $attendance);
+
+        $this->assertEquals(3, $result['attendance']['ot_hours']);
+        $this->assertEquals(16, $result['attendance']['ph_hours']);
+        $this->assertEquals(375, $this->amount($result['earnings'], 'overtime'), '3 hrs × ₹125');
+        $this->assertEquals(2000, $this->amount($result['earnings'], 'ph_wages'), '16 holiday hrs × ₹125');
+    }
+
     public function test_esi_stops_above_21000_basic_and_bonus_falls_back_to_basic(): void
     {
         $employee = $this->employee('Manager', 0, ['basic' => 22000]);
