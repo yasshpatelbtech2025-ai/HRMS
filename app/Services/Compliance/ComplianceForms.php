@@ -55,7 +55,7 @@ class ComplianceForms
         ];
 
         // The Gujarat and MP sets (config compliance.acts, state forms).
-        if (str_starts_with($view, 'gj-') || str_starts_with($view, 'mp-')) {
+        if (str_starts_with($view, 'gj-') || str_starts_with($view, 'mp-') || str_starts_with($view, 'lc-')) {
             return $base + $this->state($view, $company, $request);
         }
 
@@ -551,17 +551,18 @@ class ComplianceForms
                 'father' => $e->employee ? self::guardian($e->employee) : null, 'designation' => $e->employee?->position?->name, 'gender' => $e->employee?->gender?->label()]);
 
         return match ($view) {
-            'gj-form-15-service', 'mp-form-xv' => $this->employeePicker($company, $request, $view) + ['month' => $month],
+            'gj-form-15-service', 'mp-form-xv', 'lc-appointment', 'lc-form-27' => $this->employeePicker($company, $request, $view) + ['month' => $month],
             'mp-form-32' => $this->accidents($company, $request),
             'gj-form-13', 'mp-form-xiii' => $this->staff->for($company, $month, everyone: true),
             'gj-form-20', 'mp-form-ii' => $this->staff->for($company, $month) + ['items' => $entryRows('form-20'), 'employeeOptions' => $this->employedIn($company, $month)],
             'gj-form-21', 'mp-form-i' => $this->staff->for($company, $month) + ['items' => $entryRows('form-21'), 'employeeOptions' => $this->employedIn($company, $month)],
             'gj-form-c-advance', 'gj-form-c-damage', 'gj-form-c-fine', 'gj-form-c-recovery' => $this->staff->for($company, $month) + $this->recoveries($company, $month, $entryRows, substr($view, 10)),
             // Form 1 lists each employee's fines and damage deductions of the month beside their wages.
-            'gj-form-1' => $this->staff->for($company, $month) + ['fines' => $entryRows('form-21', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-21' || ($r['type'] ?? '') === 'Fines'))->groupBy(fn ($r) => $r['employee']?->id),
+            'gj-form-1', 'lc-form-1', 'lc-form-13' => $this->staff->for($company, $month) + ['fines' => $entryRows('form-21', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-21' || ($r['type'] ?? '') === 'Fines'))->groupBy(fn ($r) => $r['employee']?->id),
                 'damages' => $entryRows('form-20', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-20' || in_array($r['type'] ?? '', ['Damage', 'Loss'], true)))->groupBy(fn ($r) => $r['employee']?->id)],
             'gj-form-22', 'mp-form-xxii' => $this->staff->for($company, $month) + ['advances' => $this->advances($company, $month)['advances']],
             'gj-form-18-leave' => $this->leaveYear($company, $request),
+            'lc-form-19', 'lc-form-20' => $this->leaveLedger($this->leaveYear($company, $request)),
             'gj-form-6' => $this->staff->for($company, $month) + $this->esicPeriod($company, $month),
             default => $this->staff->for($company, $month),
         };
@@ -604,6 +605,44 @@ class ComplianceForms
             'months' => collect(range(1, 12))->map(fn ($m) => CarbonImmutable::create($year, $m, 1)),
             'leaveSlips' => $payslips->map(fn ($slips) => $slips->keyBy(fn (Payslip $p) => (int) $p->month->format('n'))),
         ];
+    }
+
+    /**
+     * Labour code Form 19 / 20: each employee's leave month by month for the calendar year, from the
+     * payslips: days worked, leave with wages enjoyed, leave earned (1 day per 20 days worked) and the
+     * running balance, which carries from month to month.
+     *
+     * @param  array<string, mixed>  $data  leaveYear()'s data
+     * @return array<string, mixed>
+     */
+    private function leaveLedger(array $data): array
+    {
+        $data['leave'] = $data['rows']->mapWithKeys(function (array $r) use ($data) {
+            $slips = $data['leaveSlips'][$r['employee']->id] ?? collect();
+            $balance = 0.0;
+            $lines = $data['months']->map(function (CarbonImmutable $m) use ($slips, &$balance) {
+                $a = $slips->get((int) $m->format('n'))?->attendance;
+                if (! $a) {
+                    return ['month' => $m, 'due' => null, 'worked' => null, 'enjoyed' => null, 'earned' => null, 'balance' => null];
+                }
+                $worked = $a['present'] + $a['half_days'] / 2;
+                $enjoyed = (float) ($a['paid_leave'] ?? 0);
+                $earned = round($worked / 20, 2);
+                $due = $balance;
+                $balance = round($balance + $earned - $enjoyed, 2);
+
+                return ['month' => $m, 'due' => $due, 'worked' => $worked, 'enjoyed' => $enjoyed, 'earned' => $earned, 'balance' => $balance];
+            });
+            $worked = $lines->whereNotNull('worked');
+
+            return [$r['employee']->id => [
+                'lines' => $lines, 'worked' => $worked->sum('worked'), 'enjoyed' => $worked->sum('enjoyed'), 'earned' => $worked->sum('earned'), 'balance' => $balance,
+                'from' => $worked->first()['month'] ?? null, 'to' => isset($worked->last()['month']) ? $worked->last()['month']->endOfMonth() : null,
+                'rate' => $r['rate_per'] === 'Daily' ? $r['rate_basic_da'] : round($r['rate_basic_da'] / 26, 2),
+            ]];
+        });
+
+        return $data;
     }
 
     /**

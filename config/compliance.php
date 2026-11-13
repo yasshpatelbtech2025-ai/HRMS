@@ -49,6 +49,24 @@ return [
                 'gj-form-5-wageslip' => ['title' => 'Form 5 - Wage Slip', 'view' => 'gj-form-5-wageslip'],
             ],
         ],
+        // The forms under the new labour codes (New_Labour_code_forms_GRASIM_sep.xlsx, November 2026).
+        'labour-code' => [
+            'label' => 'NEW LABOUR CODE FORMS',
+            'title' => 'NEW LABOUR CODE FORMS',
+            'forms' => [
+                'lc-form-1' => ['title' => 'Form 1 - Register of Wages, Overtime, Fine, Deduction for Damage and Loss', 'view' => 'lc-form-1', 'landscape' => true, 'size' => 'xwide'],
+                'lc-form-4' => ['title' => 'Form IV - Employee Register', 'view' => 'lc-form-4', 'landscape' => true, 'size' => 'xwide'],
+                'lc-form-5' => ['title' => 'Form V - Wage Slip', 'view' => 'lc-form-5'],
+                'lc-form-13' => ['title' => 'Form 13 - Register of Workers, Wages, Overtime, Fine, Deduction for Damage/Loss', 'view' => 'lc-form-13', 'landscape' => true, 'size' => 'xwide'],
+                'lc-form-14' => ['title' => 'Form 14 - Attendance Register (Muster Roll)', 'view' => 'lc-form-14', 'landscape' => true, 'size' => 'wide'],
+                'lc-form-17' => ['title' => 'Form 17 - Register of Adult Workers', 'view' => 'lc-form-17', 'landscape' => true, 'size' => 'wide'],
+                'lc-form-18' => ['title' => 'Form 18 - Identity Card', 'view' => 'lc-form-18'],
+                'lc-form-19' => ['title' => 'Form 19 - Register for Leave with Wages', 'view' => 'lc-form-19', 'period' => 'year', 'landscape' => true, 'size' => 'xwide'],
+                'lc-form-20' => ['title' => 'Form 20 - Leave Card', 'view' => 'lc-form-20', 'period' => 'year', 'landscape' => true],
+                'lc-appointment' => ['title' => 'Appointment Letter', 'view' => 'lc-appointment', 'period' => 'employee'],
+                'lc-form-27' => ['title' => 'Form 27 - Experience Certificate of Contract Employee', 'view' => 'lc-form-27', 'period' => 'employee'],
+            ],
+        ],
         'mp' => [
             'label' => 'MP FORMS',
             'title' => 'MADHYA PRADESH FORMS',

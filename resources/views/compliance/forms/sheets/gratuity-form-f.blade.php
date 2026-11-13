@@ -15,7 +15,8 @@
 <h1>Form F</h1>
 <p class="sub">[See sub-rule (1) of rule 6]</p>
 <p class="caption">NOMINATION</p>
-<p>To.<br>{{ $establishment }}.</p>
+{{-- Addressed to the firm the employee works for (Srympex), not the client site. --}}
+<p>To.<br><strong>{{ $firmName ?: $establishment }}</strong>{{ $firmName && $firmAddress ? ", ".$firmAddress : "" }}.</p>
 <table class="info">
     <tr><td style="width:4%">1.</td><td>Shri/Shrimati/Kumari <strong>{{ $employee->full_name }}</strong> whose particulars are given in the statement below, hereby nominate the person(s) mentioned below to receive the gratuity payable after my death as also gratuity standing to my credit in the event of my death before that amount has become payable, or having become payable has not been paid and direct that the said amount of gratuity shall be paid in proportion indicated against the name(s) of the nominee(s).</td></tr>
     <tr><td>2.</td><td>I hereby certify that the person(s) mentioned is/are member(s) of my family within the meaning of Cl. (h) of Sec. 2 of the Payment of Gratuity Act, 1972.</td></tr>
@@ -69,7 +70,7 @@
 <p class="caption">CERTIFICATE BY THE EMPLOYER</p>
 <p>Certificate that the particulars of the above nomination have been verified and recorded in this establishment.</p>
 <p>Employer's Reference No., if any. @include('compliance.forms.sheets._value', ['key' => 11])</p>
-<table class="info"><tr><td>Date @include('compliance.forms.sheets._value', ['key' => 8, 'type' => 'date'])</td><td style="text-align: right;">Signature of the employer/ officer authorised.<br>Designation. @include('compliance.forms.sheets._value', ['key' => 12])<br>{{ $company->establishment_name }}</td></tr></table>
+<table class="info"><tr><td>Date @include('compliance.forms.sheets._value', ['key' => 8, 'type' => 'date'])</td><td style="text-align: right;">Signature of the employer/ officer authorised.<br>Designation. @include('compliance.forms.sheets._value', ['key' => 12])<br>{{ $firmName ?: $company->establishment_name }}</td></tr></table>
 <p class="caption">ACKNOWLEDGMENT BY THE EMPLOYEE</p>
 <p>Received the duplicate copy of nomination in Form F filed by me and duly certified by the employer.</p>
 <table class="info"><tr><td>Date @include('compliance.forms.sheets._value', ['key' => 9, 'type' => 'date'])</td><td style="text-align: right;">Signature of the employee.</td></tr></table>

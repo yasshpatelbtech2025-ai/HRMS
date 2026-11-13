@@ -79,6 +79,11 @@ class ComplianceFormsTest extends TestCase
                 'Form 1 - Fine Register', 'Form 22 - Advance Register', 'Form 2 - Deduction of Damage or Loss Register', 'Form 16 - Employment Card (Form XIV)',
                 'Form 13 - Register of Workman', 'Form D - Equal Remuneration', 'Form 15 - Service Certificate', 'Form 12 - Wage Slip']);
 
+        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'labour-code']))
+            ->assertOk()->assertSeeInOrder(['NEW LABOUR CODE FORMS', 'Form 1 - Register of Wages', 'Form IV - Employee Register', 'Form V - Wage Slip', 'Form 13 - Register of Workers',
+                'Form 14 - Attendance Register', 'Form 17 - Register of Adult Workers', 'Form 18 - Identity Card', 'Form 19 - Register for Leave with Wages', 'Form 20 - Leave Card',
+                'Appointment Letter', 'Form 27 - Experience Certificate']);
+
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'contract-labour-act']))
             ->assertOk()->assertSeeInOrder(['Form A - Half-yearly return', 'coming soon', 'FORM V - LICENCE APPLY'])->assertDontSee('FORM 23 - OVERTIME REGISTER');
 
@@ -137,6 +142,18 @@ class ComplianceFormsTest extends TestCase
             'mp-form-d' => [$september, ['Equal Remuneration Act', 'Form D', 'Total number of workers employed']],
             'mp-form-xv' => [[], ['Form XV', 'Service Certificate', 'Gopal Bhat']],
             'mp-form-xii' => [$september, ['Form XII', 'The Madhya Pradesh Contract Labour Rules, 1973', 'Wage Slip', 'Gopal Bhat', '0001', 'Rooplal Rao Bhat', 'Basic Wages', '1,918.58', 'Gross Wages Payable', '2,158.40']],
+            // New labour code set.
+            'lc-form-1' => [$september, ['Form 1', 'Register of Wages, Overtime, Fine', 'Name of the Employer', 'PI Industry', '0001', 'Gopal Bhat', 'Daily', '01-09-2026', '30-09-2026', '2', '959.29', '1,918.58', 'NIL']],
+            'lc-form-4' => [$september, ['Form IV', 'Employee Register', 'PI Industry', '0001', 'Gopal', 'Bhat', 'Rooplal Rao Bhat', '01-09-1994', '101209880378']],
+            'lc-form-5' => [$september, ['Form V', 'Wage Slip', 'Gopal Bhat', 'Rooplal Rao Bhat', '101209880378', '959.29', 'Earn Basic', '1,918.58', 'Advanced Bonus', 'Net wages paid']],
+            'lc-form-13' => [$september, ['Form 13', 'Register of Workers, Wages', 'Attendance', '0001', 'Gopal Bhat', '1,918.58', 'NIL']],
+            'lc-form-14' => [$september, ['Form 14', 'Attendance Register (Muster Roll)', 'Gopal Bhat', 'Rooplal Rao Bhat', '01-07-2026', 'P', 'P']],
+            'lc-form-17' => [$september, ['Form 17', 'Register of Adult Workers', 'Gopal Bhat', '01-09-1994', 'Male', 'Rooplal Rao Bhat', '01-07-2026']],
+            'lc-form-18' => [$september, ['Form 18', 'Identity Card', 'PI Industry', 'Gopal Bhat', '01-09-1994', '01-07-2026', '0001']],
+            'lc-form-19' => [['year' => 2026], ['Form 19', 'Register for Leave with Wages', 'Gopal Bhat', 'MALE', 'Rooplal Rao Bhat', 'Sep 2026', '0.1', 'Total']],
+            'lc-form-20' => [['year' => 2026], ['Form 20', 'Leave Card', '0001', 'Gopal Bhat', '2026', '2', '0.1', '01-09-2026', '30-09-2026']],
+            'lc-appointment' => [[], ['Appointment Letter', 'Gopal Bhat', 'Rooplal Rao Bhat', '101209880378', '01-07-2026', 'Basic 959.29 per day']],
+            'lc-form-27' => [[], ['Form 27', 'Experience Certificate of Contract Employee', 'PI Industry', 'Gopal Bhat', '101209880378', '0001', '01-07-2026', 'Till date']],
             // Other acts.
             'form-25-half-yearly' => [['month' => 'december', 'year' => 2026], ['Form No. 25', 'Half Yearly Return', 'December, 2026', 'PI Industry', 'Srympex', 'Bharuch', '2']],
             'gratuity-form-f' => [[], ['NOMINATION', 'Gopal Bhat', 'Rooplal Rao Bhat', 'Father', '100%', 'STATEMENT']],
@@ -362,7 +379,7 @@ class ComplianceFormsTest extends TestCase
     public function test_employee_forms_show_a_blank_form_when_the_company_has_no_employees(): void
     {
         $empty = Company::factory()->create(['establishment_name' => 'Deepak Nitrate']);
-        $titles = ['gj-form-15-service' => 'Service Certificate', 'mp-form-xv' => 'Service Certificate', 'gratuity-form-f' => 'NOMINATION', 'pf-form-10c' => 'FORM 10C', 'pf-form-19' => 'PROVIDENT FUNDS SCHEME, 1952', 'police-verification' => 'HOME TOWN POLICE STATION'];
+        $titles = ['gj-form-15-service' => 'Service Certificate', 'lc-appointment' => 'Appointment Letter', 'lc-form-27' => 'Experience Certificate', 'mp-form-xv' => 'Service Certificate', 'gratuity-form-f' => 'NOMINATION', 'pf-form-10c' => 'FORM 10C', 'pf-form-19' => 'PROVIDENT FUNDS SCHEME, 1952', 'police-verification' => 'HOME TOWN POLICE STATION'];
 
         foreach ($titles as $form => $title) {
             $this->get(route('compliance.forms.show', [$empty, $form]))->assertOk()
@@ -441,6 +458,8 @@ class ComplianceFormsTest extends TestCase
             'Name and address of contractor', 'Srympex Staffing Pvt Ltd, 208/209, 7X Business Hub, Bharuch, Gujarat',
             'Name and address of establishment', 'PI Industry, Plot 4, GIDC, Bharuch, Gujarat, 392130',
         ]);
+        // Gratuity Form F is addressed to the firm, not the client.
+        $this->form('gratuity-form-f')->assertOk()->assertSeeInOrder(['To.', 'Srympex Staffing Pvt Ltd', '208/209, 7X Business Hub', 'Signature of the employer', 'Srympex Staffing Pvt Ltd']);
         $this->form('gj-form-a')->assertOk()->assertSeeInOrder(['Name of Establishment', 'Srympex Staffing Pvt Ltd', 'Principal Employer Name', 'PI Industry', 'Site Address', 'Plot 4, GIDC']);
         $this->form('gj-form-17')->assertOk()->assertSeeInOrder([
             'Name and address of contractor', 'Srympex Staffing Pvt Ltd, 208/209, 7X Business Hub',
