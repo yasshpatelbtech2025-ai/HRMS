@@ -9,8 +9,8 @@
 <h1>FORM C</h1>
 <p class="caption">Format of Register of Loan/Recoveries/Damage/Loss/Fine/Advance/Adsence</p>
 <table class="info">
-    <tr><td class="label">Name of Establishment</td><td class="sep">:-</td><td>{{ $company->establishment_name }}</td><td class="label">Labour Identification No</td><td class="sep">:-</td><td>N/A</td></tr>
-    <tr><td class="label">Name and Address of Principal Employer</td><td class="sep">:-</td><td>{{ $company->parent ? $company->establishment_name.($address ? ', '.$address : '') : '' }}</td><td class="label">Labour Identification No. of Principal Employer</td><td class="sep">:-</td><td>N/A</td></tr>
+    <tr><td class="label">Name of Establishment</td><td class="sep">:-</td><td>{{ $establishment }}</td><td class="label">Labour Identification No</td><td class="sep">:-</td><td>N/A</td></tr>
+    <tr><td class="label">Name and Address of Principal Employer</td><td class="sep">:-</td><td>{{ $establishment }}</td><td class="label">Labour Identification No. of Principal Employer</td><td class="sep">:-</td><td>N/A</td></tr>
 </table>
 <table class="reg">
     <tr>

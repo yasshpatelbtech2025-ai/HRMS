@@ -10,7 +10,7 @@
         'station_name' => $station->value('station_name'),
         'station_phone' => $station->value('station_phone'),
         'past_details' => $e->experiences->map(fn ($x) => trim($x->designation.' at '.$x->company_name, ' at'))->filter()->implode('; ') ?: null,
-        'owner' => $contractor.($address ? ', '.$address : ''),
+        'owner' => $contractor,
     ]), $values->data ?? []);
     $value = fn (string $key, int $width = 0) => view('compliance.forms.sheets._value', ['values' => $values, 'key' => $key, 'width' => $width ?: 220, 'inline' => (bool) $width, 'printing' => $printing])->render();
     $show = fn (?string $v) => $v !== null && $v !== '' ? e($v) : '-';
@@ -73,7 +73,7 @@
         <tr><td style="text-align: left; width: 40%;">AGENCY / CONTRACTOR NAME</td><td style="text-align: left;">{!! $printing ? e($values->value('contractor_name') ?? '') : $value('contractor_name') !!}</td></tr>
         <tr><td style="text-align: left;">CONTRACTOR / OWNER NAME</td><td style="text-align: left;">{!! $printing ? e($values->value('owner_name') ?? '') : $value('owner_name') !!}</td></tr>
         <tr><td style="text-align: left;">MO. NO.</td><td style="text-align: left;">{!! $printing ? e($values->value('contractor_phone') ?? '') : $value('contractor_phone') !!}</td></tr>
-        <tr><td style="text-align: left;">WORK IN COMPANY</td><td style="text-align: left;">{{ $company->establishment_name }}</td></tr>
+        <tr><td style="text-align: left;">WORK IN COMPANY</td><td style="text-align: left;">{{ $establishment }}</td></tr>
         <tr><td style="text-align: left;">SITE SUPERVISOR MO. NO.</td><td style="text-align: left;">{!! $printing ? e($values->value('supervisor_phone') ?? '') : $value('supervisor_phone') !!}</td></tr>
     </table>
 </div>

@@ -20,7 +20,7 @@
         </tr>
         <tr>
             <td>Nature of work and location of work<br><strong>{{ $company->district ?: '-' }}</strong></td>
-            <td>Name and address of Principal Employer<br><strong>{{ $company->establishment_name }}</strong></td>
+            <td>Name and address of Principal Employer<br><strong>{{ $company->establishment_name }}</strong>{{ $address ? ', '.$address : '' }}</td>
         </tr>
     </table>
     <table class="reg">

@@ -8,7 +8,7 @@
     <input type="hidden" name="period" value="{{ $period }}">
 @endunless
 <h1>PF Contribution Statement</h1>
-<p class="sub">{{ $company->establishment_name }} &mdash; {{ $month->format('F Y') }}</p>
+<p class="sub">{{ $establishment }} &mdash; {{ $month->format('F Y') }}</p>
 <table class="reg">
     <tr>
         <th>Sr No</th><th>Employee Id</th><th>Employee Name</th><th>UAN</th><th>Gross Salary</th><th>EPF WAGE</th><th>EPS WAGE</th><th>EDLI WAGES</th>

@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\ComplianceFormValue;
 use App\Models\ComplianceRegisterEntry;
 use App\Models\Employee;
+use App\Models\Firm;
 use App\Models\EmployeeAddress;
 use App\Models\Loan;
 use App\Models\MedicalExamination;
@@ -35,10 +36,17 @@ class ComplianceForms
     public function build(string $view, Company $company, Request $request): array
     {
         $company->loadMissing('parent');
+        $address = $this->companyAddress($company);
+        // The contractor is the firm running this HRMS (Company › Firm), named with its address.
+        $firm = Firm::query()->first();
         $base = [
             'company' => $company,
-            'contractor' => $company->parent?->establishment_name ?? $company->establishment_name,
-            'address' => $this->companyAddress($company),
+            'contractor' => $firm?->establishment_name
+                ? collect([$firm->establishment_name, $firm->address()])->filter()->implode(', ')
+                : ($company->parent?->establishment_name ?? $company->establishment_name),
+            'address' => $address,
+            // The establishment (the client's site) by name and full address.
+            'establishment' => $company->establishment_name.($address ? ', '.$address : ''),
         ];
 
         return $base + match ($view) {
@@ -105,7 +113,7 @@ class ComplianceForms
 
     private function companyAddress(Company $company): string
     {
-        return collect([$company->address_line_1, $company->address_line_2, $company->city, $company->village, $company->taluka, $company->district, $company->state, $company->country])->filter()->implode(', ');
+        return collect([$company->address_line_1, $company->address_line_2, $company->city, $company->village, $company->taluka, $company->district, $company->state, $company->pincode, $company->country])->filter()->implode(', ');
     }
 
     private function employees(Company $company)

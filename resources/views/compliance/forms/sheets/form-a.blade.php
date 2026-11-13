@@ -10,7 +10,7 @@
 <h1>FORM A</h1>
 <p class="caption">EMPLOYEE REGISTER<br>[Part-A: For all Establishments]</p>
 <table class="info" style="width: auto;">
-    <tr><td>Name of the Establishment</td><td>:</td><td>{{ $company->establishment_name }}</td></tr>
+    <tr><td>Name of the Establishment</td><td>:</td><td>{{ $establishment }}</td></tr>
     <tr><td>Name of Owner / Contractor</td><td>:</td><td>{{ $contractor }}</td></tr>
     <tr><td>For the month of</td><td>:</td><td>{{ $month->format('M, Y') }}</td></tr>
 </table>

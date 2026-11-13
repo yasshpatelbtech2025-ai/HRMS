@@ -1,7 +1,7 @@
 @php $m = fn ($n) => $n === null ? '-' : number_format((float) $n, 2); @endphp
 <h1>Form - B - Register Of Wages / Register Of Overtime</h1>
 <table class="info" style="width: auto;">
-    <tr><td>Name of Establishment</td><td>:</td><td>{{ $company->establishment_name }}</td></tr>
+    <tr><td>Name of Establishment</td><td>:</td><td>{{ $establishment }}</td></tr>
     <tr><td>Name of Contractor / Firm</td><td>:</td><td>{{ $contractor }}</td></tr>
     <tr><td>Wage-period from</td><td>:</td><td>{{ $month->toDateString() }} &nbsp;to&nbsp; {{ $month->endOfMonth()->toDateString() }}</td></tr>
     <tr><td>Place</td><td>:</td><td>{{ $company->district }}</td></tr>

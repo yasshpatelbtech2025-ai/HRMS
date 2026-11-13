@@ -15,7 +15,7 @@
 <h1>Form F</h1>
 <p class="sub">[See sub-rule (1) of rule 6]</p>
 <p class="caption">NOMINATION</p>
-<p>To.<br>{{ $company->establishment_name }}.</p>
+<p>To.<br>{{ $establishment }}.</p>
 <table class="info">
     <tr><td style="width:4%">1.</td><td>Shri/Shrimati/Kumari <strong>{{ $employee->full_name }}</strong> whose particulars are given in the statement below, hereby nominate the person(s) mentioned below to receive the gratuity payable after my death as also gratuity standing to my credit in the event of my death before that amount has become payable, or having become payable has not been paid and direct that the said amount of gratuity shall be paid in proportion indicated against the name(s) of the nominee(s).</td></tr>
     <tr><td>2.</td><td>I hereby certify that the person(s) mentioned is/are member(s) of my family within the meaning of Cl. (h) of Sec. 2 of the Payment of Gratuity Act, 1972.</td></tr>

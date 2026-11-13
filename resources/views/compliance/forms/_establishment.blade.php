@@ -2,10 +2,10 @@
 <table class="info">
     <tr>
         <td class="label">{{ __('Name and address of contractor') }}</td><td class="sep">:-</td><td>{{ $contractor }}</td>
-        <td class="label">{{ __('Name and address of principal employer') }}</td><td class="sep">:-</td><td>{{ $company->parent ? $company->establishment_name.($address ? ', '.$address : '') : '' }}</td>
+        <td class="label">{{ __('Name and address of principal employer') }}</td><td class="sep">:-</td><td>{{ $establishment }}</td>
     </tr>
     <tr>
-        <td class="label">{{ __('Name and address of establishment in/under which contract is carried on') }}</td><td class="sep">:-</td><td>{{ $company->establishment_name }}{{ $address ? ', '.$address : '' }}</td>
+        <td class="label">{{ __('Name and address of establishment in/under which contract is carried on') }}</td><td class="sep">:-</td><td>{{ $establishment }}</td>
         <td class="label">{{ __('Nature and location of work') }}</td><td class="sep">:-</td><td>{{ $company->district }}</td>
     </tr>
     @if (! empty($monthLine))

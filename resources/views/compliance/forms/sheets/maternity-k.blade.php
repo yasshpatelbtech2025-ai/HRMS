@@ -2,7 +2,7 @@
     'heading' => 'Form K',
     'signature' => 'Authorised Signatory',
     'rows' => [
-        ['1.', 'Name of the establishment', ['auto', $company->establishment_name]],
+        ['1.', 'Name of the establishment', ['auto', $establishment]],
         ['2.', 'Situation of the establishment', ['auto', 'Active']],
         ['3.', 'Date of opening of establishment', 'opened_on'],
         ['4.', 'Date of closing, if closed', 'closed_on'],

@@ -6,7 +6,8 @@
     @php
         $select = 'rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';
         $btn = 'rounded-md px-3 py-2 text-sm font-semibold';
-        $query = request()->except('output');
+        // Filters only: the company and form are the link's own (a stray company or company_id in the address must not displace them).
+        $query = request()->except(['output', 'company', 'company_id', 'form', '_token']);
         $examView = in_array($view, config('compliance.examination_views'), true);
         $noFilter = $examView || in_array($view, ['form-13', 'form-15', 'id-card-register'], true);
     @endphp
@@ -57,12 +58,12 @@
                 @endunless
             </form>
             @isset ($export)
-                <a href="{{ route('compliance.forms.show', [$company, $form] + $query + ['output' => 'xlsx']) }}" class="{{ $btn }} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">{{ __('Excel') }}</a>
-                <a href="{{ route('compliance.forms.show', [$company, $form] + $query + ['output' => 'csv']) }}" class="{{ $btn }} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">{{ __('CSV') }}</a>
+                <a href="{{ route('compliance.forms.show', ['company' => $company, 'form' => $form, 'output' => 'xlsx'] + $query) }}" class="{{ $btn }} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">{{ __('Excel') }}</a>
+                <a href="{{ route('compliance.forms.show', ['company' => $company, 'form' => $form, 'output' => 'csv'] + $query) }}" class="{{ $btn }} border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">{{ __('CSV') }}</a>
             @endisset
-            <a href="{{ route('compliance.forms.show', [$company, $form] + $query + ['output' => 'print']) }}" target="_blank" class="{{ $btn }} bg-brand-600 text-white hover:bg-brand-700">{{ __('Print') }}</a>
+            <a href="{{ route('compliance.forms.show', ['company' => $company, 'form' => $form, 'output' => 'print'] + $query) }}" target="_blank" class="{{ $btn }} bg-brand-600 text-white hover:bg-brand-700">{{ __('Print') }}</a>
             @unless ($noPdf)
-                <a href="{{ route('compliance.forms.show', [$company, $form] + $query + ['output' => 'pdf']) }}" class="{{ $btn }} border border-line-strong bg-surface text-ink shadow-hairline hover:bg-sunken">{{ __('Download PDF') }}</a>
+                <a href="{{ route('compliance.forms.show', ['company' => $company, 'form' => $form, 'output' => 'pdf'] + $query) }}" class="{{ $btn }} border border-line-strong bg-surface text-ink shadow-hairline hover:bg-sunken">{{ __('Download PDF') }}</a>
             @endunless
         </div>
     </div>

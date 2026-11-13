@@ -23,7 +23,7 @@
 <p class="caption">Half Yearly Return<br>For the half year ending {{ $half === 'june' ? 'June' : 'December' }}, {{ $year }}.</p>
 <p class="small" style="text-align: right;">Registration No.: &nbsp; Licence No.: &nbsp; *NIC Code No.: (As given in the licence)</p>
 <table class="info">
-    <tr><td style="width:4%">1.</td><td class="label">Name of factory</td><td class="sep">:</td><td>{{ $company->establishment_name }}</td></tr>
+    <tr><td style="width:4%">1.</td><td class="label">Name of factory</td><td class="sep">:</td><td>{{ $establishment }}</td></tr>
     <tr><td>2.</td><td>Name of Occupier</td><td>:</td><td>{{ $contractor }}</td></tr>
     <tr><td>3.</td><td>Name of Manager</td><td>:</td><td></td></tr>
     <tr><td>4.</td><td>District</td><td>:</td><td>{{ $company->district }}</td></tr>

@@ -13,7 +13,7 @@
 <p class="sub">FORM NO. 29</p>
 <p class="sub" style="font-weight: 400;">(Prescribed under Rule 111)</p>
 <h1>Register of accidents, major accidents and dangerous occurrences</h1>
-<p class="sub" style="font-size: 16px;">{{ $company->establishment_name }} &mdash; {{ $year }}</p>
+<p class="sub" style="font-size: 16px;">{{ $establishment }} &mdash; {{ $year }}</p>
 <table class="reg">
     <tr>
         <th rowspan="2">Serial number</th><th rowspan="2">Date &amp; time of notice</th>

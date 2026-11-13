@@ -15,7 +15,7 @@
 <p class="sub">[See rule 4 (a)]</p>
 <p class="caption">Computation of allocable surplus under sec. 2(4)</p>
 <table class="info">
-    <tr><td class="label">Name of the establishment</td><td class="sep">:-</td><td>{{ $company->establishment_name }}</td></tr>
+    <tr><td class="label">Name of the establishment</td><td class="sep">:-</td><td>{{ $establishment }}</td></tr>
     <tr><td class="label">Address of the establishment</td><td class="sep">:-</td><td>{{ $address }}</td></tr>
     <tr><td class="label">Accounting year ending on the</td><td class="sep">:-</td><td>{{ $yearEnd->format('jS F Y') }} ({{ $period }})</td></tr>
 </table>

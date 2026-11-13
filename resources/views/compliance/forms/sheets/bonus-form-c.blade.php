@@ -16,7 +16,7 @@
 <p class="caption">BONUS PAID TO EMPLOYEES FOR THE ACCOUNTING YEAR ENDING ON THE {{ strtoupper($yearEnd->format('jS F Y')) }}<br>
     <span style="font-weight: 400; font-size: 16px;">Accounting Period: {{ $yearStart->format('F Y') }} to {{ $yearEnd->format('F Y') }}</span></p>
 <table class="info">
-    <tr><td class="label">Name of the establishment</td><td class="sep">:-</td><td>{{ $company->establishment_name }}</td></tr>
+    <tr><td class="label">Name of the establishment</td><td class="sep">:-</td><td>{{ $establishment }}</td></tr>
     <tr><td class="label">No. of working days in the year</td><td class="sep">:-</td><td>{{ $workingDays }}</td></tr>
 </table>
 <table class="reg">

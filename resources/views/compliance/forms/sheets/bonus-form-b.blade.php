@@ -14,7 +14,7 @@
 <p class="sub">[See rule 4 (b)]</p>
 <p class="caption">SET ON AND SET-OFF OF ALLOCABLE SURPLUS UNDER SECTION 15</p>
 <table class="info">
-    <tr><td class="label">Name of the establishment</td><td class="sep">:-</td><td>{{ $company->establishment_name }}</td></tr>
+    <tr><td class="label">Name of the establishment</td><td class="sep">:-</td><td>{{ $establishment }}</td></tr>
     <tr><td class="label">Address of the establishment</td><td class="sep">:-</td><td>{{ $address }}</td></tr>
 </table>
 <table class="reg">

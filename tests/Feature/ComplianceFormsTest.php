@@ -382,4 +382,29 @@ class ComplianceFormsTest extends TestCase
 
         $this->post(route('compliance.forms.values', [$this->company, 'gratuity-form-f']), ['period' => 'bad period'])->assertSessionHasErrors('period');
     }
+
+    public function test_forms_name_the_firm_as_contractor_and_the_establishment_with_its_address(): void
+    {
+        \App\Models\Firm::create(['establishment_name' => 'Srympex Staffing Pvt Ltd', 'address_line_1' => '208/209, 7X Business Hub', 'district' => 'Bharuch', 'state' => 'Gujarat', 'mail_type' => 'html']);
+        $this->company->update(['address_line_1' => 'Plot 4, GIDC', 'address_line_2' => null, 'city' => null, 'village' => null, 'taluka' => null, 'state' => 'Gujarat', 'pincode' => '392130', 'country' => null]);
+
+        $this->form('form-a')->assertOk()->assertSeeInOrder([
+            'Name of the Establishment', 'PI Industry, Plot 4, GIDC, Bharuch, Gujarat, 392130',
+            'Name of Owner / Contractor', 'Srympex Staffing Pvt Ltd, 208/209, 7X Business Hub, Bharuch, Gujarat',
+        ]);
+        $this->form('form-17')->assertOk()->assertSeeInOrder([
+            'Name and address of contractor', 'Srympex Staffing Pvt Ltd, 208/209, 7X Business Hub',
+            'Name and address of principal employer', 'PI Industry, Plot 4, GIDC',
+        ]);
+    }
+
+    public function test_print_and_pdf_links_keep_the_form_when_the_address_names_a_company(): void
+    {
+        // Arriving with ?company=… or company_id=… in the address once sent Print and PDF to a 404.
+        $page = $this->get(route('compliance.forms.show', ['company' => $this->company, 'form' => 'form-a', 'company_id' => $this->company->id]).'&company='.$this->company->uuid)->assertOk();
+        $print = route('compliance.forms.show', ['company' => $this->company, 'form' => 'form-a', 'output' => 'print']);
+
+        $page->assertSee(e($print), false);
+        $this->get($print)->assertOk();
+    }
 }
