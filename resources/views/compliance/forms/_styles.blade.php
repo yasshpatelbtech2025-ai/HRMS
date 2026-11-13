@@ -84,5 +84,4 @@
     .sheet.compact.wide .day { padding: 3px 1px !important; }
     .sheet.compact.xwide { font-size: 7.5px; }
     .sheet.compact.xwide table.reg th, .sheet.compact.xwide table.reg td { padding: 2px 1px; }
-    .sheet.compact.form-a-print { font-size: 7px; }
 </style>

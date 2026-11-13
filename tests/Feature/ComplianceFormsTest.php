@@ -41,6 +41,7 @@ class ComplianceFormsTest extends TestCase
             'company_id' => $this->company->id, 'shift_id' => $shift->id, 'first_name' => 'Gopal', 'last_name' => 'Bhat', 'employee_code' => '0001',
             'gender' => 'male', 'date_of_birth' => '1994-09-01', 'date_of_joining' => '2026-07-01', 'weekly_leave_day' => 'sunday',
             'pay_frequency' => 'daily', 'daily_rate' => 959.29, 'uan_code' => '101209880378', 'works_on_hazardous_process' => true,
+            'nominee_name' => 'Rooplal Rao Bhat', 'nominee_relationship' => 'Father',
         ]);
         $this->employee->familyMembers()->create(['relation' => 'father', 'full_name' => 'Rooplal Rao Bhat', 'is_nominee' => true, 'date_of_birth' => '1960-01-01']);
 
@@ -64,42 +65,80 @@ class ComplianceFormsTest extends TestCase
         $this->get(route('compliance.index', ['company' => $this->company->uuid]))
             ->assertOk()
             ->assertSeeInOrder(['To Do List', 'Forms', 'Company compliance', 'PI Industry'])
-            ->assertSeeInOrder(['CONTRACT LABOUR ACT 1970', 'FACTORY ACT 1948', 'EMPLOYMENT EXCHANGE ACT 1959', 'PAYMENT OF BONUS ACT 1965', 'PT ACT 1976',
-                'PF ACT 1952', 'WC ACT 1923', 'LABOUR WALFARE FUND ACT', 'ESIC ACT 1948', 'MATERNITY ACT 1961', 'POLICE VERIFICATION'])
-            ->assertSeeInOrder(['CONTRACT LABOUR (REGULATION and ABOLITION) ACT 1970', 'Form A - Register of workman employed by contractor', 'Form E - Leave with Wage Register',
-                'coming soon', 'FORM 23 - OVERTIME REGISTER', 'FORM V - LICENCE APPLY']);
+            ->assertSeeInOrder(['GUJARAT FORMS', 'MP FORMS', 'CONTRACT LABOUR ACT 1970', 'FACTORY ACT 1948', 'EMPLOYMENT EXCHANGE ACT 1959', 'PAYMENT OF BONUS ACT 1965',
+                'PF ACT 1952', 'WC ACT 1923', 'MATERNITY ACT 1961', 'POLICE VERIFICATION'])
+            ->assertSeeInOrder(['Form 13 - Register of Persons Employed', 'Form 14 - Employment Card', 'Form 15 - Service Certificate', 'Form 15 - Adult Register',
+                'Form 16 - Muster Roll', 'Form 17 - Register of Wages', 'Form 18 - Register of Leave with Wages', 'Form 19 - Wage Slip', 'Form 23 - Register of Over Time',
+                'Form A 1 - Labour Welfare Fund', 'Form D - Equal Remuneration Act', 'Form 5 - PT', 'Form A - Employee Register', 'Form B - Wage Register',
+                'Form C - Register of Advance', 'Form C - Register of Recovery', 'Form D - Muster Roll', 'Form B PH', 'Form 6 - ESIC', 'Form 4 - Employee Register',
+                'Form 1 - Register of Wages, Overtime', 'Form 5 - Wage Slip'])
+            ->assertDontSee('Form E - Leave with Wage Register')->assertDontSee('LABOUR WALFARE FUND ACT')->assertDontSee('PT ACT 1976');
+
+        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'mp']))
+            ->assertOk()->assertSeeInOrder(['Form 16 - Wage Register (Form XI)', 'Form 5 - Muster Roll (Form V)', 'Form 14 - OT Register (Form IV)', 'Form 32 - Accident Register',
+                'Form 1 - Fine Register', 'Form 22 - Advance Register', 'Form 2 - Deduction of Damage or Loss Register', 'Form 16 - Employment Card (Form XIV)',
+                'Form 13 - Register of Workman', 'Form D - Equal Remuneration', 'Form 15 - Service Certificate', 'Form 12 - Wage Slip']);
+
+        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'contract-labour-act']))
+            ->assertOk()->assertSeeInOrder(['Form A - Half-yearly return', 'coming soon', 'FORM V - LICENCE APPLY'])->assertDontSee('FORM 23 - OVERTIME REGISTER');
 
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'factory-act']))
-            ->assertOk()->assertSeeInOrder(['Form 15 - Register of adult workers', 'Form 5 - Certificate of Fitness', 'Form 25 - Half Yearly Return', 'Form 27-A',
+            ->assertOk()->assertSeeInOrder(['Form 5 - Certificate of Fitness', 'Form 25 - Half Yearly Return', 'Form 27-A',
                 'Form 29', 'Form 30', 'Form 32 - Health register', 'Form 33', 'coming soon', 'Identity card register', 'Identity card'])
             ->assertSee(route('employees.id-cards'), false);
 
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'wc']))
             ->assertOk()->assertSeeInOrder(['WC ACT 1923', 'coming soon', 'WC ACT 1923 forms are coming soon.']);
-        foreach (['labour-act' => 'LABOUR WALFARE FUND ACT', 'esic' => 'ESIC ACT 1948'] as $key => $label) {
-            $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => $key]))->assertOk()->assertSee($label.' forms are coming soon.');
-        }
     }
 
     public function test_every_built_form_shows_prints_and_downloads(): void
     {
         $september = ['month' => '2026-09'];
         $forms = [
-            'form-a' => [$september, ['FORM A', 'EMPLOYEE REGISTER', 'Srympex', 'Sep, 2026', '0001', 'Gopal Bhat', 'Male', 'Rooplal Rao Bhat', '01-09-1994', 'INDIAN', '01-07-2026', '101209880378']],
-            'form-b' => [$september, ['Register Of Wages', 'Gopal Bhat', 'Rooplal Rao Bhat', '959.29', '2']],
-            'form-c' => [$september, ['FORM C', '0001', 'Gopal Bhat', 'Advance', 'Salary advance', '03-09-2026', '2,000.00']],
-            'form-d' => [$september, ['Muster Roll', 'September 2026', 'Gopal Bhat', 'P', 'P', 'LOP']],
-            'form-14' => [[], ['Employment Card', 'Gopal Bhat', '0001', '959.29', 'Daily', '01/07/2026 to Till Date']],
-            'form-13' => [[], ['Register of Workmen Employed by Contractor', 'Gopal Bhat', 'Male. 32', 'Rooplal Rao Bhat', '01-07-2026']],
-            'form-16' => [$september, ['Muster Roll', 'Gopal Bhat', 'P']],
-            'form-17' => [$september, ['Register of wages', 'Gopal Bhat', '0001', '2']],
-            'form-18' => [$september, ['Register of Wages-cum-Muster roll', 'Gopal Bhat', 'P']],
-            'form-20' => [$september, ['Register of deductions for Damage or Loss', 'No deductions for damage or loss in September 2026', 'Add Row']],
-            'form-21' => [$september, ['Register of Fines', 'No fines in September 2026']],
-            'form-22' => [$september, ['Register of Advances', 'Gopal Bhat', '03-09-2026 — 2,000.00', 'Salary advance']],
-            'form-23' => [$september, ['Register of Overtime', 'Gopal Bhat', '2nd -- 2 hrs', '2']],
+            // Gujarat set.
+            'gj-form-13' => [[], ['Form XIII', 'Register of Workmen Employed by Contractor', 'Gopal Bhat', '01-09-1994', 'Male', '01-07-2026']],
+            'gj-form-14' => [$september, ['Employment Card', 'Gopal Bhat', '959.29 per day', 'From 01-07-2026']],
+            'gj-form-15-service' => [[], ['Form XV', 'Service Certificate', 'Gopal Bhat', '01-09-1994', 'Rooplal Rao Bhat', '01-07-2026', 'Till date']],
+            'gj-form-15-adult' => [$september, ['Register of Adult Workers', 'Gopal Bhat', '01-09-1994', 'Male', 'Rooplal Rao Bhat', '01-07-2026', 'General']],
+            'gj-form-16' => [$september, ['Muster Roll', 'September 2026', 'Gopal Bhat', 'Rooplal Rao Bhat', 'P', 'P']],
+            'gj-form-17' => [$september, ['Register of wages', 'Gopal Bhat', '0001', '2']],
+            'gj-form-18' => [['year' => 2026], ['Form 18', 'Register of Leave with Wages', 'Gopal Bhat', 'Rooplal Rao Bhat', '01-07-2026', 'Sep 2026', '2', 'Total']],
+            'gj-form-19' => [$september, ['Wages Slip', '0001', 'September 2026', 'Gopal Bhat', 'Basic + DA', '1,918.58', 'Net Pay']],
+            'gj-form-20' => [$september, ['Register of Deductions for Damage or Loss', 'No deduction for damage or loss — NIL — for the month of September 2026', 'Add Row']],
+            'gj-form-21' => [$september, ['Register of Fines', 'No fines — NIL — for the month of September 2026', 'Add Row']],
+            'gj-form-22' => [$september, ['Register of Advance', 'Gopal Bhat', '03-09-2026 — 2,000.00', 'Salary advance']],
+            'gj-form-23' => [$september, ['Register of Overtime', 'Gopal Bhat', '02 (2)', '2']],
+            'gj-form-13a' => [$september, ['Form No. 13', 'Overtime register for exempted workers', 'Gopal Bhat', '02 (2)']],
+            'gj-form-a1' => [$september, ['Form – A : 1', '31-12-2026', 'PI Industry', '1', '6.00', '12.00', '18.00']],
+            'gj-form-d-er' => [$september, ['Equal Remuneration Act', 'Form D', 'Rule 6', 'Total number of workers employed', '1', 'Total number of men workers employed', '1']],
+            'gj-form-5-pt' => [$september, ['Form - V', 'Returns of Tax Payable by Employer', 'Range up to Rs 12,000/-']],
+            'gj-form-a' => [$september, ['Form A', 'Employee Register', 'Principal Employer Name', 'PI Industry', 'Employee Code', '0001', 'Gopal', 'Bhat', 'Male', 'Rooplal Rao Bhat', '01-09-1994', 'Indian', '01-07-2026', '101209880378']],
+            'gj-form-b' => [$september, ['Form B', 'Wage Register', 'September 2026', 'Gopal Bhat', '959.29', '2', '1,918.58']],
+            'gj-form-c-advance' => [$september, ['Form C', 'Register of Advance', 'PI Industry', '0001', 'Gopal Bhat', 'Advance', 'Salary advance', '03-09-2026', '2,000.00']],
+            'gj-form-c-damage' => [$september, ['Form C', 'Register of Damage or Loss', 'Register of Damage or Loss — NIL — for the month of September 2026']],
+            'gj-form-c-fine' => [$september, ['Form C', 'Register of Fine', 'Register of Fine — NIL']],
+            'gj-form-c-recovery' => [$september, ['Form C', 'Register of Recoveries', 'Gopal Bhat', 'Salary advance']],
+            'gj-form-d' => [$september, ['Form D', 'Attendance Register', 'PI Industry', 'Present Days', 'Gopal Bhat', 'Male', 'P', 'P']],
+            'gj-form-b-ph' => [$september, ['Form B PH', 'PH Wage Register', 'Public holiday wages — NIL — for the month of September 2026']],
+            'gj-form-6' => [$september, ['Form - 6', 'Register of Employees', 'Contribution period', 'April 2026 to September 2026']],
+            'gj-form-4' => [$september, ['Form IV', 'Employee Register', 'PI Industry', '0001', 'Gopal', 'Bhat', 'Male', 'Rooplal Rao Bhat', '01-09-1994', 'Indian', '01-07-2026', '101209880378']],
+            'gj-form-1' => [$september, ['Form I', 'Register of Wages, Overtime, Fine, Deduction for Damage and Loss', 'Gopal Bhat', 'Daily', '01-09-2026', '30-09-2026', '2', '959.29', '1,918.58']],
+            'gj-form-5-wageslip' => [$september, ['Form V', 'Wage Slip', 'September 2026', 'Gopal Bhat', 'Rooplal Rao Bhat', '101209880378', '959.29', 'Gross wages payable', 'Net wages paid']],
+            // MP set.
+            'mp-form-xi' => [$september, ['Form XI', 'The Madhya Pradesh Contract Labour Rules, 1973', 'Register of Wages', '0001', 'Gopal Bhat', 'Rooplal Rao Bhat', '01-09-1994', '01-07-2026', '2', '959.29', '1,918.58']],
+            'mp-form-v' => [$september, ['Form V', 'Muster Roll', 'Gopal Bhat', 'Rooplal Rao Bhat', 'M', 'P', 'P']],
+            'mp-form-iv' => [$september, ['Form IV', 'Register of Overtime', '0001', 'Gopal Bhat', 'Male', '02 (2)']],
+            'mp-form-32' => [['year' => 2026], ['Form 32', 'Register of Accidents and Dangerous Occurrences', 'No accidents recorded in 2026', 'Add Row']],
+            'mp-form-i' => [$september, ['Form I', 'Register of Fine', 'No fines — NIL — for the month of September 2026', 'Add Row']],
+            'mp-form-xxii' => [$september, ['Form XXII', 'Register of Advances', '0001', 'Gopal Bhat', '03-09-2026 — 2,000.00']],
+            'mp-form-ii' => [$september, ['Form II', 'Register of Deduction for Damage or Loss', 'NIL', 'Add Row']],
+            'mp-form-xiv' => [$september, ['Form XIV', 'The Madhya Pradesh Contract Labour Rules, 1973', 'Employment Card', 'Gopal Bhat']],
+            'mp-form-xiii' => [[], ['Form XIII', 'Register of Workman Employed by Contractor', 'Gopal Bhat', '32 / M', 'Rooplal Rao Bhat', '01-07-2026']],
+            'mp-form-d' => [$september, ['Equal Remuneration Act', 'Form D', 'Total number of workers employed']],
+            'mp-form-xv' => [[], ['Form XV', 'Service Certificate', 'Gopal Bhat']],
+            'mp-form-xii' => [$september, ['Form XII', 'The Madhya Pradesh Contract Labour Rules, 1973', 'Wage Slip', 'Gopal Bhat', '0001', 'Rooplal Rao Bhat', 'Basic Wages', '1,918.58', 'Gross Wages Payable', '2,158.40']],
+            // Other acts.
             'form-25-half-yearly' => [['month' => 'december', 'year' => 2026], ['Form No. 25', 'Half Yearly Return', 'December, 2026', 'PI Industry', 'Srympex', 'Bharuch', '2']],
-            'bonus-form-d' => [['year' => 2026], ['FORM D', '31st March 2027', 'PI Industry']],
             'gratuity-form-f' => [[], ['NOMINATION', 'Gopal Bhat', 'Rooplal Rao Bhat', 'Father', '100%', 'STATEMENT']],
         ];
 
@@ -110,7 +149,9 @@ class ComplianceFormsTest extends TestCase
             $this->assertStringStartsWith('%PDF', $pdf->getContent(), "{$form} PDF");
         }
 
-        $this->form('form-e')->assertNotFound();
+        foreach (['form-a', 'form-e', 'form-23', 'form-5-pt'] as $old) {
+            $this->form($old)->assertNotFound();
+        }
     }
 
     public function test_factory_act_forms_show_print_and_download(): void
@@ -126,7 +167,6 @@ class ComplianceFormsTest extends TestCase
         ]])->assertSessionHasNoErrors();
 
         $forms = [
-            'form-15-adult-register' => [[], ['Register of Adult Workers', 'Gopal Bhat', '01-09-1994', 'Male', 'Rooplal Rao Bhat', '01-07-2026', 'General', 'N/A']],
             'id-card-register' => [[], ['IDENTITY CARD REGISTER', 'PI Industry', 'Gopal Bhat', '01-09-1994', '01-07-2026', '05-07-2026']],
             'form-29-accidents' => [['year' => 2026], ['Register of accidents', 'Gopal Bhat (0001)', '3712345678', '14-09-2026', '10:30', 'Boiler house', 'Slipped', 'Sprain', '3']],
             'form-5-fitness-young' => [[], ['FORM NO. 5', '0001', 'Gopal Bhat', 'Rooplal Rao Bhat', 'Mole on left cheek', 'Fit', 'adult', 'DR. MEHTA']],
@@ -233,20 +273,11 @@ class ComplianceFormsTest extends TestCase
 
     public function test_professional_tax_form_5(): void
     {
-        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'pt']))->assertOk()->assertSee('Form 5 PT - Payment of Professional Tax');
-
         // September's payslip: one employee below ₹12,000, no PT deducted.
-        $this->form('form-5-pt', ['month' => '2026-09'])->assertOk()
-            ->assertSeeInOrder(['FORM NO. 5', 'September 2026', 'Below Rs. 12,000/-', '1', '1', '0', '0', '0.00', 'Rs. 12,000/- or more', '0', '-', '0', '200', '0.00', 'Total (A) Rs.', '0.00', 'Save']);
-        $this->form('form-5-pt', ['month' => '2026-08'])->assertSee('No salary has been generated for August 2026 yet');
-
-        $this->post(route('compliance.forms.values', [$this->company, 'form-5-pt']), [
-            'period' => '2026-09', 'raw_data' => ['registration_no' => 'PRC-77', 'interest' => '40', 'cheque_no' => '004512', 'declarant' => 'R. Shah'],
-        ])->assertSessionHasNoErrors();
-
-        $this->form('form-5-pt', ['month' => '2026-09', 'output' => 'print'])->assertOk()
-            ->assertSeeInOrder(['PRC-77', 'NOT APPLICABLE', 'Total tax and interest payable', '40.00', '004512', 'R. Shah'])->assertDontSee('Save');
-        $this->assertStringStartsWith('%PDF', $this->form('form-5-pt', ['month' => '2026-09', 'output' => 'pdf'])->assertOk()->getContent());
+        $this->form('gj-form-5-pt', ['month' => '2026-09'])->assertOk()
+            ->assertSeeInOrder(['Form - V', 'Returns of Tax Payable by Employer', '30-09-2026', 'PI Industry', 'Range up to Rs 12,000/-', '1', '0', '0.00', 'Range from Rs. 12,000/- &amp; Above', '0', '200', '0.00', 'GRAND TOTAL'], false);
+        $this->form('gj-form-5-pt', ['month' => '2026-08'])->assertSee('No salary has been generated for August 2026 yet');
+        $this->assertStringStartsWith('%PDF', $this->form('gj-form-5-pt', ['month' => '2026-09', 'output' => 'pdf'])->assertOk()->getContent());
     }
 
     public function test_pf_act_statement_and_claim_forms(): void
@@ -261,7 +292,7 @@ class ComplianceFormsTest extends TestCase
         $xlsx = $this->form('pf-act', ['month' => '2026-09', 'output' => 'xlsx'])->assertOk();
         $this->assertStringContainsString('spreadsheetml', $xlsx->headers->get('Content-Type'));
         $this->assertStringContainsString('Gopal Bhat', $this->form('pf-act', ['month' => '2026-09', 'output' => 'csv'])->streamedContent());
-        $this->form('form-5-pt', ['output' => 'xlsx'])->assertNotFound();
+        $this->form('gj-form-5-pt', ['output' => 'xlsx'])->assertNotFound();
 
         $this->employee->update(['bank_name' => 'State Bank of India', 'account_number' => '30012345678', 'ifsc_code' => 'SBIN0001234', 'pan_card_no' => 'ABCDE1234F', 'phone' => '9876543210']);
         $this->post(route('compliance.forms.values', [$this->company, 'pf-form-19']), ['period' => 'employee:'.$this->employee->id, 'raw_data' => ['pf_account_no' => 'GJ/VAD/12345/678']])
@@ -331,7 +362,7 @@ class ComplianceFormsTest extends TestCase
     public function test_employee_forms_show_a_blank_form_when_the_company_has_no_employees(): void
     {
         $empty = Company::factory()->create(['establishment_name' => 'Deepak Nitrate']);
-        $titles = ['form-14' => 'Employment Card', 'gratuity-form-f' => 'NOMINATION', 'pf-form-10c' => 'FORM 10C', 'pf-form-19' => 'PROVIDENT FUNDS SCHEME, 1952', 'police-verification' => 'HOME TOWN POLICE STATION'];
+        $titles = ['gj-form-15-service' => 'Service Certificate', 'mp-form-xv' => 'Service Certificate', 'gratuity-form-f' => 'NOMINATION', 'pf-form-10c' => 'FORM 10C', 'pf-form-19' => 'PROVIDENT FUNDS SCHEME, 1952', 'police-verification' => 'HOME TOWN POLICE STATION'];
 
         foreach ($titles as $form => $title) {
             $this->get(route('compliance.forms.show', [$empty, $form]))->assertOk()
@@ -343,23 +374,41 @@ class ComplianceFormsTest extends TestCase
 
     public function test_print_sets_the_page_orientation(): void
     {
-        $this->form('form-a', ['month' => '2026-09', 'output' => 'print'])->assertSee('size: A4 landscape', false);
-        $this->form('form-14', ['output' => 'print'])->assertSee('size: A4 portrait', false);
+        $this->form('gj-form-b', ['month' => '2026-09', 'output' => 'print'])->assertSee('size: A4 landscape', false)->assertSee('sheet compact wide xwide', false);
+        $this->form('mp-form-xiii', ['output' => 'print'])->assertSee('size: A4 landscape', false);
+        $this->form('gj-form-14', ['output' => 'print'])->assertSee('size: A4 portrait', false);
     }
 
     public function test_rows_can_be_added_to_and_removed_from_registers(): void
     {
-        $this->post(route('compliance.forms.entries', [$this->company, 'form-21']), ['month' => '2026-09', 'rows' => [
+        $this->post(route('compliance.forms.entries', [$this->company, 'gj-form-21']), ['month' => '2026-09', 'rows' => [
             ['employee' => $this->employee->uuid, 'particular' => 'Late reporting', 'date' => '2026-09-10', 'amount' => 50, 'show_cause' => 'Yes', 'heard_by' => 'HR Head'],
         ]])->assertSessionHasNoErrors();
 
+        // The Gujarat and MP fine registers, Form C (fines) and Form 1 all show the same row.
         $entry = ComplianceRegisterEntry::sole();
-        $this->form('form-21', ['month' => '2026-09'])->assertSeeInOrder(['Gopal Bhat', 'Rooplal Rao Bhat', 'Late reporting', '10-09-2026', 'Yes', 'HR Head', '50.00']);
-        $this->form('form-21', ['month' => '2026-08'])->assertSee('No fines in August 2026');
+        $this->assertSame('form-21', $entry->form);
+        $this->form('gj-form-21', ['month' => '2026-09'])->assertSeeInOrder(['Gopal Bhat', 'Rooplal Rao Bhat', 'Late reporting', '10-09-2026', 'Yes', 'HR Head', '50.00', 'Add Row']);
+        $this->form('mp-form-i', ['month' => '2026-09'])->assertSeeInOrder(['Form I', 'The Madhya Pradesh Contract Labour Rules, 1973', 'Register of Fine', '0001', 'Gopal Bhat', 'Late reporting', '50.00']);
+        $this->form('gj-form-c-fine', ['month' => '2026-09'])->assertSeeInOrder(['Register of Fine', 'PI Industry', '0001', 'Gopal Bhat', 'Fines', 'Late reporting', '50.00'])->assertDontSee('Salary advance');
+        $this->form('gj-form-c-advance', ['month' => '2026-09'])->assertSeeInOrder(['Register of Advance', 'Gopal Bhat', 'Advance', 'Salary advance', '2,000.00'])->assertDontSee('Late reporting');
+        $this->form('gj-form-c-recovery', ['month' => '2026-09'])->assertSee('Salary advance')->assertSee('Late reporting');
+        $this->form('gj-form-1', ['month' => '2026-09'])->assertSeeInOrder(['Gopal Bhat', 'Late reporting (10-09-2026)', '50.00']);
+        $this->form('gj-form-21', ['month' => '2026-08'])->assertSee('No fines — NIL — for the month of August 2026');
 
-        $this->post(route('compliance.forms.entries', [$this->company, 'form-c']), ['month' => '2026-09', 'rows' => [['employee' => $this->employee->uuid]]])
+        $this->post(route('compliance.forms.entries', [$this->company, 'mp-form-ii']), ['month' => '2026-09', 'rows' => [['employee' => $this->employee->uuid, 'particular' => 'Broken gauge', 'amount' => 120]]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('form-20', ComplianceRegisterEntry::latest('id')->first()->form);
+        $this->form('gj-form-20', ['month' => '2026-09'])->assertSee('Broken gauge');
+        $this->form('gj-form-c-damage', ['month' => '2026-09'])->assertSee('Broken gauge')->assertDontSee('Late reporting');
+
+        $this->post(route('compliance.forms.entries', [$this->company, 'gj-form-c-recovery']), ['month' => '2026-09', 'rows' => [['employee' => $this->employee->uuid]]])
             ->assertSessionHasErrors('rows.0.type');
-        $this->post(route('compliance.forms.entries', [$this->company, 'form-a']), ['month' => '2026-09', 'rows' => []])->assertNotFound();
+        $this->post(route('compliance.forms.entries', [$this->company, 'gj-form-a']), ['month' => '2026-09', 'rows' => []])->assertNotFound();
+        $this->post(route('compliance.forms.entries', [$this->company, 'mp-form-32']), ['rows' => [['employee' => $this->employee->uuid, 'date' => '2026-09-14', 'nature' => 'Burn', 'days_absent' => 2]]])
+            ->assertSessionHasNoErrors();
+        $this->form('mp-form-32', ['year' => 2026])->assertSeeInOrder(['Register of Accidents and Dangerous Occurrences', 'Gopal Bhat (0001)', '14-09-2026', 'Burn', '2']);
+        $this->form('form-29-accidents', ['year' => 2026])->assertSee('Burn');
 
         $this->delete(route('compliance.entries.destroy', $entry))->assertSessionHas('status');
         $this->assertSoftDeleted($entry);
@@ -388,11 +437,12 @@ class ComplianceFormsTest extends TestCase
         \App\Models\Firm::create(['establishment_name' => 'Srympex Staffing Pvt Ltd', 'address_line_1' => '208/209, 7X Business Hub', 'district' => 'Bharuch', 'state' => 'Gujarat', 'mail_type' => 'html']);
         $this->company->update(['address_line_1' => 'Plot 4, GIDC', 'address_line_2' => null, 'city' => null, 'village' => null, 'taluka' => null, 'state' => 'Gujarat', 'pincode' => '392130', 'country' => null]);
 
-        $this->form('form-a')->assertOk()->assertSeeInOrder([
-            'Name of the Establishment', 'PI Industry, Plot 4, GIDC, Bharuch, Gujarat, 392130',
-            'Name of Owner / Contractor', 'Srympex Staffing Pvt Ltd, 208/209, 7X Business Hub, Bharuch, Gujarat',
+        $this->form('gj-form-13')->assertOk()->assertSeeInOrder([
+            'Name and address of contractor', 'Srympex Staffing Pvt Ltd, 208/209, 7X Business Hub, Bharuch, Gujarat',
+            'Name and address of establishment', 'PI Industry, Plot 4, GIDC, Bharuch, Gujarat, 392130',
         ]);
-        $this->form('form-17')->assertOk()->assertSeeInOrder([
+        $this->form('gj-form-a')->assertOk()->assertSeeInOrder(['Name of Establishment', 'Srympex Staffing Pvt Ltd', 'Principal Employer Name', 'PI Industry', 'Site Address', 'Plot 4, GIDC']);
+        $this->form('gj-form-17')->assertOk()->assertSeeInOrder([
             'Name and address of contractor', 'Srympex Staffing Pvt Ltd, 208/209, 7X Business Hub',
             'Name and address of principal employer', 'PI Industry, Plot 4, GIDC',
         ]);
@@ -401,8 +451,8 @@ class ComplianceFormsTest extends TestCase
     public function test_print_and_pdf_links_keep_the_form_when_the_address_names_a_company(): void
     {
         // Arriving with ?company=… or company_id=… in the address once sent Print and PDF to a 404.
-        $page = $this->get(route('compliance.forms.show', ['company' => $this->company, 'form' => 'form-a', 'company_id' => $this->company->id]).'&company='.$this->company->uuid)->assertOk();
-        $print = route('compliance.forms.show', ['company' => $this->company, 'form' => 'form-a', 'output' => 'print']);
+        $page = $this->get(route('compliance.forms.show', ['company' => $this->company, 'form' => 'gj-form-a', 'company_id' => $this->company->id]).'&company='.$this->company->uuid)->assertOk();
+        $print = route('compliance.forms.show', ['company' => $this->company, 'form' => 'gj-form-a', 'output' => 'print']);
 
         $page->assertSee(e($print), false);
         $this->get($print)->assertOk();

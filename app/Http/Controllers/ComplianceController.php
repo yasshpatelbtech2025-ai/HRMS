@@ -30,7 +30,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ComplianceController extends Controller
 {
     /** Forms laid out in landscape when printed or saved as PDF. */
-    private const LANDSCAPE = ['form-a', 'form-b', 'form-c', 'form-d', 'form-13', 'form-16', 'form-17', 'form-18', 'form-20', 'form-21', 'form-22', 'form-23', 'form-15', 'form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'];
+    private const LANDSCAPE = ['form-17', 'form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'];
 
     public function __construct(private ComplianceForms $forms) {}
 
@@ -53,10 +53,10 @@ class ComplianceController extends Controller
         $view = $definition['view'] ?? abort(404);
         $noPdf = $definition['no_pdf'] ?? false;
         abort_if($noPdf && $request->query('output') === 'pdf', 404);
-        $data = ['form' => $form, 'act' => $act, 'title' => $definition['title'], 'view' => $view, 'noPdf' => $noPdf] + $this->forms->build($view, $company, $request);
+        $data = ['form' => $form, 'act' => $act, 'title' => $definition['title'], 'view' => $view, 'noPdf' => $noPdf, 'layout' => $definition] + $this->forms->build($view, $company, $request);
 
         return match ($request->query('output')) {
-            'print' => response()->view('compliance.forms.document', $data + ['printing' => true, 'autoPrint' => true, 'landscape' => in_array($view, self::LANDSCAPE, true)]),
+            'print' => response()->view('compliance.forms.document', $data + ['printing' => true, 'autoPrint' => true, 'landscape' => $this->landscape($view, $data)]),
             'pdf' => $this->pdf($data, $view),
             'csv', 'xlsx' => isset($data['export'])
                 ? TableExport::download($request->query('output'), Str::slug($definition['title']).'-'.$data['month']->format('Y-m'), $data['export']['headings'], $data['export']['rows'], $definition['title'].' — '.$company->establishment_name.' — '.$data['month']->format('F Y'))
@@ -71,10 +71,18 @@ class ComplianceController extends Controller
      */
     public function storeEntries(Request $request, Company $company, string $form): RedirectResponse
     {
-        if ($form === 'form-29-accidents') {
+        // The register a form's rows are kept in: the Gujarat and MP versions share the rows of the same register.
+        $register = match ($view = $this->definition($form)[1]['view'] ?? null) {
+            'form-29', 'mp-form-32' => 'accidents',
+            'form-c', 'gj-form-c-advance', 'gj-form-c-damage', 'gj-form-c-fine', 'gj-form-c-recovery' => 'form-c',
+            'form-20', 'gj-form-20', 'mp-form-ii' => 'form-20',
+            'form-21', 'gj-form-21', 'mp-form-i' => 'form-21',
+            default => abort(404),
+        };
+        if ($register === 'accidents') {
             return $this->storeAccidents($request, $company);
         }
-        abort_unless(in_array($form, ['form-c', 'form-20', 'form-21'], true), 404);
+        $form = $register;
 
         $data = $request->validate([
             'month' => ['required', 'date_format:Y-m'],
@@ -300,12 +308,18 @@ class ComplianceController extends Controller
         abort(404);
     }
 
+    /** Whether a form prints sideways: the older forms by name, the state sets by their definition. */
+    private function landscape(string $view, array $data): bool
+    {
+        return in_array($view, self::LANDSCAPE, true) || ($data['layout']['landscape'] ?? false);
+    }
+
     private function pdf(array $data, string $view): Response
     {
-        $html = view('compliance.forms.document', $data + ['printing' => true, 'pdf' => true, 'autoPrint' => false, 'landscape' => in_array($view, self::LANDSCAPE, true)])->render();
+        $html = view('compliance.forms.document', $data + ['printing' => true, 'pdf' => true, 'autoPrint' => false, 'landscape' => $this->landscape($view, $data)])->render();
         $dompdf = new Dompdf((new Options)->set('isRemoteEnabled', false)->set('defaultFont', 'DejaVu Sans'));
         $dompdf->loadHtml($html);
-        $dompdf->setPaper('A4', in_array($view, self::LANDSCAPE, true) ? 'landscape' : 'portrait');
+        $dompdf->setPaper('A4', $this->landscape($view, $data) ? 'landscape' : 'portrait');
         $dompdf->render();
 
         return response($dompdf->output(), 200, [

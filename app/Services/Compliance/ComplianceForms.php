@@ -28,7 +28,7 @@ use Illuminate\Support\Collection;
  */
 class ComplianceForms
 {
-    public function __construct(private MonthlyAttendance $attendance) {}
+    public function __construct(private MonthlyAttendance $attendance, private StaffRegister $staff) {}
 
     /**
      * @return array<string, mixed> data for the form's view
@@ -47,30 +47,31 @@ class ComplianceForms
             'address' => $address,
             // The establishment (the client's site) by name and full address.
             'establishment' => $company->establishment_name.($address ? ', '.$address : ''),
+            'firmName' => $firm?->establishment_name ?: ($company->parent?->establishment_name ?? ''),
+            'firmAddress' => $firm?->address() ?? '',
+            'owner' => $this->owner($firm),
+            'firm' => $firm,
+            'location' => collect([$company->establishment_name, $company->village ?: $company->city, $company->district])->filter()->unique()->implode(', '),
         ];
 
+        // The Gujarat and MP sets (config compliance.acts, state forms).
+        if (str_starts_with($view, 'gj-') || str_starts_with($view, 'mp-')) {
+            return $base + $this->state($view, $company, $request);
+        }
+
         return $base + match ($view) {
-            'form-a' => $this->formA($company, $this->month($request)),
-            'form-b', 'form-17' => $this->wages($company, $this->month($request)),
-            'form-c' => $this->formC($company, $this->month($request)),
-            'form-d', 'form-16' => $this->muster($company, $this->month($request)),
-            'form-18' => $this->muster($company, $this->month($request)) + $this->wages($company, $this->month($request)),
-            'form-14', 'gratuity-form-f', 'pf-form-10c', 'pf-form-19' => $this->employeePicker($company, $request, $view),
+            'form-17' => $this->wages($company, $this->month($request)),
+            'gratuity-form-f', 'pf-form-10c', 'pf-form-19' => $this->employeePicker($company, $request, $view),
             'police-verification' => $this->employeePicker($company, $request, $view) + [
                 'station' => ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => 'police-verification', 'period' => 'company']),
             ],
             'pf-statement' => $this->providentFund($company, $this->month($request)),
             'maternity-k', 'maternity-l', 'maternity-m', 'maternity-n' => $this->maternity($company, $request, $view),
-            'form-13' => ['employees' => $this->employees($company)->get()],
-            'form-20', 'form-21' => $this->entries($company, $view, $this->month($request)),
-            'form-22' => $this->advances($company, $this->month($request)),
-            'form-23' => $this->overtime($company, $this->month($request)),
             'form-25' => $this->halfYearly($company, $request),
             'bonus-form-d' => $this->bonus($company, $request),
-            'form-15', 'id-card-register' => ['employees' => $this->employees($company)->current()->get()],
+            'id-card-register' => ['employees' => $this->employees($company)->current()->get()],
             'form-29' => $this->accidents($company, $request),
             'er-1' => $this->quarterly($company, $request),
-            'pt-form-5' => $this->professionalTax($company, $this->month($request)),
             'bonus-form-a', 'bonus-form-b' => $this->bonusReturn($company, $request, $view),
             'bonus-form-c' => $this->bonusDetails($company, $request),
             'form-5', 'form-27a', 'form-30', 'form-32' => $this->examinations($company, $request),
@@ -132,20 +133,7 @@ class ComplianceForms
             ->get();
     }
 
-    private function formA(Company $company, CarbonImmutable $month): array
-    {
-        return ['month' => $month, 'employees' => $this->employedIn($company, $month)];
-    }
 
-    /**
-     * Daily status grid and day totals (Form D, 16, 18).
-     */
-    private function muster(Company $company, CarbonImmutable $month): array
-    {
-        $employees = $this->employedIn($company, $month);
-
-        return ['month' => $month, 'employees' => $employees, 'grid' => $this->attendance->forMonth($employees, $month)];
-    }
 
     /**
      * Payslip figures for the month (Form B, 17, 18).
@@ -233,47 +221,6 @@ class ComplianceForms
         ];
     }
 
-    /**
-     * Form 23: overtime worked by day, priced as on the payslip when there is one.
-     */
-    private function overtime(Company $company, CarbonImmutable $month): array
-    {
-        $employees = $this->employedIn($company, $month);
-        $grid = $this->attendance->forMonth($employees, $month);
-        $sheet = SalarySheet::where('company_id', $company->id)->whereDate('month', $month)->first();
-        $payslips = $sheet ? $sheet->payslips()->get()->keyBy('employee_id') : collect();
-        $rows = [];
-
-        foreach ($employees as $e) {
-            $days = collect($grid[$e->id]['days'])->filter(fn ($d) => $d['ot'] > 0);
-            if ($days->isEmpty()) {
-                continue;
-            }
-
-            $hours = round($days->sum('ot'), 2);
-            $basic = (float) ($e->salaryElements->firstWhere('element', 'basic')->monthly ?? 0);
-            $dailyHours = (float) ($e->daily_hour ?: 8);
-            $normal = match ($e->pay_frequency) {
-                'hourly' => (float) $e->hourly_rate,
-                'daily' => ($basic ?: (float) $e->daily_rate) / $dailyHours,
-                default => $basic / $month->daysInMonth / $dailyHours,
-            };
-            $multiplier = ($e->shift?->ot_rate ?? 'regular') === 'double' ? 2 : 1;
-            $earnings = $payslips->has($e->id) ? $payslips[$e->id]->amount('earnings', 'overtime') : round($hours * $normal * $multiplier, 2);
-
-            $rows[] = [
-                'employee' => $e,
-                'dates' => $days->map(fn ($d) => $d['date']->format('jS').' -- '.rtrim(rtrim(number_format($d['ot'], 2), '0'), '.').' hrs')->implode(', '),
-                'hours' => $hours,
-                'normal' => round($normal, 2),
-                'rate' => round($normal * $multiplier, 2),
-                'earnings' => $earnings,
-                'paid_on' => $sheet?->paid_date?->format('d-m-Y'),
-            ];
-        }
-
-        return ['month' => $month, 'rows' => $rows];
-    }
 
     /**
      * Form 25 (Factories Act half-yearly return): days worked, mandays and
@@ -446,35 +393,6 @@ class ComplianceForms
         ];
     }
 
-    /**
-     * PT Form 5: employees paid in the month by salary slab (below
-     * ₹12,000 / ₹12,000 or more) and the professional tax deducted, from the
-     * month's payslips.
-     */
-    private function professionalTax(Company $company, CarbonImmutable $month): array
-    {
-        $payslips = Payslip::where('company_id', $company->id)->whereDate('month', $month)->get();
-        $slab = fn (bool $upper) => $payslips->filter(fn (Payslip $p) => ((float) $p->gross_earnings >= 12000) === $upper);
-        $row = function (bool $upper) use ($slab) {
-            $slips = $slab($upper);
-            $taxed = $slips->filter(fn (Payslip $p) => $p->amount('deductions', 'pt') > 0);
-
-            return [
-                'employees' => $slips->count(),
-                'exempt' => $slips->count() - $taxed->count(),
-                'taxed' => $taxed->count(),
-                'rate' => $upper ? 200 : 0,
-                'tax' => round($taxed->sum(fn (Payslip $p) => $p->amount('deductions', 'pt')), 2),
-            ];
-        };
-
-        return [
-            'month' => $month,
-            'slabs' => ['Below Rs. 12,000/-' => $row(false), 'Rs. 12,000/- or more' => $row(true)],
-            'generated' => $payslips->isNotEmpty(),
-            'values' => ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => 'pt-form-5', 'period' => $month->format('Y-m')]),
-        ];
-    }
 
     /**
      * The bonus accounting year (April to March) picked by its starting
@@ -609,6 +527,106 @@ class ComplianceForms
         ];
     }
 
+    /** The firm's owner (the primary one) by name, for the forms' "Name of Owner". */
+    private function owner(?Firm $firm): string
+    {
+        $owners = collect($firm?->owners ?? []);
+        $owner = $owners->firstWhere('is_primary', true) ?? $owners->first();
+
+        return trim(implode(' ', array_filter([$owner['first_name'] ?? null, $owner['last_name'] ?? null])));
+    }
+
+    /**
+     * Data for a Gujarat or MP form: the month's staff rows (StaffRegister),
+     * plus what that form also lists.
+     *
+     * @return array<string, mixed>
+     */
+    private function state(string $view, Company $company, Request $request): array
+    {
+        $month = $this->month($request);
+        $entryRows = fn (string ...$forms) => ComplianceRegisterEntry::where('company_id', $company->id)->whereIn('form', $forms)->whereDate('month', $month)
+            ->with(['employee.position', 'employee.familyMembers'])->orderBy('id')->get()
+            ->map(fn (ComplianceRegisterEntry $e) => $e->data + ['entry' => $e, 'employee' => $e->employee, 'name' => $e->employee?->full_name, 'code' => $e->employee?->employee_code,
+                'father' => $e->employee ? self::guardian($e->employee) : null, 'designation' => $e->employee?->position?->name, 'gender' => $e->employee?->gender?->label()]);
+
+        return match ($view) {
+            'gj-form-15-service', 'mp-form-xv' => $this->employeePicker($company, $request, $view) + ['month' => $month],
+            'mp-form-32' => $this->accidents($company, $request),
+            'gj-form-13', 'mp-form-xiii' => $this->staff->for($company, $month, everyone: true),
+            'gj-form-20', 'mp-form-ii' => $this->staff->for($company, $month) + ['items' => $entryRows('form-20'), 'employeeOptions' => $this->employedIn($company, $month)],
+            'gj-form-21', 'mp-form-i' => $this->staff->for($company, $month) + ['items' => $entryRows('form-21'), 'employeeOptions' => $this->employedIn($company, $month)],
+            'gj-form-c-advance', 'gj-form-c-damage', 'gj-form-c-fine', 'gj-form-c-recovery' => $this->staff->for($company, $month) + $this->recoveries($company, $month, $entryRows, substr($view, 10)),
+            // Form 1 lists each employee's fines and damage deductions of the month beside their wages.
+            'gj-form-1' => $this->staff->for($company, $month) + ['fines' => $entryRows('form-21', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-21' || ($r['type'] ?? '') === 'Fines'))->groupBy(fn ($r) => $r['employee']?->id),
+                'damages' => $entryRows('form-20', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-20' || in_array($r['type'] ?? '', ['Damage', 'Loss'], true)))->groupBy(fn ($r) => $r['employee']?->id)],
+            'gj-form-22', 'mp-form-xxii' => $this->staff->for($company, $month) + ['advances' => $this->advances($company, $month)['advances']],
+            'gj-form-18-leave' => $this->leaveYear($company, $request),
+            'gj-form-6' => $this->staff->for($company, $month) + $this->esicPeriod($company, $month),
+            default => $this->staff->for($company, $month),
+        };
+    }
+
+    /**
+     * Form C rows: advances and loans (from payroll) and the recoveries typed into
+     * the damage/loss, fine and Form C registers, by register (advance, damage, fine or recovery = all).
+     *
+     * @return array<string, mixed>
+     */
+    private function recoveries(Company $company, CarbonImmutable $month, \Closure $entryRows, string $register): array
+    {
+        $register = in_array($register, ['advance', 'damage', 'fine', 'recovery'], true) ? $register : 'recovery';
+        $payroll = collect($this->formC($company, $month)['rows'])->map(fn ($r) => $r + ['name' => $r['employee']?->full_name, 'code' => $r['employee']?->employee_code]);
+        $typed = $entryRows('form-c', 'form-20', 'form-21')->map(fn ($r) => $r + ['type' => $r['type'] ?? match ($r['entry']->form) { 'form-20' => 'Damage', 'form-21' => 'Fines', default => '' }]);
+        $rows = $payroll->concat($typed)->filter(fn ($r) => match ($register) {
+            'advance' => in_array($r['type'] ?? '', ['Advance', 'Loans'], true),
+            'damage' => in_array($r['type'] ?? '', ['Damage', 'Loss'], true),
+            'fine' => ($r['type'] ?? '') === 'Fines',
+            default => true,
+        })->values();
+
+        return ['items' => $rows, 'register' => $register, 'employeeOptions' => $this->employedIn($company, $month)];
+    }
+
+    /**
+     * Form 18 (leave with wages): each employee's days worked and leave taken
+     * per month of the calendar year, from the payslips.
+     *
+     * @return array<string, mixed>
+     */
+    private function leaveYear(Company $company, Request $request): array
+    {
+        $year = $this->year($request);
+        $payslips = Payslip::where('company_id', $company->id)->whereYear('month', $year)->get()->groupBy('employee_id');
+
+        return $this->staff->for($company, CarbonImmutable::create($year, 12, 1)->min(CarbonImmutable::today()->startOfMonth())) + [
+            'year' => $year,
+            'months' => collect(range(1, 12))->map(fn ($m) => CarbonImmutable::create($year, $m, 1)),
+            'leaveSlips' => $payslips->map(fn ($slips) => $slips->keyBy(fn (Payslip $p) => (int) $p->month->format('n'))),
+        ];
+    }
+
+    /**
+     * Form 6 (ESIC register): the contribution period (April–September or
+     * October–March) the month falls in, and each employee's totals for it so far.
+     *
+     * @return array<string, mixed>
+     */
+    private function esicPeriod(Company $company, CarbonImmutable $month): array
+    {
+        $start = $month->month >= 10 ? $month->setMonth(10) : ($month->month >= 4 ? $month->setMonth(4) : $month->subYear()->setMonth(10));
+        $slips = Payslip::where('company_id', $company->id)->whereDate('month', '>=', $start)->whereDate('month', '<=', $month)->get()->groupBy('employee_id');
+
+        return [
+            'periodStart' => $start,
+            'periodTotals' => $slips->map(fn ($s) => [
+                'days' => $s->sum(fn (Payslip $p) => $p->attendance['paid_days'] ?? 0),
+                'wages' => round($s->filter(fn (Payslip $p) => $p->amount('deductions', 'esi') > 0)->sum('gross_earnings'), 2),
+                'share' => round($s->sum(fn (Payslip $p) => $p->amount('deductions', 'esi')), 2),
+            ]),
+        ];
+    }
+
     /**
      * Form 29: accidents typed in for the year.
      */
@@ -663,13 +681,13 @@ class ComplianceForms
             $blank = (new Employee)->setRelations(['familyMembers' => collect(), 'addresses' => collect(), 'experiences' => collect(), 'qualifications' => collect(),
                 'salaryElements' => collect(), 'position' => null, 'subDepartment' => null, 'shift' => null]);
 
-            return ['employees' => $employees, 'employee' => $blank, 'blank' => true, 'values' => $view === 'form-14' ? null : new ComplianceFormValue];
+            return ['employees' => $employees, 'employee' => $blank, 'blank' => true, 'values' => new ComplianceFormValue];
         }
 
         return [
             'employees' => $employees,
             'employee' => $employee,
-            'values' => $employee && $view !== 'form-14'
+            'values' => $employee
                 ? ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => $view, 'period' => 'employee:'.$employee->id])
                 : null,
         ];

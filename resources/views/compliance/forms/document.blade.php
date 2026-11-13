@@ -15,10 +15,9 @@
     @php
         // Print size per form: landscape registers with many columns step down so every column fits the page.
         $size = match (true) {
-            $view === 'form-a' => 'wide xwide form-a-print',
-            in_array($view, ['form-c', 'form-18', 'form-32'], true) => 'wide xwide',
-            in_array($view, ['form-b', 'form-d', 'form-16', 'form-17', 'form-29', 'bonus-form-c'], true) => 'wide',
-            $view === 'form-20' => 'mid',
+            isset($layout['size']) => $layout['size'] === 'xwide' ? 'wide xwide' : $layout['size'],
+            $view === 'form-32' => 'wide xwide',
+            in_array($view, ['form-17', 'form-29', 'bonus-form-c'], true) => 'wide',
             default => '',
         };
     @endphp

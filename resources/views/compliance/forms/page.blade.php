@@ -9,7 +9,10 @@
         // Filters only: the company and form are the link's own (a stray company or company_id in the address must not displace them).
         $query = request()->except(['output', 'company', 'company_id', 'form', '_token']);
         $examView = in_array($view, config('compliance.examination_views'), true);
-        $noFilter = $examView || in_array($view, ['form-13', 'form-15', 'id-card-register'], true);
+        // The Gujarat and MP sets say in their definition what they are filtered by (month, year, employee or none).
+        $state = str_starts_with($view, 'gj-') || str_starts_with($view, 'mp-');
+        $period = $state ? ($layout['period'] ?? 'month') : null;
+        $noFilter = $examView || $view === 'id-card-register' || $period === 'none';
     @endphp
 
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -20,9 +23,9 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <form method="GET" action="{{ route('compliance.forms.show', [$company, $form]) }}" class="flex flex-wrap items-center gap-2">
-                @if (in_array($view, ['form-a', 'form-b', 'form-c', 'form-d', 'form-16', 'form-17', 'form-18', 'form-20', 'form-21', 'form-22', 'form-23', 'pt-form-5', 'pf-statement'], true))
+                @if ($period === 'month' || in_array($view, ['form-17', 'pf-statement'], true))
                     <input type="month" name="month" value="{{ $month->format('Y-m') }}" class="{{ $select }}" aria-label="{{ __('Month') }}">
-                @elseif (in_array($view, ['form-14', 'gratuity-form-f', 'pf-form-10c', 'pf-form-19', 'police-verification'], true))
+                @elseif ($period === 'employee' || in_array($view, ['gratuity-form-f', 'pf-form-10c', 'pf-form-19', 'police-verification'], true))
                     <select name="employee" class="{{ $select }} min-w-64" aria-label="{{ __('Employee') }}">
                         <option value="">{{ __('-- Select employee --') }}</option>
                         @foreach ($employees as $option)
@@ -44,7 +47,7 @@
                     <select name="year" class="{{ $select }}" aria-label="{{ __('Year') }}">
                         @foreach (range((int) date('Y'), 2020) as $option)<option value="{{ $option }}" @selected($year === $option)>{{ $option }}</option>@endforeach
                     </select>
-                @elseif ($view === 'form-29' || str_starts_with($view, 'maternity-'))
+                @elseif ($period === 'year' || $view === 'form-29' || str_starts_with($view, 'maternity-'))
                     <select name="year" class="{{ $select }}" aria-label="{{ __('Year') }}">
                         @foreach (range((int) date('Y'), 2020) as $option)<option value="{{ $option }}" @selected($year === $option)>{{ $option }}</option>@endforeach
                     </select>
@@ -72,7 +75,7 @@
         <x-input-error class="mb-3" :messages="collect($errors->getMessages())->flatten()->unique()->all()" />
     @endunless
 
-    @php $wide = in_array($view, ['form-a', 'form-b', 'form-c', 'form-d', 'form-13', 'form-15', 'form-16', 'form-17', 'form-18', 'form-20', 'form-21', 'form-22', 'form-23', 'form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'], true); @endphp
+    @php $wide = in_array($view, ['form-17', 'form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'], true) || ($layout['landscape'] ?? false); @endphp
     @if ($examView)
         @include('compliance.forms._examinations')
     @else
