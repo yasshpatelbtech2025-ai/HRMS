@@ -248,6 +248,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::get('approval/{sheet}', 'approval')->name('payroll.approval');
             Route::get('chart/{sheet}', 'chartPage')->name('payroll.chart');
             Route::get('chart/{sheet}/export', 'export')->name('payroll.chart.export');
+            Route::get('chart/{sheet}/wage-sheet', 'wageSheet')->name('payroll.wage-sheet');
             Route::get('export/{format}', 'exportList')->name('payroll.export');
             Route::put('approval/{sheet}', 'approve')->name('payroll.approve');
             Route::put('approval/{sheet}/undo', 'unapprove')->name('payroll.unapprove');

@@ -61,7 +61,7 @@ class WageSlip
      *
      * @return array{per: string, total: float, lines: list<array{label: string, amount: float}>}
      */
-    private static function rates(Payslip $payslip): array
+    public static function rates(Payslip $payslip): array
     {
         $column = $payslip->pay_frequency === 'daily' ? 'daily' : 'monthly';
         $elements = $payslip->employee->salaryElements->mapWithKeys(fn ($e) => [$e->element => (float) $e->{$column}]);
