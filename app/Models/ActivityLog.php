@@ -32,6 +32,7 @@ class ActivityLog extends Model
         'bulk' => 'Bulk action',
         'generated' => 'Generated',
         'exported' => 'Exported',
+        'emailed' => 'Emailed',
         'signed-in' => 'Signed in',
         'signed-out' => 'Signed out',
         'sign-in-failed' => 'Failed sign-in',

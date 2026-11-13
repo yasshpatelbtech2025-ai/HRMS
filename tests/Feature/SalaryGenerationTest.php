@@ -150,7 +150,7 @@ class SalaryGenerationTest extends TestCase
 
         $this->get(route('payroll.salaries', ['salary_month' => '2026-09']))->assertOk()
             ->assertSeeInOrder(['Employee salary', 'Sl', 'Company name', 'Employee name', 'Salary month', 'Total salary', 'Action'])
-            ->assertSeeInOrder(['PI Industry', 'Gopal Bhat', '2026-09', '11,933.96', 'Payslip', 'Download pay slip', 'Regenerate']);
+            ->assertSeeInOrder(['PI Industry', 'Gopal Bhat', '2026-09', '11,933.96', 'Payslip', 'Download PDF', 'Regenerate']);
 
         $this->get(route('payroll.payslips.show', $payslip))->assertOk()
             ->assertSeeInOrder(['PI Industry', 'Pay slip for the month of September 2026', 'Draft', 'Gopal Bhat', '0001'], false)

@@ -257,7 +257,11 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::controller(PayslipController::class)->group(function () {
             Route::get('salaries', 'index')->name('payroll.salaries');
             Route::get('salaries/export/{format}', 'export')->name('payroll.salaries.export');
+            Route::get('salaries/download', 'download')->name('payroll.salaries.download');
+            Route::post('salaries/email', 'emailAll')->name('payroll.salaries.email');
             Route::get('payslips/{payslip}', 'show')->name('payroll.payslips.show');
+            Route::get('payslips/{payslip}/pdf', 'pdf')->name('payroll.payslips.pdf');
+            Route::post('payslips/{payslip}/email', 'email')->name('payroll.payslips.email');
             Route::put('payslips/{payslip}/regenerate', 'regenerate')->name('payroll.payslips.regenerate');
         });
 

@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'salary_sheet_id', 'company_id', 'employee_id', 'month', 'pay_frequency', 'attendance', 'earnings', 'deductions', 'employer',
-    'gross_earnings', 'total_deductions', 'net_pay',
+    'gross_earnings', 'total_deductions', 'net_pay', 'emailed_at', 'emailed_to',
 ])]
 class Payslip extends Model
 {
@@ -25,7 +25,7 @@ class Payslip extends Model
     {
         return [
             'month' => 'date', 'attendance' => 'array', 'earnings' => 'array', 'deductions' => 'array', 'employer' => 'array',
-            'gross_earnings' => 'decimal:2', 'total_deductions' => 'decimal:2', 'net_pay' => 'decimal:2',
+            'gross_earnings' => 'decimal:2', 'total_deductions' => 'decimal:2', 'net_pay' => 'decimal:2', 'emailed_at' => 'datetime',
         ];
     }
 

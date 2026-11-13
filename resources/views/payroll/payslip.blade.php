@@ -13,7 +13,16 @@
     @endphp
 
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <a href="{{ route('payroll.salaries', ['salary_month' => $p->month->format('Y-m')]) }}" class="text-sm text-gray-600 hover:text-gray-900">← {{ __('Back to employee salary') }}</a>
+        <div>
+            <a href="{{ route('payroll.salaries', ['salary_month' => $p->month->format('Y-m')]) }}" class="text-sm text-gray-600 hover:text-gray-900">← {{ __('Back to employee salary') }}</a>
+            @if ($p->emailed_at)
+                <p class="text-xs text-gray-500">{{ __('Emailed to :email on :date', ['email' => $p->emailed_to, 'date' => $p->emailed_at->format('d M Y H:i')]) }}</p>
+            @elseif (! $p->sheet->isApproved())
+                <p class="text-xs text-gray-500">{{ __('It can be emailed to the employee once the salary is approved.') }}</p>
+            @elseif (blank($e->email))
+                <p class="text-xs text-gray-500">{{ __('Add an email on the employee to email them this payslip.') }}</p>
+            @endif
+        </div>
         <div class="flex gap-2">
             @unless ($p->sheet->isApproved())
                 <form method="POST" action="{{ route('payroll.payslips.regenerate', $p) }}">
@@ -22,7 +31,14 @@
                     <button class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Regenerate') }}</button>
                 </form>
             @endunless
-            <button type="button" onclick="window.print()" class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Download pay slip') }}</button>
+            @if ($p->sheet->isApproved() && filled($e->email))
+                <form method="POST" action="{{ route('payroll.payslips.email', $p) }}">
+                    @csrf
+                    <button class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50" title="{{ $e->email }}">{{ $p->emailed_at ? __('Email again') : __('Email to employee') }}</button>
+                </form>
+            @endif
+            <button type="button" onclick="window.print()" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Print') }}</button>
+            <a href="{{ route('payroll.payslips.pdf', $p) }}" class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Download PDF') }}</a>
         </div>
     </div>
 
