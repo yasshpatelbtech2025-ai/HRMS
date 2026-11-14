@@ -150,6 +150,8 @@ class AttendanceImportController extends Controller
         $byUan = $employees->filter(fn (Employee $e) => preg_match('/^\d{12}$/', (string) $e->uan_code) && $e->uan_code !== '000000000000')->keyBy('uan_code');
         $today = CarbonImmutable::today()->toDateString();
 
+        $missing = []; // rows of people not in the company
+        $skipped = []; // code => code and name, of those people
         foreach ($sheets as $i => $sheet) {
             $matched = []; // employee id => the name on the sheet
             foreach ($sheet['employees'] as $code => $marks) {
@@ -179,7 +181,10 @@ class AttendanceImportController extends Controller
                     }
                 }
                 if (! $employee) {
-                    $errors[] = __(':sheet row :row: no employee with code ":code" in :company.', ['sheet' => $sheet['name'], 'row' => $marks['row'], 'code' => $code, 'company' => $company->establishment_name]);
+                    // Someone not in the company (e.g. left before the sheet was made): the others are still imported.
+                    $missing[] = __(':sheet row :row: no employee with code ":code" in :company.', ['sheet' => $sheet['name'], 'row' => $marks['row'], 'code' => $code, 'company' => $company->establishment_name]);
+                    $skipped[$code] ??= trim($code.' '.(filled($marks['name'] ?? null) ? self::withoutUan($marks['name']) : ''));
+                    unset($sheets[$i]['employees'][$code]);
 
                     continue;
                 }
@@ -191,9 +196,11 @@ class AttendanceImportController extends Controller
             }
         }
 
-        if ($errors) {
-            return back()->with('import_errors', $errors);
+        // Other mistakes stop the import; then the people not found are listed with them.
+        if ($errors || collect($sheets)->every(fn ($sheet) => $sheet['employees'] === [])) {
+            return back()->with('import_errors', [...$errors, ...$missing]);
         }
+        $sheets = array_values(array_filter($sheets, fn ($sheet) => $sheet['employees'] !== []));
 
         $people = [];
         $days = 0;
@@ -228,6 +235,7 @@ class AttendanceImportController extends Controller
         $latest = CarbonImmutable::parse(max(array_merge(...array_column($sheets, 'dates'))));
 
         return redirect()->route('attendance.index', ['company' => $company->uuid, 'year' => $latest->year, 'month' => $latest->month])
+            ->with('import_skipped', array_values($skipped))
             ->with('status', trans_choice('{1} Attendance imported for 1 employee (:days days) for :months.|[2,*] Attendance imported for :count employees (:days days) for :months.', count($people), ['count' => count($people), 'days' => $days, 'months' => $months]));
     }
 

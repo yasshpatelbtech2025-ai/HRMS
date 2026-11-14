@@ -12,3 +12,15 @@
         @endif
     </div>
 @endif
+{{-- People on an attendance sheet who are not in the company (e.g. left): the rest was imported, their rows were not. --}}
+@if (session('import_skipped'))
+    <div role="status" class="mb-4 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm text-warn print:hidden">
+        <p class="font-semibold">{{ trans_choice('{1} The rest was imported, but 1 person on the sheet is not an employee of this company, so their attendance was not imported:|[2,*] The rest was imported, but :count people on the sheet are not employees of this company, so their attendance was not imported:', count(session('import_skipped')), ['count' => count(session('import_skipped'))]) }}</p>
+        <ul class="mt-2 list-disc space-y-1 ps-5">
+            @foreach (session('import_skipped') as $person)
+                <li>{{ $person }}</li>
+            @endforeach
+        </ul>
+        <p class="mt-2">{{ __('If they still work here, add them under Employees (or check the code on the sheet) and import the file again.') }}</p>
+    </div>
+@endif

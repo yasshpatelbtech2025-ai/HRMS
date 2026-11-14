@@ -243,8 +243,8 @@ class AttendanceImportTest extends TestCase
             'Oct 26 row 5, 05 Oct: "XX" is not an attendance code. Use P, H, A, WO, PH, 2PH, EL, L, SL, PL.',
             'Oct 26 row 6, 02 Oct: overtime "EIGHT" is not a number of hours.',
             'Oct 26 row 8: employee code SS1703 is in the sheet twice.',
-            'Oct 26 row 7: no employee with code "SS9999" in GHCL - WWSS.',
             'Nov 26 row 5: attendance is marked for 21 Nov 2026, which is in the future.',
+            'Oct 26 row 7: no employee with code "SS9999" in GHCL - WWSS.',
         ]);
         $this->assertSame(0, AttendanceDay::count());
 
@@ -356,5 +356,20 @@ class AttendanceImportTest extends TestCase
         // Overtime and PH working hours on the 6th add up (3 + 4).
         $this->assertEquals([['01', 'P', false, 2], ['02', 'WO', false, 0], ['03', 'H', false, 0], ['04', 'EL', false, 0], ['05', 'WO', false, 0], ['06', 'P', false, 7]], $marks($this->mathew));
         $this->assertEquals([['01', 'A', true, 0]], $marks($this->mer));
+    }
+
+    public function test_people_no_longer_in_the_company_are_left_out_and_listed(): void
+    {
+        // Two people on the sheet who left (no longer in the HRMS): the others are imported.
+        $file = $this->toesl('Wages period from 01-10-2026 To 31-10-2026', [
+            ['SS1703', 'MATHEW GEORGE', [0 => 'P'], []],
+            ['SS0877', 'Shubham Subash Tiwari', [0 => 'P'], []],
+            ['SS1490', 'Hemantkumar Kishorkumar Patel', [0 => 'P'], []],
+        ]);
+        $this->followingRedirects()->post(route('attendance.import'), ['company_id' => $this->company->id, 'file' => $file])->assertOk()
+            ->assertSee('Attendance imported for 1 employee (1 days) for October 2026.')
+            ->assertSee('2 people on the sheet are not employees of this company')
+            ->assertSee('SS0877 Shubham Subash Tiwari')->assertSee('SS1490 Hemantkumar Kishorkumar Patel');
+        $this->assertSame([$this->mathew->id], AttendanceDay::pluck('employee_id')->all());
     }
 }
