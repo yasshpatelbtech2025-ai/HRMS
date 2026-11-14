@@ -327,4 +327,34 @@ class AttendanceImportTest extends TestCase
         $this->post(route('attendance.import'), ['company_id' => $this->company->id, 'month' => '2026-09', 'file' => $this->toesl('', [['PP123', 'RAMESH  UAN No - 999999999999', [0 => 'P'], []]])])
             ->assertSessionHas('import_errors', ['Attendance Sheet row 6: no employee with code "PP123" in GHCL - WWSS.']);
     }
+
+    public function test_the_sscpl_register_with_present_overtime_and_ph_working_rows(): void
+    {
+        // TOESL at Songwon (SSCPL): three labelled rows per worker; weekly offs written W/Off, half days HD.
+        $path = tempnam(sys_get_temp_dir(), 'attendance').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        $writer->getCurrentSheet()->setName('OCT 2026');
+        $writer->addRow(Row::fromValues(['ATTENDANCE REGISTER']));
+        $writer->addRow(Row::fromValues(['Name of Establishment :-Thermax Onsite Energy Solutions Limited', ...array_fill(0, 29, ''), 'Wages period from 01 October 2026 To 31 October 2026']));
+        $writer->addRow(Row::fromValues(['Sr. No.', "Sr. No in Emp. \nReg.", '  Name', 'Employe ID No ', "Relay # or \nset work ", "Place of\n work", '', 'DATE', ...array_fill(0, 30, ''), 'Total Present days']));
+        $writer->addRow(Row::fromValues(['', '', '', '', '', '', '', ...range(1, 31), '', 'Weekly off', 'EL']));
+        $writer->addRow(Row::fromValues([1, 1, 'Mathew', 'SS1703', '', 'SSCPL', 'Present', 'P', 'W/Off', 'HD', 'EL', 'W/OFF', ...array_fill(0, 26, ''), 3]));
+        $writer->addRow(Row::fromValues(['', '', '', '', '', '', 'Overtime', 2, '', '', '', '', 3]));
+        $writer->addRow(Row::fromValues(['', '', '', '', '', '', 'PH Working OT', '', '', '', '', '', 4]));
+        $writer->addRow(Row::fromValues([2, 2, 'Mer', 'SS1704', '', 'SSCPL', 'Present', 'A']));
+        $writer->addRow(Row::fromValues(['', '', '', '', '', '', 'Overtime']));
+        $writer->addRow(Row::fromValues(['', '', '', '', '', '', 'PH Working OT', 'PH']));
+        $writer->close();
+
+        $this->post(route('attendance.import'), ['company_id' => $this->company->id, 'file' => new UploadedFile($path, 'Attendance_SSCPL_TOESL_2026-27.xlsx', null, null, true)])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Attendance imported for 2 employees (7 days) for October 2026.');
+
+        $marks = fn (Employee $e) => AttendanceDay::where('employee_id', $e->id)->orderBy('work_date')->get()
+            ->map(fn ($d) => [$d->work_date->format('d'), $d->code, $d->holiday_worked, (float) $d->ot_hours])->all();
+        // Overtime and PH working hours on the 6th add up (3 + 4).
+        $this->assertEquals([['01', 'P', false, 2], ['02', 'WO', false, 0], ['03', 'H', false, 0], ['04', 'EL', false, 0], ['05', 'WO', false, 0], ['06', 'P', false, 7]], $marks($this->mathew));
+        $this->assertEquals([['01', 'A', true, 0]], $marks($this->mer));
+    }
 }

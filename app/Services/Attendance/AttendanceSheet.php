@@ -27,6 +27,12 @@ class AttendanceSheet
     /** A sheet without codes (Asian Paints) names its employees. */
     private const NAME_HEADINGS = ['name', 'names', 'employee name', 'emp name', 'name of employee', 'name of the employee'];
 
+    /** Other ways sheets write a code: W/Off (TOESL) is a weekly off, HD a half day. */
+    private const ALIASES = ['WOFF' => 'WO', 'WEEKLYOFF' => 'WO', 'HD' => 'H', 'HALFDAY' => 'H'];
+
+    /** Row labels as TOESL (SSCPL) writes them => the label they are: the day codes, the overtime, and the hours worked on holidays (read like the "PH OT" row). */
+    private const LABELS = ['PRESENT' => 'DAY', 'OVERTIME' => 'OT', 'PHWORKINGOT' => 'PHOT'];
+
     /** Rows searched, on each sheet, for the heading row. */
     private const HEADING_SEARCH_ROWS = 15;
 
@@ -101,7 +107,9 @@ class AttendanceSheet
                 // The row's label ("Day", "PH(P)", "OT") is left of the dates.
                 $label = collect(array_slice($values, 0, min(array_keys($dates)), true))->except($codeColumn)
                     ->map(fn ($value) => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', self::text($value))))
-                    ->first(fn ($value) => in_array($value, ['DAY', 'DAYS', 'OT', 'PHP', 'PH', 'PHOT'], true));
+                    ->first(fn ($value) => in_array($value, ['DAY', 'DAYS', 'OT', 'PHP', 'PH', 'PHOT', ...array_keys(self::LABELS)], true));
+                // TOESL (SSCPL): "Present", "Overtime" and "PH Working OT" rows.
+                $label = self::LABELS[$label] ?? $label;
                 // "PH OT" (Asian Paints) marks the holidays worked with PH, as PH(P), and overtime hours, as OT.
                 $phOt = $label === 'PHOT';
 
@@ -153,9 +161,10 @@ class AttendanceSheet
                         if (! is_numeric($value) || (float) $value < 0 || (float) $value > 24) {
                             $errors[] = __(':cell: overtime ":value" is not a number of hours.', ['cell' => $cell, 'value' => $value]);
                         } elseif ((float) $value > 0) {
-                            $employees[$current]['ot'][$date] = (float) $value;
+                            // Overtime and PH working hours on the same day add up.
+                            $employees[$current]['ot'][$date] = ($employees[$current]['ot'][$date] ?? 0) + (float) $value;
                         }
-                    } elseif (! isset(AttendanceDay::CODES[$value = str_replace(['/', '.', ' '], '', $value)])) { // W/O is WO
+                    } elseif (! isset(AttendanceDay::CODES[$value = self::ALIASES[$raw = str_replace(["/", ".", " "], "", $value)] ?? $raw])) { // W/O is WO
                         $errors[] = __(':cell: ":value" is not an attendance code. Use :codes.', ['cell' => $cell, 'value' => $value, 'codes' => implode(', ', array_keys(AttendanceDay::CODES))]);
                     } else {
                         $employees[$current]['days'][$date] = $value;
