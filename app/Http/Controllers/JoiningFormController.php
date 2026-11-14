@@ -9,6 +9,7 @@ use App\Models\JoiningForm;
 use App\Models\JoiningLink;
 use App\Models\User;
 use App\Notifications\NewJoinerSubmitted;
+use App\Support\PfNomination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\View\View;
@@ -51,6 +52,9 @@ class JoiningFormController extends Controller
 
         Notification::send(User::where('is_active', true)->where('is_demo', false)->get(), new NewJoinerSubmitted($form));
 
+        // This browser may print the PF nomination it just sent (and nobody else's).
+        $request->session()->put('joining.sent', $form->uuid);
+
         return redirect()->route('joining.done', $token);
     }
 
@@ -58,6 +62,22 @@ class JoiningFormController extends Controller
     {
         abort_unless(JoiningLink::isValid($token), 404);
 
-        return view('joining.done');
+        return view('joining.done', ['token' => $token, 'sent' => (bool) $this->sentForm()]);
+    }
+
+    /** The PF nomination (Form 2) the joiner just sent, filled in, to print and sign. */
+    public function pfNomination(string $token): View
+    {
+        abort_unless(JoiningLink::isValid($token), 404);
+        $form = $this->sentForm() ?? abort(404);
+
+        return view('employees.pf-nomination', ['employee' => PfNomination::fromJoining($form), 'establishment' => '']);
+    }
+
+    private function sentForm(): ?JoiningForm
+    {
+        $uuid = session('joining.sent');
+
+        return $uuid ? JoiningForm::pending()->where('uuid', $uuid)->first() : null;
     }
 }

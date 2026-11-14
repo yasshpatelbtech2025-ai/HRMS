@@ -80,6 +80,7 @@ Route::controller(JoiningFormController::class)->prefix('join/{token}')->where([
     Route::get('/', 'create')->middleware('throttle:60,1')->name('joining.create');
     Route::post('/', 'store')->middleware('throttle:10,1')->name('joining.store');
     Route::get('done', 'done')->middleware('throttle:60,1')->name('joining.done');
+    Route::get('pf-nomination', 'pfNomination')->middleware('throttle:60,1')->name('joining.pf-nomination');
 });
 
 Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
@@ -166,6 +167,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::put('separation', 'separate')->name('employees.separation');
             Route::get('files/{file}', 'file')->name('employees.file');
             Route::get('letters/{letter}', 'letter')->name('employees.letter');
+            Route::get('pf-nomination', 'pfNomination')->name('employees.pf-nomination');
         });
     });
 

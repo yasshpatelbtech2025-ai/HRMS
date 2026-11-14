@@ -181,12 +181,27 @@
         </x-form-section>
         @endif
 
-        {{-- 4. Employee docs --}}
-        @if ($shows(['passport_no', 'driving_license_no', 'photo', 'photo_data', 'aadhar_attachment', 'pan_attachment']))
-        <x-form-section :title="__('Employee Docs')" :fields="['passport_no', 'driving_license_no', 'photo', 'photo_data', 'aadhar_attachment', 'pan_attachment']">
+        {{-- 4. Employee docs: the statutory numbers, the scans and photo, the PF nomination, then passport and licence. --}}
+        {{-- Every statutory field is mandatory when adding an employee. --}}
+        @php
+            $docFields = ['aadhar_card_no', 'pan_card_no', 'uan_code', 'uan_document', 'ip_number', 'nominee_name', 'nominee_relationship', 'nominee_document',
+                'aadhar_attachment', 'pan_attachment', 'photo', 'photo_data', 'pf_nomination', 'passport_no', 'driving_license_no'];
+            // Only digits, and no more than the number has (Aadhar and UAN 12, ESIC 10).
+            $digitsOnly = fn (int $length) => "this.value = this.value.replace(/\\D/g, '').slice(0, {$length})";
+        @endphp
+        @if ($shows($docFields))
+        <x-form-section :title="__('Employee Docs')" :required="! $editing" :fields="$docFields">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <x-field name="passport_no" :label="__('Passport No')" :value="$e->passport_no" />
-                <x-field name="driving_license_no" :label="__('Driving License No')" :value="$e->driving_license_no" />
+                <x-field name="aadhar_card_no" :label="__('Aadhar No')" :required="! $editing" :value="$e->aadhar_card_no" inputmode="numeric" maxlength="12" minlength="12" pattern="[0-9]{12}" :title="__('12 digits')" :oninput="$digitsOnly(12)" :hint="__('12 digits')" />
+                <x-field name="pan_card_no" :label="__('PAN No')" :required="! $editing" :value="$e->pan_card_no" class="uppercase" maxlength="10" />
+                <x-field name="uan_code" :label="__('UAN No')" :required="! $editing" :value="$e->uan_code" inputmode="numeric" maxlength="12" minlength="12" pattern="[0-9]{12}" :title="__('12 digits')" :oninput="$digitsOnly(12)" :hint="__('12 digits')" />
+                <x-field name="ip_number" :label="__('ESIC No')" :required="! $editing" :value="$e->ip_number" inputmode="numeric" maxlength="10" minlength="10" pattern="[0-9]{10}" :title="__('10 digits')" :oninput="$digitsOnly(10)" :hint="__('10 digits')" />
+                <x-field name="nominee_name" :label="__('Nominee Name')" :required="! $editing" :value="$e->nominee_name" />
+                <x-field name="nominee_relationship" :label="__('Nominee Relationship')" :required="! $editing" :value="$e->nominee_relationship" list="nominee-relationships" autocomplete="off" />
+            </div>
+            <datalist id="nominee-relationships">@foreach (['Father', 'Mother', 'Spouse', 'Son', 'Daughter', 'Brother', 'Sister'] as $relation)<option value="{{ __($relation) }}"></option>@endforeach</datalist>
+
+            <div class="mt-6 grid grid-cols-1 gap-4 border-t border-gray-100 pt-5 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach (['aadhar_attachment' => 'Aadhar (attachment)', 'pan_attachment' => 'PAN (attachment)'] as $field => $label)
                     <div>
                         <x-field :name="$field" type="file" :label="__($label)" :required="$needsFile($field)" accept=".pdf,.jpg,.jpeg,.png" :hint="__('PDF, JPG or PNG, up to 5 MB.')" />
@@ -195,7 +210,10 @@
                         @endif
                     </div>
                 @endforeach
+                @include('employees._file-field', ['field' => 'uan_document', 'label' => 'UAN Document (attachment)', 'required' => $needsFile('uan_document')])
+                @include('employees._file-field', ['field' => 'nominee_document', 'label' => 'Nominee Document (attachment)', 'required' => $needsFile('nominee_document')])
             </div>
+
 
             <div class="mt-6 border-t border-gray-100 pt-5" x-data="photoCapture(@js($fileUrl('photo')))">
                 <span class="block text-sm font-medium text-gray-700">{{ __('Profile image') }} @if ($needsFile('photo'))<span class="text-danger" aria-hidden="true">*</span>@endif</span>
@@ -226,25 +244,74 @@
                 </div>
                 <input type="hidden" name="photo_data" :value="data">
             </div>
-        </x-form-section>
-        @endif
 
-        {{-- 5. Statutory info --}}
-        {{-- Every statutory field is mandatory when adding an employee. --}}
-        @if ($shows(['aadhar_card_no', 'pan_card_no', 'uan_code', 'uan_document', 'ip_number', 'nominee_name', 'nominee_relationship', 'nominee_document']))
-        <x-form-section :title="__('Statutory Info')" :required="! $editing" :fields="['aadhar_card_no', 'pan_card_no', 'uan_code', 'uan_document', 'ip_number', 'nominee_name', 'nominee_relationship', 'nominee_document']">
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <x-field name="aadhar_card_no" :label="__('Aadhar No')" :required="! $editing" :value="$e->aadhar_card_no" inputmode="numeric" maxlength="14" />
-                <x-field name="pan_card_no" :label="__('PAN No')" :required="! $editing" :value="$e->pan_card_no" class="uppercase" maxlength="10" />
-                <x-field name="uan_code" :label="__('UAN No')" :required="! $editing" :value="$e->uan_code" inputmode="numeric" maxlength="12" />
-                <x-field name="ip_number" :label="__('ESIC No')" :required="! $editing" :value="$e->ip_number" inputmode="numeric" maxlength="20" />
-                <x-field name="nominee_name" :label="__('Nominee Name')" :required="! $editing" :value="$e->nominee_name" />
-                <x-field name="nominee_relationship" :label="__('Nominee Relationship')" :required="! $editing" :value="$e->nominee_relationship" list="nominee-relationships" autocomplete="off" />
-                {{-- The two uploads share the last row. --}}
-                @include('employees._file-field', ['field' => 'uan_document', 'label' => 'UAN Document (attachment)', 'required' => $needsFile('uan_document')])
-                @include('employees._file-field', ['field' => 'nominee_document', 'label' => 'Nominee Document (attachment)', 'required' => $needsFile('nominee_document')])
+            {{-- PF nomination (EPF Form 2), typed in here and printed from the employee (or, for a joiner, after sending). --}}
+            @php $nomination = \App\Support\PfNomination::form($e); @endphp
+            <details class="mt-6 rounded-md border border-gray-200" @if ($hasErrorIn(['pf_nomination']) || ! $editing) open @endif>
+                <summary class="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm font-semibold text-gray-900">
+                    {{ __('PF Nomination (Form 2)') }}
+                    <span class="font-normal text-gray-500">{{ __('Who gets the PF and pension. Left blank, the nominee and family details above and below are used.') }}</span>
+                </summary>
+                <div class="space-y-6 border-t border-gray-100 px-4 py-4">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <x-field name="pf_nomination.father_or_husband" :label="__('Father\'s / Husband\'s name')" :value="$nomination['father_or_husband']" :hint="__('Husband\'s name for a married woman.')" />
+                        <x-field name="pf_nomination.place" :label="__('Place')" :value="$nomination['place']" />
+                    </div>
+
+                    <fieldset>
+                        <legend class="text-sm font-semibold text-gray-900">{{ __('Part A (EPF): nominee(s) for the Provident Fund') }}</legend>
+                        <p class="mt-1 text-xs text-gray-500">{{ __('The shares should add up to 100%. A guardian is needed only for a nominee under 18.') }}</p>
+                        @foreach ($nomination['epf'] as $i => $row)
+                            <div class="mt-3 grid grid-cols-1 gap-3 rounded-md bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-6">
+                                <x-field name="pf_nomination.epf.{{ $i }}.name" :label="__('Nominee :n name', ['n' => $i + 1])" :value="$row['name']" />
+                                <div class="lg:col-span-2"><x-field name="pf_nomination.epf.{{ $i }}.address" :label="__('Address')" :value="$row['address']" /></div>
+                                <x-field name="pf_nomination.epf.{{ $i }}.relationship" :label="__('Relationship')" :value="$row['relationship']" list="nominee-relationships" autocomplete="off" />
+                                <x-field name="pf_nomination.epf.{{ $i }}.date_of_birth" type="date" :label="__('Date of birth')" :value="$row['date_of_birth']" />
+                                <x-field name="pf_nomination.epf.{{ $i }}.share" :label="__('Share')" :value="$row['share']" :hint="__('e.g. 100%')" />
+                                <div class="sm:col-span-2 lg:col-span-6"><x-field name="pf_nomination.epf.{{ $i }}.guardian" :label="__('Guardian (name and address), if the nominee is a minor')" :value="$row['guardian']" /></div>
+                            </div>
+                        @endforeach
+                    </fieldset>
+
+                    <fieldset>
+                        <legend class="text-sm font-semibold text-gray-900">{{ __('Part B (EPS): family members eligible for widow / children pension') }}</legend>
+                        @foreach ($nomination['eps'] as $i => $row)
+                            <div class="mt-3 grid grid-cols-1 gap-3 rounded-md bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-5">
+                                <x-field name="pf_nomination.eps.{{ $i }}.name" :label="__('Member :n name', ['n' => $i + 1])" :value="$row['name']" />
+                                <div class="lg:col-span-2"><x-field name="pf_nomination.eps.{{ $i }}.address" :label="__('Address')" :value="$row['address']" /></div>
+                                <x-field name="pf_nomination.eps.{{ $i }}.date_of_birth" type="date" :label="__('Date of birth')" :value="$row['date_of_birth']" />
+                                <x-field name="pf_nomination.eps.{{ $i }}.relationship" :label="__('Relationship')" :value="$row['relationship']" list="nominee-relationships" autocomplete="off" />
+                            </div>
+                        @endforeach
+                    </fieldset>
+
+                    <fieldset>
+                        <legend class="text-sm font-semibold text-gray-900">{{ __('Only if there is no family: nominee for the monthly widow pension') }}</legend>
+                        <div class="mt-3 grid grid-cols-1 gap-3 rounded-md bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-5">
+                            <x-field name="pf_nomination.widow.name" :label="__('Name')" :value="$nomination['widow']['name']" />
+                            <div class="lg:col-span-2"><x-field name="pf_nomination.widow.address" :label="__('Address')" :value="$nomination['widow']['address']" /></div>
+                            <x-field name="pf_nomination.widow.date_of_birth" type="date" :label="__('Date of birth')" :value="$nomination['widow']['date_of_birth']" />
+                            <x-field name="pf_nomination.widow.relationship" :label="__('Relationship')" :value="$nomination['widow']['relationship']" autocomplete="off" />
+                        </div>
+                    </fieldset>
+
+                    <div class="flex flex-wrap items-center gap-3 text-sm">
+                        @if ($editing)
+                            <a href="{{ route('employees.pf-nomination', $e) }}" target="_blank" class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50">{{ __('Print Form 2') }}</a>
+                            <span class="text-gray-500">{{ __('Prints what is saved: press Update first after changing it.') }}</span>
+                        @elseif ($public)
+                            <span class="text-gray-500">{{ __('You can print the filled form after you submit.') }}</span>
+                        @else
+                            <span class="text-gray-500">{{ __('Print it from the employee once saved.') }}</span>
+                        @endif
+                    </div>
+                </div>
+            </details>
+
+            <div class="mt-6 grid grid-cols-1 gap-4 border-t border-gray-100 pt-5 sm:grid-cols-2 lg:grid-cols-3">
+                <x-field name="passport_no" :label="__('Passport No')" :value="$e->passport_no" />
+                <x-field name="driving_license_no" :label="__('Driving License No')" :value="$e->driving_license_no" />
             </div>
-            <datalist id="nominee-relationships">@foreach (['Father', 'Mother', 'Spouse', 'Son', 'Daughter', 'Brother', 'Sister'] as $relation)<option value="{{ __($relation) }}"></option>@endforeach</datalist>
         </x-form-section>
         @endif
 
@@ -370,7 +437,7 @@
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <x-field name="family.{{ $relation }}.full_name" :label="__('Full name')" :value="$member?->full_name" />
                             <x-field name="family.{{ $relation }}.date_of_birth" type="date" :label="__('Date Of Birth')" :value="$member?->date_of_birth" />
-                            <x-field name="family.{{ $relation }}.aadhar_card_no" :label="__('Aadhar Card No')" :value="$member?->aadhar_card_no" inputmode="numeric" />
+                            <x-field name="family.{{ $relation }}.aadhar_card_no" :label="__('Aadhar Card No')" :value="$member?->aadhar_card_no" inputmode="numeric" maxlength="12" pattern="[0-9]{12}" :title="__('12 digits')" :oninput="$digitsOnly(12)" />
                         </div>
                     </fieldset>
                 @endforeach

@@ -251,6 +251,14 @@ class EmployeeController extends Controller
         return $disk->response($path, basename($path), ['Cache-Control' => 'private, max-age=3600']);
     }
 
+    /** The PF nomination (EPF Form 2) as typed in on the employee form, to print. */
+    public function pfNomination(Employee $employee): View
+    {
+        $employee->load(['company', 'addresses', 'familyMembers']);
+
+        return view('employees.pf-nomination', ['employee' => $employee, 'establishment' => $employee->company?->establishment_name]);
+    }
+
     /**
      * Call, offer and joining letters. The old system's letter templates
      * haven't been provided yet.

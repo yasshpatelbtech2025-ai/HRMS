@@ -29,6 +29,8 @@ class EmployeeRequest extends FormRequest
 
         $this->merge([
             'aadhar_card_no' => $digits($this->input('aadhar_card_no')),
+            'uan_code' => $digits($this->input('uan_code')),
+            'ip_number' => $digits($this->input('ip_number')),
             'account_number' => $digits($this->input('account_number')),
             'pan_card_no' => $upper($this->input('pan_card_no')),
             'ifsc_code' => $upper($this->input('ifsc_code')),
@@ -89,7 +91,7 @@ class EmployeeRequest extends FormRequest
             'pan_card_no' => [$statutory, 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],
             'uan_code' => [$statutory, 'digits:12'],
             'uan_document' => [$newFile('uan_document'), ...array_slice($document, 1)],
-            'ip_number' => [$statutory, 'string', 'max:20'],
+            'ip_number' => [$statutory, 'digits:10'],
             'nominee_name' => [$statutory, ...array_slice($text, 1)],
             'nominee_relationship' => [$statutory, 'string', 'max:50'],
             'nominee_document' => [$newFile('nominee_document'), ...array_slice($document, 1)],
@@ -143,6 +145,8 @@ class EmployeeRequest extends FormRequest
             // Adding a new joiner: their joining form (Employee › New joiners).
             'joining_form' => ['nullable', 'uuid', Rule::exists('joining_forms', 'uuid')->whereNull('employee_id')],
         ];
+
+        $rules += \App\Support\PfNomination::rules();
 
         foreach (array_keys(config('employee.address_types')) as $type) {
             foreach (['address_line_1', 'address_line_2', 'city', 'village', 'taluka', 'district', 'state', 'country'] as $field) {
@@ -202,6 +206,10 @@ class EmployeeRequest extends FormRequest
             'pan_card_no.regex' => 'The PAN card no must look like ABCDE1234F.',
             'ifsc_code.regex' => 'The IFSC code must look like SBIN0001234.',
             'account_number.regex' => 'The account number must be 6 to 20 digits.',
+            'aadhar_card_no.digits' => 'The Aadhar no must be exactly 12 digits.',
+            'family.*.aadhar_card_no.digits' => 'The Aadhar card no must be exactly 12 digits.',
+            'uan_code.digits' => 'The UAN no must be exactly 12 digits.',
+            'ip_number.digits' => 'The ESIC no must be exactly 10 digits.',
             'photo.required_without' => 'Add a profile photo: take one with the camera or choose a file.',
             'photo_data.regex' => 'The captured photo could not be read. Please capture or choose it again.',
         ];
