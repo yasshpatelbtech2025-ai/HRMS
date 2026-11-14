@@ -130,11 +130,14 @@ class AttendanceImportController extends Controller
         $request->validate([
             'company_id' => ['required', 'integer', new AccessibleCompany('id'), Rule::exists('companies', 'id')->whereNull('deleted_at')],
             'file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:10240'],
+            // For a sheet with day numbers 1–31 that does not say its month (TOESL's register with a blank wages period).
+            'month' => ['nullable', 'date_format:Y-m'],
         ], ['file.mimes' => __('The file must be an .xlsx or .csv file. Save .xls files as .xlsx first.')]);
 
         $company = Company::findOrFail($request->integer('company_id'));
         $file = $request->file('file');
-        ['sheets' => $sheets, 'errors' => $errors] = AttendanceSheet::read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx');
+        ['sheets' => $sheets, 'errors' => $errors] = AttendanceSheet::read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx',
+            $request->filled('month') ? CarbonImmutable::createFromFormat('!Y-m', $request->input('month')) : null);
 
         if ($sheets === [] && $errors === []) {
             return back()->withErrors(['file' => __('The file has no attendance. Each month\'s sheet needs a heading row with "EMP Code" (or "Name") and a column for each date, then a "Day" row per employee.')]);
@@ -144,13 +147,16 @@ class AttendanceImportController extends Controller
         $byCode = $employees->keyBy(fn (Employee $e) => mb_strtolower($e->employee_code));
         // Excel drops leading zeros: "7" is "0007".
         $byNumber = $employees->filter(fn (Employee $e) => ctype_digit((string) $e->employee_code))->keyBy(fn (Employee $e) => ltrim($e->employee_code, '0'));
+        $byUan = $employees->filter(fn (Employee $e) => preg_match('/^\d{12}$/', (string) $e->uan_code) && $e->uan_code !== '000000000000')->keyBy('uan_code');
         $today = CarbonImmutable::today()->toDateString();
 
         foreach ($sheets as $i => $sheet) {
             $matched = []; // employee id => the name on the sheet
             foreach ($sheet['employees'] as $code => $marks) {
-                if ($sheet['by'] === 'name') {
-                    $named = self::named($employees, $code);
+                if (($marks['by'] ?? $sheet['by']) === 'name') {
+                    // A UAN written with the name (TOESL: "NAGENDRA YADAV  UAN No - 101197763869") is the surest match.
+                    $uanMatch = preg_match('/(?<!\d)(\d{12})(?!\d)/', $code, $uan) ? $byUan->get($uan[1]) : null;
+                    $named = $uanMatch ? collect([$uanMatch]) : self::named($employees, self::withoutUan($code));
                     $employee = $named->count() === 1 ? $named->first() : null;
                     $other = $employee ? ($matched[$employee->id] ?? null) : null;
                     if (! $employee || $other !== null) {
@@ -165,6 +171,12 @@ class AttendanceImportController extends Controller
                     $matched[$employee->id] = $code;
                 } else {
                     $employee = $byCode->get(mb_strtolower($code)) ?? (ctype_digit($code) ? $byNumber->get(ltrim($code, '0')) : null);
+                    // TOESL's ID column has their gate pass no (PP…), not our code: the UAN written with the name, or the name.
+                    if (! $employee && filled($marks['name'] ?? null)) {
+                        $employee = preg_match('/(?<!\d)(\d{12})(?!\d)/', $marks['name'], $uan) ? $byUan->get($uan[1]) : null;
+                        $named = $employee ? collect() : self::named($employees, self::withoutUan($marks['name']));
+                        $employee ??= $named->count() === 1 ? $named->first() : null;
+                    }
                 }
                 if (! $employee) {
                     $errors[] = __(':sheet row :row: no employee with code ":code" in :company.', ['sheet' => $sheet['name'], 'row' => $marks['row'], 'code' => $code, 'company' => $company->establishment_name]);
@@ -224,6 +236,12 @@ class AttendanceImportController extends Controller
      * name where the sheet leaves out the middle one ("Nagendra Yadav" is Nagendra Kumar Yadav) and
      * one spelling of the first name starts the other ("Aditya Patel" is Adity Kiranbhai Patel).
      */
+    /** A name as TOESL writes it, without the "UAN No - 1012…" after it. */
+    private static function withoutUan(string $name): string
+    {
+        return trim(preg_replace('/\s+/', ' ', preg_replace('/UAN\s*(No)?[\s.:-]*\d*/i', '', $name)));
+    }
+
     private static function named(Collection $employees, string $name): Collection
     {
         $words = fn (string $text) => preg_split('/\s+/', trim(preg_replace('/[^a-z]+/', ' ', mb_strtolower($text))), -1, PREG_SPLIT_NO_EMPTY);

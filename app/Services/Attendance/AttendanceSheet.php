@@ -20,7 +20,9 @@ use Throwable;
  */
 class AttendanceSheet
 {
-    private const CODE_HEADINGS = ['emp code', 'employee code', 'emp no', 'employee no', 'emp id', 'employee id', 'card no', 'token no'];
+    private const CODE_HEADINGS = ['emp code', 'employee code', 'emp no', 'employee no', 'emp id', 'employee id', 'card no', 'token no',
+        // TOESL's attendance register: "Employe ID No".
+        'employe id no', 'employee id no', 'emp id no', 'employe id', 'employe code'];
 
     /** A sheet without codes (Asian Paints) names its employees. */
     private const NAME_HEADINGS = ['name', 'names', 'employee name', 'emp name', 'name of employee', 'name of the employee'];
@@ -32,7 +34,7 @@ class AttendanceSheet
      * @return array{sheets: list<array{name: string, by: 'code'|'name', dates: list<string>, employees: array<string, array{row: int, days: array<string, string>, holidays: array<string, true>, ot: array<string, float>}>}>, errors: list<string>}
      *               employees by code as on the sheet (by their name on a sheet without codes); days: date => code (P, EL…), only the days filled in
      */
-    public static function read(string $path, string $extension): array
+    public static function read(string $path, string $extension, ?CarbonImmutable $fallbackMonth = null): array
     {
         $reader = $extension === 'csv' ? new CsvReader : SheetImport::reader();
         $reader->open($path);
@@ -43,10 +45,13 @@ class AttendanceSheet
             $name = trim($sheet->getName());
             $dates = null; // column => date
             $codeColumn = null;
+            $nameColumn = false;
             $by = 'code';
             $titles = []; // the text above the heading row ("ATTENDANCE OCTOBER-2026"), for the month of day numbers
             $employees = [];
             $current = null; // the code of the employee whose rows these are
+            $heading = null; // [code column, name column] of a heading row whose dates are on the row under it (TOESL)
+            $pairRow = false; // the row under an employee's first row, unlabelled: their overtime hours (TOESL)
 
             foreach ($sheet->getRowIterator() as $number => $row) {
                 $values = array_map(fn ($cell) => $cell instanceof FormulaCell ? $cell->getComputedValue() : $cell->getValue(), $row->cells);
@@ -54,9 +59,13 @@ class AttendanceSheet
                 if ($dates === null) {
                     $codeColumn = self::column($values, self::CODE_HEADINGS);
                     $nameColumn = self::column($values, self::NAME_HEADINGS);
+                    $under = $codeColumn === false && $nameColumn === false && $heading;
+                    if ($under) {
+                        [$codeColumn, $nameColumn] = $heading;
+                    }
                     $found = array_filter(array_map(self::date(...), $values));
-                    // Or the dates as day numbers 1, 2, 3… of the month in the title or the sheet name.
-                    if (count($found) < 7 && ($month = self::monthIn([...$titles, $name]))) {
+                    // Or the dates as day numbers 1, 2, 3… of the month in the title ("Wages period from 01-10-2026") or the sheet name, or the one chosen on import.
+                    if (count($found) < 7 && ($month = self::monthIn([...$titles, $name]) ?? self::monthOfDateIn($titles) ?? $fallbackMonth)) {
                         $found = self::dayNumbers($values, $month);
                     }
                     if (($codeColumn !== false || $nameColumn !== false) && count($found) >= 7) {
@@ -65,9 +74,16 @@ class AttendanceSheet
                         $dates = array_filter($found, fn ($date) => str_starts_with($date, $month));
                         if ($codeColumn === false) {
                             [$codeColumn, $by] = [$nameColumn, 'name'];
+                            $nameColumn = false;
                         }
+                    } elseif ($under && count(self::dayNumbers($values, CarbonImmutable::create(2000, 1, 1))) >= 7) {
+                        // Day numbers under the headings but no month anywhere.
+                        $errors[] = __('Sheet ":sheet": the month is not written on the sheet. Fill in "Wages period from" (for example 01-10-2026), or choose the month in the import box.', ['sheet' => $name]);
+                        break;
                     } elseif ($number >= self::HEADING_SEARCH_ROWS) {
                         break;
+                    } else {
+                        $heading = $under ? null : ($codeColumn !== false || $nameColumn !== false ? [$codeColumn, $nameColumn] : null);
                     }
                     $titles[] = implode(' ', array_map(self::text(...), $values));
 
@@ -76,6 +92,12 @@ class AttendanceSheet
 
                 $where = __(':sheet row :row', ['sheet' => $name, 'row' => $number]);
                 $code = self::text($values[$codeColumn] ?? null);
+                $person = $nameColumn !== false ? self::text($values[$nameColumn] ?? null) : '';
+                $rowBy = $by;
+                // TOESL: no ID typed in for this worker, only their name.
+                if ($code === '' && $person !== '' && $by === 'code') {
+                    [$code, $rowBy] = [$person, 'name'];
+                }
                 // The row's label ("Day", "PH(P)", "OT") is left of the dates.
                 $label = collect(array_slice($values, 0, min(array_keys($dates)), true))->except($codeColumn)
                     ->map(fn ($value) => strtoupper(preg_replace('/[^A-Za-z0-9]/', '', self::text($value))))
@@ -83,9 +105,15 @@ class AttendanceSheet
                 // "PH OT" (Asian Paints) marks the holidays worked with PH, as PH(P), and overtime hours, as OT.
                 $phOt = $label === 'PHOT';
 
+                // TOESL: each worker has two rows, the day codes and under them, unlabelled, the overtime hours.
+                $overtimeUnder = $label === null && $pairRow && $current !== null && collect($dates)->keys()
+                    ->map(fn ($column) => strtoupper(self::text($values[$column] ?? null)))
+                    ->every(fn ($value) => $value === '' || $value === 'PH' || is_numeric($value));
+                $pairRow = false;
+
                 if ($code !== '') {
                     if (isset($employees[$code])) {
-                        $errors[] = $by === 'name'
+                        $errors[] = $rowBy === 'name'
                             ? __(':where: :name is in the sheet twice.', ['where' => $where, 'name' => $code])
                             : __(':where: employee code :code is in the sheet twice.', ['where' => $where, 'code' => $code]);
                         $current = null;
@@ -93,8 +121,12 @@ class AttendanceSheet
                         continue;
                     }
                     $current = $code;
-                    $employees[$code] = ['row' => $number, 'days' => [], 'holidays' => [], 'ot' => []];
+                    $employees[$code] = ['row' => $number, 'by' => $rowBy, 'name' => $person, 'days' => [], 'holidays' => [], 'ot' => []];
+                    // Only an employee row with no "Day" label can have its overtime on the unlabelled row under it.
+                    $pairRow = $label === null;
                     $label = 'DAY';
+                } elseif ($overtimeUnder) {
+                    $label = 'OT';
                 } elseif ($current === null || ! in_array($label, ['OT', 'PHP', 'PH', 'PHOT'], true)) {
                     // The totals under the employees, or a blank row.
                     if (collect($values)->filter(fn ($value) => self::text($value) !== '')->isNotEmpty()) {
@@ -183,6 +215,22 @@ class AttendanceSheet
         return null;
     }
 
+    /** The month of the first date written in the title ("Wages period from 01-10-2026 To 31-10-2026"), or null. */
+    private static function monthOfDateIn(array $texts): ?CarbonImmutable
+    {
+        foreach ($texts as $text) {
+            if (preg_match('/(?<!\d)(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})(?!\d)/', $text, $m) && checkdate((int) $m[2], (int) $m[1], $year = strlen($m[3]) === 2 ? 2000 + (int) $m[3] : (int) $m[3])) {
+                return CarbonImmutable::create($year, (int) $m[2], 1);
+            }
+            // A date cell (read as 2026-10-01).
+            if (preg_match('/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/', $text, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return CarbonImmutable::create((int) $m[1], (int) $m[2], 1);
+            }
+        }
+
+        return null;
+    }
+
     /** @return array<int, string> column => date, for headings 1, 2, 3… running from 1 */
     private static function dayNumbers(array $values, CarbonImmutable $month): array
     {
@@ -201,6 +249,9 @@ class AttendanceSheet
     {
         return match (true) {
             $value === null => '',
+            // A number in a date-formatted cell (TOESL's register: 3 hours of overtime reads as 02-01-1900): the number back.
+            $value instanceof DateTimeInterface && (int) $value->format('Y') <= 1900 => rtrim(rtrim(sprintf('%.2f',
+                (CarbonImmutable::instance($value)->getTimestamp() - CarbonImmutable::create(1899, 12, 30, 0, 0, 0, $value->getTimezone())->getTimestamp()) / 86400), '0'), '.'),
             $value instanceof DateTimeInterface => $value->format('Y-m-d'),
             is_float($value) && floor($value) === $value => sprintf('%.0f', $value),
             is_object($value) => '',

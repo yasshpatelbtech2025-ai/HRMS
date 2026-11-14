@@ -17,6 +17,7 @@
                     </select>
                 </x-form-row>
             @endif
+            {{ $slot }}
             <x-form-row :label="__('Excel Template')">
                 <a href="{{ $template }}" class="inline-flex items-center gap-2 rounded-md border border-brand-300 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">{{ __('Download Template') }}</a>
                 @if ($hint)<p class="mt-1 text-xs text-gray-500">{{ $hint }}</p>@endif

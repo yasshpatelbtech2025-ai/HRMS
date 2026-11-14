@@ -13,7 +13,9 @@ use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
 use Tests\TestCase;
 
 class AttendanceImportTest extends TestCase
@@ -259,5 +261,70 @@ class AttendanceImportTest extends TestCase
             'Oct 26' => ['dates' => self::days('2026-10'), 'rows' => [['SS1703', 'Day', [0 => 'P']]]],
         ])])->assertSessionHasErrors('company_id');
         $this->assertSame(0, AttendanceDay::withoutGlobalScopes()->count());
+    }
+
+    /** TOESL's attendance register: headings, then the day numbers 1–31 on the row under them, and two rows per worker (day codes, then OT hours). */
+    private function toesl(string $period, array $workers): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'attendance').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        $writer->getCurrentSheet()->setName('Attendance Sheet');
+        $writer->addRow(Row::fromValues(['ATTENDANCE REGISTER']));
+        $writer->addRow(Row::fromValues(['Name of Establishment :- ', '', '', '', '', '', '', '', '', 'Site Name :- ', ...array_fill(0, 11, ''), 'LIN :-  ', ...array_fill(0, 7, ''), $period]));
+        $writer->addRow(Row::fromValues(['Name of Sub Contrator:- ']));
+        $writer->addRow(Row::fromValues(['Sr. No.', "Sr. No in Emp. \nReg.", '  Name', 'Employe ID No ', "Relay # or \nset work ", "Place of\n work", 'DATE', ...array_fill(0, 30, ''), 'Total Payable days', 'Total OT Hours', "Sign. of \nReg. Keeper"]));
+        $writer->addRow(Row::fromValues(['', '', '', '', '', '', ...range(1, 31)]));
+        foreach ($workers as $i => [$id, $name, $days, $ot]) {
+            $writer->addRow(Row::fromValues([$i + 1, 400 + $i, $name, $id, 'G', 'Plant', ...array_replace(array_fill(0, 31, ''), $days), count($days)]));
+            // The second row: Excel's "=A6+1" left in the merged Sr. No. cell, then the overtime.
+            // Its cells are date-formatted in TOESL's template, so 3 hours is stored as a date (02-01-1900).
+            $date = (new Style)->withFormat('dd-mm-yyyy');
+            $writer->addRow(new Row(array_map(fn ($v) => is_int($v) ? Cell::fromValue($v, $date) : Cell::fromValue($v), [$i + 2, '', '', '', '', '', ...array_replace(array_fill(0, 31, ''), $ot), '', array_sum(array_filter($ot, 'is_numeric'))])));
+        }
+        $writer->addRow(Row::fromValues(['Total ', '', '', '', '', '', ...array_fill(0, 31, ''), 52, 7]));
+        $writer->close();
+
+        return new UploadedFile($path, 'TOESL Attendance.xlsx', null, null, true);
+    }
+
+    public function test_the_toesl_register_with_two_rows_per_worker(): void
+    {
+        $this->mathew->update(['first_name' => 'Mathew', 'middle_name' => null, 'last_name' => 'George']);
+        $this->mer->update(['first_name' => 'Mer', 'middle_name' => 'Bhavesh', 'last_name' => 'Kumar', 'uan_code' => '101197763869']);
+        $nagendra = Employee::factory()->create(['company_id' => $this->company->id, 'employee_code' => 'SS1705', 'first_name' => 'Nagendra', 'middle_name' => null, 'last_name' => 'Yadav']);
+
+        $file = $this->toesl('Wages period from 01-10-2026 To 31-10-2026', [
+            // Our employee code in the ID column; the gate pass no with the UAN written with the name; no ID, only the name.
+            ['SS1703', 'MATHEW GEORGE', [0 => 'P', 1 => 'P', 2 => 'WO'], [1 => 3]],
+            ['PP6900165448', 'MER KUMAR                   UAN No - 101197763869', [0 => 'A', 4 => 'P'], [4 => 'PH']],
+            ['', 'NAGENDRA YADAV', [30 => 'EL'], []],
+        ]);
+        $this->post(route('attendance.import'), ['company_id' => $this->company->id, 'file' => $file])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Attendance imported for 3 employees (6 days) for October 2026.');
+
+        $marks = fn (Employee $e) => AttendanceDay::where('employee_id', $e->id)->orderBy('work_date')->get()
+            ->map(fn ($d) => [$d->work_date->format('d'), $d->code, $d->holiday_worked, (float) $d->ot_hours])->all();
+        $this->assertEquals([['01', 'P', false, 0], ['02', 'P', false, 3], ['03', 'WO', false, 0]], $marks($this->mathew));
+        $this->assertEquals([['01', 'A', false, 0], ['05', 'P', true, 0]], $marks($this->mer));
+        $this->assertEquals([['31', 'EL', false, 0]], $marks($nagendra));
+    }
+
+    public function test_a_toesl_register_without_its_month_uses_the_one_chosen(): void
+    {
+        $file = fn () => $this->toesl('Wages period from ----- To -----', [['SS1703', 'X', [0 => 'P'], []]]);
+
+        $this->post(route('attendance.import'), ['company_id' => $this->company->id, 'file' => $file()])
+            ->assertSessionHas('import_errors', ['Sheet "Attendance Sheet": the month is not written on the sheet. Fill in "Wages period from" (for example 01-10-2026), or choose the month in the import box.']);
+        $this->assertSame(0, AttendanceDay::count());
+
+        $this->post(route('attendance.import'), ['company_id' => $this->company->id, 'month' => '2026-09', 'file' => $file()])
+            ->assertSessionHas('status', 'Attendance imported for 1 employee (1 days) for September 2026.');
+        $this->assertSame('2026-09-01', AttendanceDay::sole()->work_date->format('Y-m-d'));
+
+        // A worker who is not in the company: the message says what was tried.
+        $this->post(route('attendance.import'), ['company_id' => $this->company->id, 'month' => '2026-09', 'file' => $this->toesl('', [['PP123', 'RAMESH  UAN No - 999999999999', [0 => 'P'], []]])])
+            ->assertSessionHas('import_errors', ['Attendance Sheet row 6: no employee with code "PP123" in GHCL - WWSS.']);
     }
 }

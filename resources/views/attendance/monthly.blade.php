@@ -10,7 +10,12 @@
     <x-import-errors />
     <x-bulk-upload name="import-attendance" :title="__('Import Attendance (Excel)')" :action="route('attendance.import')" :template="route('attendance.import.template', array_filter(['company' => $company?->uuid, 'month' => $month->format('Y-m')]))" :companies="$companies"
                    :selected="$company?->id"
-                   :hint="__('The Form 16 attendance sheet, one sheet per month: a Day row per employee (P, H, EL, SL, PL, WO, PH, 2PH, A), then PH(P) and OT rows. The template lists the employees of the company and month shown. Importing a month again replaces it.')" />
+                   :hint="__('The Form 16 attendance sheet, one sheet per month: a Day row per employee (P, H, EL, SL, PL, WO, PH, 2PH, A), then PH(P) and OT rows. TOESL\'s Attendance Register also works: two rows per worker, the day codes and under them the OT hours. The template lists the employees of the company and month shown. Importing a month again replaces it.')">
+        <x-form-row :label="__('Month')" for="import-attendance_month" :messages="$errors->get('month')">
+            <input type="month" id="import-attendance_month" name="month" value="{{ old('month', $month->format('Y-m')) }}" class="rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
+            <p class="mt-1 text-xs text-gray-500">{{ __('Used only when the sheet does not say its month (e.g. TOESL\'s register with "Wages period from" left blank). A month written on the sheet always wins.') }}</p>
+        </x-form-row>
+    </x-bulk-upload>
 
     @php
         $select = 'rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';
