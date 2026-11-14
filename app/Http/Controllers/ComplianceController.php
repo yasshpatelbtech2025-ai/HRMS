@@ -50,6 +50,13 @@ class ComplianceController extends Controller
     public function show(Request $request, Company $company, string $form): View|Response
     {
         [$act, $definition] = $this->definition($form);
+        // A fixed document (an Act or its abstract): the PDF itself, to read, print or download.
+        if (isset($definition['document'])) {
+            return response()->file(resource_path('compliance-documents/'.basename($definition['document'])), [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => ($request->query('output') === 'download' ? 'attachment' : 'inline').'; filename="'.basename($definition['document']).'"',
+            ]);
+        }
         $view = $definition['view'] ?? abort(404);
         $noPdf = $definition['no_pdf'] ?? false;
         abort_if($noPdf && $request->query('output') === 'pdf', 404);

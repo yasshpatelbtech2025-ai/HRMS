@@ -143,7 +143,24 @@ return [
                 'pf-form-11' => ['title' => 'Form 11 - Declaration Form (New Joinee)', 'view' => 'pf-form-11', 'period' => 'employee'],
             ],
         ],
-        'wc' => ['label' => 'WC ACT 1923', 'title' => 'WC ACT 1923', 'forms' => [], 'coming_soon' => true],
+        'wc' => [
+            'label' => 'WC ACT 1923',
+            'title' => 'WC ACT 1923',
+            'forms' => [
+                // document: a fixed PDF kept in resources/compliance-documents, opened as it is.
+                'wc-act-1923' => ['title' => "The Workmen's Compensation Act, 1923", 'document' => 'workmen-compensation-act-1923.pdf'],
+            ],
+        ],
+        'abstract' => [
+            'label' => 'ABSTRACT',
+            'title' => 'ABSTRACTS OF ACTS',
+            'forms' => [
+                'abstract-child-labour' => ['title' => 'Abstract of the Child Labour (Prohibition and Regulation) Act, 1986', 'document' => 'abstract-child-labour-act-1986.pdf'],
+                'abstract-maternity-benefit' => ['title' => 'Abstract of the Maternity Benefit Act, 1961', 'document' => 'abstract-maternity-benefit-act-1961.pdf'],
+                'abstract-inter-state-migrant' => ['title' => 'The Inter-State Migrant Workmen Act, 1979', 'document' => 'inter-state-migrant-workmen-act-1979.pdf'],
+                'abstract-sexual-harassment' => ['title' => 'The Sexual Harassment of Women at Workplace Act, 2013', 'document' => 'sexual-harassment-of-women-act-2013.pdf'],
+            ],
+        ],
         'maternity' => [
             'label' => 'MATERNITY ACT 1961',
             'title' => 'MATERNITY ACT 1961',

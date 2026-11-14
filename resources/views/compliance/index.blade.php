@@ -62,6 +62,9 @@
                             <li class="border-gray-100 p-4 sm:border-b">
                                 @if (isset($definition['view']))
                                     <a href="{{ route('compliance.forms.show', [$company, $key]) }}" class="font-medium text-brand-700 hover:underline">{{ $definition['title'] }}</a>
+                                @elseif (isset($definition['document']))
+                                    <a href="{{ route('compliance.forms.show', [$company, $key]) }}" target="_blank" class="font-medium text-brand-700 hover:underline">{{ $definition['title'] }}</a>
+                                    <a href="{{ route('compliance.forms.show', [$company, $key, 'output' => 'download']) }}" class="ms-1 text-xs text-gray-500 hover:underline">{{ __('Download PDF') }}</a>
                                 @elseif (isset($definition['link']))
                                     <a href="{{ route($definition['link']) }}" class="font-medium text-brand-700 hover:underline">{{ $definition['title'] }}</a>
                                     @isset ($definition['note'])<span class="block text-xs text-gray-500">{{ __($definition['note']) }}</span>@endisset

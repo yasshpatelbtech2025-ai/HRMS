@@ -93,7 +93,7 @@ class ComplianceFormsTest extends TestCase
             ->assertSee(route('employees.id-cards'), false);
 
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'wc']))
-            ->assertOk()->assertSeeInOrder(['WC ACT 1923', 'coming soon', 'WC ACT 1923 forms are coming soon.']);
+            ->assertOk()->assertDontSee('WC ACT 1923 forms are coming soon.');
     }
 
     public function test_every_built_form_shows_prints_and_downloads(): void
@@ -376,6 +376,19 @@ class ComplianceFormsTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->form('pf-form-11', ['employee' => $this->employee->uuid, 'output' => 'print'])->assertSeeInOrder(['No', 'No', 'GJ/VAD/12345/678'])->assertDontSee('Save');
         $this->assertStringStartsWith('%PDF', $this->form('pf-form-11', ['employee' => $this->employee->uuid, 'output' => 'pdf'])->assertOk()->getContent());
+    }
+
+    public function test_wc_act_and_abstracts_open_as_pdfs(): void
+    {
+        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'wc']))->assertOk()->assertSee("The Workmen&#039;s Compensation Act, 1923", false);
+        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'abstract']))->assertOk()
+            ->assertSeeInOrder(['ABSTRACTS OF ACTS', 'Child Labour', 'Maternity Benefit Act, 1961', 'Inter-State Migrant Workmen', 'Sexual Harassment of Women']);
+
+        foreach (['wc-act-1923', 'abstract-child-labour', 'abstract-maternity-benefit', 'abstract-inter-state-migrant', 'abstract-sexual-harassment'] as $form) {
+            $response = $this->form($form)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('inline', $response->headers->get('Content-Disposition'), $form);
+            $this->assertStringStartsWith('attachment', $this->form($form, ['output' => 'download'])->assertOk()->headers->get('Content-Disposition'), $form);
+        }
     }
 
     public function test_police_verification_form(): void
