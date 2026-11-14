@@ -61,12 +61,13 @@ class ComplianceForms
         }
 
         return $base + match ($view) {
-            'gratuity-form-f', 'pf-form-10c', 'pf-form-19' => $this->employeePicker($company, $request, $view),
+            'gratuity-form-f', 'pf-form-10c', 'pf-form-11', 'pf-form-19' => $this->employeePicker($company, $request, $view),
             'police-verification' => $this->employeePicker($company, $request, $view) + [
                 'station' => ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => 'police-verification', 'period' => 'company']),
             ],
             'pf-statement' => $this->providentFund($company, $this->month($request)),
             'maternity-k', 'maternity-l', 'maternity-m', 'maternity-n' => $this->maternity($company, $request, $view),
+            'maternity-10' => $this->maternityRegister($company, $this->month($request)),
             'form-25' => $this->halfYearly($company, $request),
             'bonus-form-d' => $this->bonus($company, $request),
             'id-card-register' => ['employees' => $this->employees($company)->current()->get()],
@@ -275,6 +276,21 @@ class ComplianceForms
      * contractual) during the year and those who worked 160 days or more
      * (days with attendance punches).
      */
+    /**
+     * Maternity Benefit Act Form 10, the register for a month: the women
+     * employed in the month (StaffRegister rows) and the answers typed in.
+     */
+    private function maternityRegister(Company $company, CarbonImmutable $month): array
+    {
+        $staff = $this->staff->for($company, $month);
+
+        return [
+            'month' => $month,
+            'rows' => $staff['rows']->filter(fn ($r) => $r['employee']->gender?->value === 'female')->values(),
+            'values' => ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => 'maternity-10', 'period' => $month->format('Y-m')]),
+        ];
+    }
+
     private function maternity(Company $company, Request $request, string $view): array
     {
         $year = $this->year($request);

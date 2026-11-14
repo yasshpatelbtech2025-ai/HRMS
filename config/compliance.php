@@ -140,6 +140,7 @@ return [
                 'pf-act' => ['title' => 'PF ACT - Monthly contribution statement', 'view' => 'pf-statement'],
                 'pf-form-10c' => ['title' => 'Form 10C - Withdrawal / Scheme Certificate', 'view' => 'pf-form-10c'],
                 'pf-form-19' => ['title' => 'Form 19 - Claim Form', 'view' => 'pf-form-19'],
+                'pf-form-11' => ['title' => 'Form 11 - Declaration Form (New Joinee)', 'view' => 'pf-form-11', 'period' => 'employee'],
             ],
         ],
         'wc' => ['label' => 'WC ACT 1923', 'title' => 'WC ACT 1923', 'forms' => [], 'coming_soon' => true],
@@ -147,6 +148,7 @@ return [
             'label' => 'MATERNITY ACT 1961',
             'title' => 'MATERNITY ACT 1961',
             'forms' => [
+                'maternity-form-10' => ['title' => 'Form 10 - Maternity Benefit Register', 'view' => 'maternity-10', 'period' => 'month', 'landscape' => true, 'size' => 'xwide'],
                 'maternity-form-k' => ['title' => 'Form K - Abstract of Maternity Act', 'view' => 'maternity-k'],
                 'maternity-form-l' => ['title' => 'Form L - Annual Return (Maternity)', 'view' => 'maternity-l'],
                 'maternity-form-m' => ['title' => 'Form M - Maternity Benefit Details', 'view' => 'maternity-m'],

@@ -11,7 +11,7 @@
         $examView = in_array($view, config('compliance.examination_views'), true);
         // The Gujarat and MP sets say in their definition what they are filtered by (month, year, employee or none).
         $state = str_starts_with($view, 'gj-') || str_starts_with($view, 'mp-') || str_starts_with($view, 'lc-');
-        $period = $state ? ($layout['period'] ?? 'month') : null;
+        $period = $state || isset($layout['period']) ? ($layout['period'] ?? 'month') : null;
         $noFilter = $examView || $view === 'id-card-register' || $period === 'none';
     @endphp
 

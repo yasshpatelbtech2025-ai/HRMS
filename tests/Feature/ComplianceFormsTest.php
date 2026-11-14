@@ -354,6 +354,30 @@ class ComplianceFormsTest extends TestCase
         $this->form('maternity-form-n', ['year' => 2026])->assertSeeInOrder(['Form N', 'Under section 9A of the act', 'Remarks']);
     }
 
+    public function test_maternity_form_10_and_pf_form_11(): void
+    {
+        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'maternity']))->assertOk()->assertSee('Form 10 - Maternity Benefit Register');
+        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'pf']))->assertOk()->assertSee('Form 11 - Declaration Form');
+
+        $woman = Employee::factory()->create(['company_id' => $this->company->id, 'first_name' => 'Meena', 'last_name' => 'Patel', 'gender' => 'female',
+            'date_of_joining' => '2025-01-01', 'nominee_name' => 'Ramesh Patel']);
+        $this->form('maternity-form-10', ['month' => '2026-09'])->assertOk()
+            ->assertSeeInOrder(['FORM 10', 'MATERNITY BENEFIT REGISTER', 'September 2026', 'Meena Patel', '01-01-2025', 'Ramesh Patel', 'Save'])
+            ->assertDontSee($this->employee->full_name);
+        $this->post(route('compliance.forms.values', [$this->company, 'maternity-form-10']), ['period' => '2026-09', 'raw_data' => [$woman->id.'_child_born_on' => '12-09-2026']])
+            ->assertSessionHasNoErrors();
+        $this->form('maternity-form-10', ['month' => '2026-09', 'output' => 'print'])->assertSeeInOrder(['Meena Patel', '12-09-2026', 'Ramesh Patel']);
+        $this->assertStringStartsWith('%PDF', $this->form('maternity-form-10', ['month' => '2026-09', 'output' => 'pdf'])->assertOk()->getContent());
+
+        $this->employee->update(['uan_code' => '100200300400', 'email' => 'raj@example.com', 'marital_status' => 'single']);
+        $this->form('pf-form-11', ['employee' => $this->employee->uuid])->assertOk()
+            ->assertSeeInOrder(["EMPLOYEES' PROVIDENT FUND ORGANISATION", $this->employee->name_as_per_uan ?: $this->employee->full_name, 'Rooplal Rao Bhat', '01/09/1994', 'Single', 'raj@example.com', '100200300400', 'UNDERTAKING', 'DECLARATION BY PRESENT EMPLOYER', 'Save']);
+        $this->post(route('compliance.forms.values', [$this->company, 'pf-form-11']), ['period' => 'employee:'.$this->employee->id, 'raw_data' => ['pf_account_no' => 'GJ/VAD/12345/678']])
+            ->assertSessionHasNoErrors();
+        $this->form('pf-form-11', ['employee' => $this->employee->uuid, 'output' => 'print'])->assertSeeInOrder(['No', 'No', 'GJ/VAD/12345/678'])->assertDontSee('Save');
+        $this->assertStringStartsWith('%PDF', $this->form('pf-form-11', ['employee' => $this->employee->uuid, 'output' => 'pdf'])->assertOk()->getContent());
+    }
+
     public function test_police_verification_form(): void
     {
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'verification']))->assertOk()->assertSee('Police verification');
