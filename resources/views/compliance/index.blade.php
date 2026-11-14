@@ -16,6 +16,9 @@
                     @endforeach
                 </select>
             </form>
+            @if ($company)
+                <a href="{{ route('compliance.print', ['company' => $company->uuid]) }}" class="inline-flex items-center rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Print / download forms') }}</a>
+            @endif
         </div>
         @php
             $live = collect($acts)->reject(fn ($a) => $a['coming_soon'] ?? false);

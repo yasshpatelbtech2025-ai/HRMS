@@ -380,6 +380,7 @@ class ComplianceFormsTest extends TestCase
 
     public function test_wc_act_and_abstracts_open_as_pdfs(): void
     {
+        $this->get(route('compliance.index', ['company' => $this->company->uuid]))->assertSee('Print / download forms')->assertSee(route('compliance.print', ['company' => $this->company->uuid]), false);
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'wc']))->assertOk()->assertSee("The Workmen&#039;s Compensation Act, 1923", false);
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'abstract']))->assertOk()
             ->assertSeeInOrder(['ABSTRACTS OF ACTS', 'Child Labour', 'Maternity Benefit Act, 1961', 'Inter-State Migrant Workmen', 'Sexual Harassment of Women']);
