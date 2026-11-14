@@ -146,7 +146,7 @@ class EmployeeRequest extends FormRequest
             'joining_form' => ['nullable', 'uuid', Rule::exists('joining_forms', 'uuid')->whereNull('employee_id')],
         ];
 
-        $rules += \App\Support\PfNomination::rules();
+        $rules += \App\Support\PfDeclaration::rules();
 
         foreach (array_keys(config('employee.address_types')) as $type) {
             foreach (['address_line_1', 'address_line_2', 'city', 'village', 'taluka', 'district', 'state', 'country'] as $field) {
@@ -184,34 +184,89 @@ class EmployeeRequest extends FormRequest
         }];
     }
 
+    /** The names the error messages use, as the fields are labelled on the form. */
     public function attributes(): array
     {
-        return [
-            'company_id' => 'company',
-            'date_of_joining' => 'joining date',
-            'aadhar_card_no' => 'Aadhar no',
-            'pan_card_no' => 'PAN no',
-            'ifsc_code' => 'IFSC code',
-            'micr_code' => 'MICR code',
-            'uan_code' => 'UAN no',
-            'ip_number' => 'ESIC no',
-            'salary.basic.monthly' => 'basic (monthly)',
-            'family.*.aadhar_card_no' => 'Aadhar card no',
+        $names = [
+            'first_name' => 'first name', 'middle_name' => 'middle name', 'last_name' => 'last name', 'gender' => 'gender',
+            'email' => 'email address', 'phone' => 'mobile number', 'alternate_phone' => 'alternate mobile number',
+            'date_of_birth' => 'date of birth', 'marital_status' => 'marital status', 'country' => 'country',
+            'company_id' => 'company', 'date_of_joining' => 'joining date',
+            'department_id' => 'department', 'sub_department_id' => 'sub department', 'position_id' => 'position',
+            'reporting_officer_id' => 'reporting officer', 'shift_id' => 'shift',
+            'passport_no' => 'Passport No', 'driving_license_no' => 'Driving License No',
+            'photo' => 'profile photo', 'photo_data' => 'profile photo',
+            'aadhar_attachment' => 'Aadhar attachment (scan of the Aadhar card)', 'pan_attachment' => 'PAN attachment (scan of the PAN card)',
+            'aadhar_card_no' => 'Aadhar No', 'pan_card_no' => 'PAN No', 'uan_code' => 'UAN No', 'ip_number' => 'ESIC No',
+            'uan_document' => 'UAN document (attachment)', 'nominee_name' => 'nominee name', 'nominee_relationship' => 'nominee relationship',
+            'nominee_document' => 'nominee document (attachment)',
+            'bank_name' => 'bank name', 'account_number' => 'bank account number', 'ifsc_code' => 'IFSC code', 'branch_address' => 'branch address',
+            'micr_code' => 'MICR code', 'bank_passbook' => 'bank passbook / cancelled cheque (attachment)',
+            'blood_group' => 'blood group', 'health_condition' => 'health condition', 'is_disabled' => '"Disabled?"',
+            'disability_description' => 'disability description', 'job_status' => 'fresher / experienced',
+            'date_of_exit_prev_org' => 'date you left your previous job',
+            'pay_frequency' => 'pay frequency', 'hourly_rate' => 'hourly rate', 'daily_rate' => 'daily rate', 'daily_hour' => 'working hours per day',
+            'tax_regime' => 'tax regime', 'weekly_leave_day' => 'weekly off day', 'nfc_card_no' => 'NFC card no',
+            'experiences.*.company_name' => 'company name of a previous job', 'experiences.*.designation' => 'designation in a previous job',
+            'experiences.*.salary' => 'salary in a previous job', 'experiences.*.total_years_worked' => 'years worked in a previous job',
+            'experiences.*.reason_of_leaving' => 'reason for leaving a previous job',
         ];
+
+        $address = ['address_line_1' => 'address line 1', 'address_line_2' => 'address line 2', 'city' => 'city', 'village' => 'village',
+            'taluka' => 'taluka', 'district' => 'district', 'state' => 'state', 'country' => 'country'];
+        foreach (config('employee.address_types') as $type => $label) {
+            foreach ($address as $field => $name) {
+                $names["addresses.{$type}.{$field}"] = $name.' in "'.str_replace(' Info', '', $label).'"';
+            }
+        }
+        foreach (config('employee.family_relations') as $relation => $label) {
+            foreach (['full_name' => 'full name', 'date_of_birth' => 'date of birth', 'aadhar_card_no' => 'Aadhar card no'] as $field => $name) {
+                $names["family.{$relation}.{$field}"] = "{$label}'s {$name}";
+            }
+        }
+        foreach (config('employee.qualification_levels') as $level => $label) {
+            foreach (['school' => 'school / university', 'tenure' => 'tenure', 'passing_year' => 'passing year', 'percentage' => 'percentage'] as $field => $name) {
+                $names["qualifications.{$level}.{$field}"] = "{$name} for {$label}";
+            }
+        }
+        foreach (config('employee.gross_elements') as $element => $label) {
+            foreach (['daily', 'monthly', 'yearly'] as $period) {
+                $names["salary.{$element}.{$period}"] = ucfirst(strtolower($label))." ({$period} amount)";
+            }
+        }
+
+        return $names + \App\Support\PfDeclaration::attributes();
     }
 
     public function messages(): array
     {
+        $file = 'must be a PDF, JPG or PNG file of 5 MB or less. Photos of the document from a phone camera work.';
+
         return [
-            'pan_card_no.regex' => 'The PAN card no must look like ABCDE1234F.',
-            'ifsc_code.regex' => 'The IFSC code must look like SBIN0001234.',
-            'account_number.regex' => 'The account number must be 6 to 20 digits.',
-            'aadhar_card_no.digits' => 'The Aadhar no must be exactly 12 digits.',
-            'family.*.aadhar_card_no.digits' => 'The Aadhar card no must be exactly 12 digits.',
-            'uan_code.digits' => 'The UAN no must be exactly 12 digits.',
-            'ip_number.digits' => 'The ESIC no must be exactly 10 digits.',
-            'photo.required_without' => 'Add a profile photo: take one with the camera or choose a file.',
+            'email.unique' => 'This email address is already used for another employee. Each employee needs their own email address.',
+            'phone.max' => 'The mobile number is too long. Type the 10-digit mobile number only.',
+            'date_of_birth.before' => 'The date of birth must be before today. Please check the year.',
+            'pan_card_no.regex' => 'The PAN No is not right. It has 10 characters: 5 letters, 4 digits, then 1 letter, e.g. ABCDE1234F.',
+            'ifsc_code.regex' => 'The IFSC code is not right. It has 11 characters: 4 letters, a zero, then 6 letters or digits, e.g. SBIN0001234. It is printed on the cheque book or passbook.',
+            'account_number.regex' => 'The bank account number must be 6 to 20 digits, numbers only (no spaces, letters or symbols).',
+            'micr_code.digits' => 'The MICR code must be exactly 9 digits. It is printed at the bottom of a cheque.',
+            'aadhar_card_no.digits' => 'The Aadhar No must be exactly 12 digits. Please check the number on the Aadhar card: a digit is missing or extra.',
+            'family.*.aadhar_card_no.digits' => 'The :attribute must be exactly 12 digits. Please check the number on their Aadhar card.',
+            'uan_code.digits' => 'The UAN No must be exactly 12 digits. It is on the PF slip or the UAN card; a digit is missing or extra.',
+            'ip_number.digits' => 'The ESIC No (IP number) must be exactly 10 digits. It is on the ESIC card (e-Pehchan); a digit is missing or extra.',
+            'photo.required_without' => 'Please add a profile photo: take one with the camera or choose a picture file.',
+            'photo.image' => 'The profile photo must be a picture (JPG, PNG or WebP), not a PDF or other file.',
+            'photo.max' => 'The profile photo is too big. It must be 2 MB or less.',
             'photo_data.regex' => 'The captured photo could not be read. Please capture or choose it again.',
+            'aadhar_attachment.mimes' => 'The Aadhar attachment '.$file, 'aadhar_attachment.max' => 'The Aadhar attachment '.$file,
+            'pan_attachment.mimes' => 'The PAN attachment '.$file, 'pan_attachment.max' => 'The PAN attachment '.$file,
+            'uan_document.mimes' => 'The UAN document '.$file, 'uan_document.max' => 'The UAN document '.$file,
+            'nominee_document.mimes' => 'The nominee document '.$file, 'nominee_document.max' => 'The nominee document '.$file,
+            'bank_passbook.mimes' => 'The bank passbook '.$file, 'bank_passbook.max' => 'The bank passbook '.$file,
+            'disability_description.required_if' => 'You chose that the employee is disabled: please describe the disability.',
+            'date_of_exit_prev_org.before_or_equal' => 'The date you left your previous job cannot be after the joining date here.',
+            'experiences.max' => 'You can add at most 20 previous jobs.',
+            'pf_declaration.*.in' => 'Please choose Yes or No for :attribute.',
         ];
     }
 

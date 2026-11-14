@@ -45,8 +45,8 @@ class SaveEmployee
             // Lock the company row so two employees added at once can't get the same id.
             Company::whereKey($companyId)->lockForUpdate()->first();
 
-            if (array_key_exists('pf_nomination', $data)) {
-                $data['pf_nomination'] = \App\Support\PfNomination::clean($data['pf_nomination']);
+            if (array_key_exists('pf_declaration', $data)) {
+                $data['pf_declaration'] = \App\Support\PfDeclaration::clean($data['pf_declaration']);
             }
             $employee->fill(Arr::except($data, [
                 'addresses', 'qualifications', 'experiences', 'family', 'salary', 'photo_data', ...array_keys(self::FILES),

@@ -29,6 +29,7 @@ class CompanyImportController extends Controller
     private const COLUMNS = [
         'establishment_name' => ['Client Name *', 'Clients Name', 'Establishment Name', 'Company Name'],
         'gst_no' => ['GST No', 'GST', 'GSTIN', 'GST Number'],
+        'pt_no' => ['PT No', 'PT', 'PT Number', 'Professional Tax No', 'PTRC No'],
         'contract' => ['Contract', 'Contract Name', 'Contract Type'],
         'address_line_1' => ['Address Line 1', 'Address'],
         'address_line_2' => ['Address Line 2'],
@@ -44,7 +45,7 @@ class CompanyImportController extends Controller
     public function template(): StreamedResponse
     {
         return SheetImport::template('companies-template.xlsx', array_column(self::COLUMNS, 0), [
-            ['Example Industries Pvt Ltd', '24AAACE1234F1Z5', 'Direct', '12 Main Road', '', 'Surat', 'Example Village', 'Choryasi', 'Surat', 'Gujarat', 'India', '395006'],
+            ['Example Industries Pvt Ltd', '24AAACE1234F1Z5', '', 'Direct', '12 Main Road', '', 'Surat', 'Example Village', 'Choryasi', 'Surat', 'Gujarat', 'India', '395006'],
         ]);
     }
 
@@ -71,6 +72,7 @@ class CompanyImportController extends Controller
             foreach ($sheet['rows'] as $number => $row) {
                 $data = array_map(self::clean(...), array_combine(array_keys(self::COLUMNS), array_values($row)));
                 $data['gst_no'] = strtoupper(str_replace(' ', '', $data['gst_no']));
+                $data['pt_no'] = strtoupper(str_replace(' ', '', $data['pt_no']));
                 $data['pincode'] = str_replace(' ', '', $data['pincode']);
                 $where = $sheets->count() > 1 ? __(':sheet row :row', ['sheet' => $sheet['name'], 'row' => $number]) : __('Row :row', ['row' => $number]);
                 $name = self::key($data['establishment_name']);

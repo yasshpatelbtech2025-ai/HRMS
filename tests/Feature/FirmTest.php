@@ -113,6 +113,6 @@ class FirmTest extends TestCase
         $this->put(route('company.firm.update'), $this->details(['mail_accounts' => ['payslips' => ['username' => '']]]));
         $this->assertNull($firm->fresh()->mail_accounts);
         $this->put(route('company.firm.update'), $this->details(['mail_accounts' => ['payslips' => ['username' => 'not-an-email']]]))
-            ->assertSessionHasErrors(['mail_accounts.payslips.username' => 'The payslips email field must be a valid email address.']);
+            ->assertSessionHasErrors(['mail_accounts.payslips.username' => 'The payslips email does not look like an email address. It should look like name@example.com.']);
     }
 }

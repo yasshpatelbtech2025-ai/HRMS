@@ -9,7 +9,7 @@ use App\Models\JoiningForm;
 use App\Models\JoiningLink;
 use App\Models\User;
 use App\Notifications\NewJoinerSubmitted;
-use App\Support\PfNomination;
+use App\Support\PfDeclaration;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\View\View;
@@ -65,13 +65,13 @@ class JoiningFormController extends Controller
         return view('joining.done', ['token' => $token, 'sent' => (bool) $this->sentForm()]);
     }
 
-    /** The PF nomination (Form 2) the joiner just sent, filled in, to print and sign. */
-    public function pfNomination(string $token): View
+    /** EPF Form 11 for the joiner who just sent the form, filled in, to print and sign. */
+    public function pfDeclaration(string $token): View
     {
         abort_unless(JoiningLink::isValid($token), 404);
         $form = $this->sentForm() ?? abort(404);
 
-        return view('employees.pf-nomination', ['employee' => PfNomination::fromJoining($form), 'establishment' => '']);
+        return view('employees.pf-form-11', PfDeclaration::sheet(PfDeclaration::fromJoining($form), null));
     }
 
     private function sentForm(): ?JoiningForm

@@ -708,12 +708,13 @@ class ComplianceForms
             return ['employees' => $employees, 'employee' => $blank, 'blank' => true, 'values' => new ComplianceFormValue];
         }
 
+        $values = ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => $view, 'period' => 'employee:'.$employee->id]);
+
         return [
             'employees' => $employees,
             'employee' => $employee,
-            'values' => $employee
-                ? ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => $view, 'period' => 'employee:'.$employee->id])
-                : null,
+            // Form 11: what the employee answered on their joining / employee form, where HR typed nothing here.
+            'values' => $view === 'pf-form-11' ? \App\Support\PfDeclaration::values($employee, $values) : $values,
         ];
     }
 }

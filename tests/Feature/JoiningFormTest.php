@@ -71,7 +71,7 @@ class JoiningFormTest extends TestCase
         $this->get(route('joining.create', $old))->assertNotFound();
         $this->post(route('joining.store', $old), $this->payload())->assertForbidden();
         $this->get(route('joining.create', $new))->assertOk()
-            ->assertSeeInOrder(['Basic Info', 'Address info', 'Employee Docs', 'PF Nomination (Form 2)', 'Passport No', 'Bank Info', 'Medical Info', 'Qualification details', 'Family Detail'])
+            ->assertSeeInOrder(['Basic Info', 'Address info', 'Employee Docs', 'PF Declaration (Form 11)', 'Passport No', 'Bank Info', 'Medical Info', 'Qualification details', 'Family Detail'])
             ->assertDontSee('Salary info')
             ->assertDontSee('name="company_id"', false)
             ->assertDontSee('name="date_of_joining"', false)
@@ -311,60 +311,69 @@ class JoiningFormTest extends TestCase
         $this->assertSame('3100123456', JoiningForm::sole()->data['ip_number']);
     }
 
-    public function test_the_joiner_fills_in_the_pf_nomination_and_prints_it(): void
+    public function test_the_joiner_answers_form_11_and_prints_it(): void
     {
         $token = $this->link();
         $this->get(route('joining.create', $token))->assertOk()
-            ->assertSee('PF Nomination (Form 2)')
-            ->assertSee('name="pf_nomination[epf][0][name]"', false);
-        $this->get(route('joining.pf-nomination', $token))->assertNotFound();
+            ->assertSee('PF Declaration (Form 11)')
+            ->assertSee('name="pf_declaration[earlier_epf]"', false)
+            ->assertSee('Were you an EPF member before 01/09/2014?');
+        $this->get(route('joining.pf-form-11', $token))->assertNotFound();
 
-        $this->post(route('joining.store', $token), $this->payload(['pf_nomination' => [
-            'father_or_husband' => 'Mohan Patel', 'place' => 'Bharuch',
-            'epf' => [['name' => 'Sita Patel', 'relationship' => 'Wife', 'share' => '60%'], ['name' => 'Asha Patel', 'relationship' => 'Mother', 'share' => '40%'], ['name' => '']],
-            'eps' => [['name' => 'Sita Patel', 'relationship' => 'Wife', 'date_of_birth' => '1999-02-03'], ['name' => '', 'address' => '']],
-        ]]))->assertRedirect(route('joining.done', $token));
+        $this->post(route('joining.store', $token), $this->payload(['pf_declaration' => ['earlier_epf' => 'Maybe']]))
+            ->assertSessionHasErrors(['pf_declaration.earlier_epf' => 'Please choose Yes or No for Form 11 "Were you a member of the Employees\' Provident Fund (EPF) before?".']);
 
-        $this->get(route('joining.done', $token))->assertSee('Print my PF nomination (Form 2)');
-        $this->get(route('joining.pf-nomination', $token))->assertOk()
-            ->assertSee('NOMINATION AND DECLARATION FORM')->assertSee('RAVI KUMAR PATEL')->assertSee('Mohan Patel')
-            ->assertSeeInOrder(['PART – A (EPF)', 'Sita Patel', 'Wife', '60%', 'Asha Patel', 'Mother', '40%', 'PART – B (EPS)', 'Sita Patel', '03/02/1999'])
-            ->assertSee('4 Gandhi Nagar, Dahej, Bharuch');
+        $this->post(route('joining.store', $token), $this->payload(['pf_declaration' => [
+            'earlier_epf' => 'Yes', 'earlier_eps' => 'Yes', 'previous_pf_no' => 'GJ/AHD/12345/678', 'first_enrolled_on' => '2019-04-01',
+            'member_before_2014' => 'No', 'epf_withdrawn' => '', 'place' => 'Bharuch',
+        ]]))->assertSessionHasNoErrors()->assertRedirect(route('joining.done', $token));
+        $this->assertSame(['earlier_epf', 'earlier_eps', 'previous_pf_no', 'first_enrolled_on', 'member_before_2014', 'place'], array_keys(\App\Support\PfDeclaration::clean(JoiningForm::sole()->data['pf_declaration'])));
 
-        // Blank rows are not kept, and the nomination goes on to the employee HR adds.
+        $this->get(route('joining.done', $token))->assertSee('Print my PF declaration (Form 11)');
+        $this->get(route('joining.pf-form-11', $token))->assertOk()
+            ->assertSee('New Form : 11 - Declaration Form')->assertSee('Ravi Kumar Patel')
+            ->assertSee('GJ/AHD/12345/678')->assertSee('01-04-2019')->assertSee('100200300400')->assertSee('123456789012')
+            ->assertSee('Place : Bharuch', false);
+
+        // It goes on to the employee HR adds, the employee's own print and the Compliance Form 11.
         $form = JoiningForm::sole();
-        $this->actingAs($this->hr)->post(route('employees.store'), ['joining_form' => $form->uuid, 'company_id' => Company::factory()->create()->id, 'date_of_joining' => '2026-11-01'])
+        $company = Company::factory()->create();
+        $this->actingAs($this->hr)->post(route('employees.store'), ['joining_form' => $form->uuid, 'company_id' => $company->id, 'date_of_joining' => '2026-11-01'])
             ->assertSessionHasNoErrors();
         $employee = Employee::sole();
-        $this->assertCount(2, $employee->pf_nomination['epf']);
-        $this->assertCount(1, $employee->pf_nomination['eps']);
-        $this->assertNotSame('Mohan Patel', DB::table('employees')->value('pf_nomination'), 'stored encrypted');
+        $this->assertSame('GJ/AHD/12345/678', $employee->pf_declaration['previous_pf_no']);
+        $this->assertArrayNotHasKey('epf_withdrawn', $employee->pf_declaration);
+        $this->assertStringNotContainsString('GJ/AHD', (string) DB::table('employees')->value('pf_declaration'), 'stored encrypted');
 
-        $this->get(route('employees.pf-nomination', $employee))->assertOk()->assertSee('Asha Patel')->assertSee('01/11/2026')->assertSee($employee->company->establishment_name);
+        $this->get(route('employees.pf-form-11', $employee))->assertOk()->assertSee('GJ/AHD/12345/678')->assertSee('01/11/2026');
         $this->get(route('employees.edit', $employee))->assertOk()
-            ->assertSee('name="pf_nomination[epf][1][name]" type="text"  value="Asha Patel"', false)
-            ->assertSee(route('employees.pf-nomination', $employee));
-        $this->get(route('employees.show', $employee))->assertSee('PF Form 2');
+            ->assertSee('name="pf_declaration[previous_pf_no]" type="text"  value="GJ/AHD/12345/678"', false)
+            ->assertSee(route('employees.pf-form-11', $employee));
+        $this->get(route('employees.show', $employee))->assertSee('PF Form 11');
+        $this->get(route('compliance.forms.show', [$company, 'pf-form-11', 'employee' => $employee->uuid]))->assertOk()->assertSee('value="GJ/AHD/12345/678"', false);
 
         // Another browser cannot print it.
         auth()->logout();
         $this->flushSession();
-        $this->get(route('joining.pf-nomination', $token))->assertNotFound();
+        $this->get(route('joining.pf-form-11', $token))->assertNotFound();
     }
 
-    public function test_left_blank_the_nomination_comes_from_the_nominee_and_family(): void
+    public function test_errors_say_plainly_what_is_wrong(): void
     {
         $token = $this->link();
-        $this->post(route('joining.store', $token), $this->payload(['family' => ['father' => ['full_name' => 'Mohan Patel']]]))->assertSessionHasNoErrors();
-        $this->assertArrayNotHasKey('pf_nomination', array_filter(JoiningForm::sole()->data));
-
-        $this->get(route('joining.pf-nomination', $token))->assertOk()
-            ->assertSee('Mohan Patel')
-            ->assertSeeInOrder(['PART – A (EPF)', 'Sita Patel', 'Spouse', '100%', 'PART – B (EPS)', 'Sita Patel', 'Spouse']);
-
-        $this->actingAs($this->hr)->post(route('employees.store'), ['joining_form' => JoiningForm::sole()->uuid, 'company_id' => Company::factory()->create()->id, 'date_of_joining' => '2026-11-01']);
-        $employee = Employee::sole();
-        $this->assertNull($employee->pf_nomination);
-        $this->get(route('employees.edit', $employee))->assertSee('name="pf_nomination[epf][0][name]" type="text"  value="Sita Patel"', false);
+        $this->from(route('joining.create', $token))->post(route('joining.store', $token), $this->payload([
+            'aadhar_card_no' => '1234567890', 'ip_number' => '123', 'ifsc_code' => 'SBIN123', 'email' => 'ravi', 'date_of_birth' => '2090-01-01',
+            'addresses' => ['present' => ['city' => '']], 'family' => ['father' => ['aadhar_card_no' => '99']],
+        ]))->assertSessionHasErrors([
+            'aadhar_card_no' => 'The Aadhar No must be exactly 12 digits. Please check the number on the Aadhar card: a digit is missing or extra.',
+            'ip_number' => 'The ESIC No (IP number) must be exactly 10 digits. It is on the ESIC card (e-Pehchan); a digit is missing or extra.',
+            'email' => 'The email address does not look like an email address. It should look like name@example.com.',
+            'date_of_birth' => 'The date of birth must be before today. Please check the year.',
+            'addresses.present.city' => 'Please fill in the city in "Present Address".',
+            'family.father.aadhar_card_no' => 'The Father\'s Aadhar card no must be exactly 12 digits. Please check the number on their Aadhar card.',
+        ]);
+        $this->followingRedirects()->from(route('joining.create', $token))->post(route('joining.store', $token), $this->payload(['ip_number' => '123']))
+            ->assertSee('Not saved yet: 1 thing needs fixing first.')
+            ->assertSee('The ESIC No (IP number) must be exactly 10 digits.');
     }
 }

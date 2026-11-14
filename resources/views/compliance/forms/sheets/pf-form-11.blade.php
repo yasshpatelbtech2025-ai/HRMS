@@ -8,7 +8,7 @@
 @php
     $e = $employee;
     $period = 'employee:'.$e->id;
-    $value = fn (string $key, int $width = 160) => view('compliance.forms.sheets._value', ['values' => $values, 'key' => $key, 'width' => $width, 'inline' => true, 'printing' => $printing])->render();
+    $value = fn (string $key, int $width = 160, string $type = 'text') => view('compliance.forms.sheets._value', ['values' => $values, 'key' => $key, 'width' => $width, 'type' => $type, 'inline' => true, 'printing' => $printing])->render();
     // A Yes / No answer: typed in, or what the record suggests until then.
     $yesNo = fn (string $key, bool $default) => $printing ? ($values->value($key) ?: ($default ? 'Yes' : 'No')) : $value($key, 90);
     $family = $e->familyMembers->keyBy('relation');
@@ -56,7 +56,7 @@
     <table class="reg" style="margin-top: 10px;">
         <tr><th style="width: 5%;">12.</th><th>First EPF Member Enrolled Date</th><th>First Employment EPF Wages</th><th>Are you EPF Member before 01/09/2014?</th>
             <th>If Yes, EPF Amount Withdrawn?</th><th>If Yes, EPS (Pension) Amount Withdrawn?</th><th>After Sep 2014 earned EPS (Pension) Amount Withdrawn before Join current Employer?</th></tr>
-        <tr><td></td><td>{!! $value('first_enrolled_on', 100) !!}</td><td>{!! $value('first_epf_wages', 100) !!}</td><td>{!! $value('member_before_2014', 70) !!}</td>
+        <tr><td></td><td>{!! $value('first_enrolled_on', 140, 'date') !!}</td><td>{!! $value('first_epf_wages', 100) !!}</td><td>{!! $value('member_before_2014', 70) !!}</td>
             <td>{!! $value('epf_withdrawn', 70) !!}</td><td>{!! $value('eps_withdrawn', 70) !!}</td><td>{!! $value('eps_withdrawn_after_2014', 70) !!}</td></tr>
     </table>
 
@@ -69,7 +69,7 @@
         <li>In case of changes in above details, the same will be intimated to employer at the earliest.</li>
     </ol>
     <div class="signs">
-        <div>Date : {{ $e->date_of_joining?->format('d/m/Y') }}<br>Place : {{ $company->city ?: $company->district }}</div>
+        <div>Date : {{ $e->date_of_joining?->format('d/m/Y') }}<br>Place : {{ $values->value('place') ?: ($company->city ?: $company->district) }}</div>
         <div>Signature of Member</div>
     </div>
 

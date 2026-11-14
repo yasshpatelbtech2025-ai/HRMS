@@ -55,8 +55,8 @@ class Employee extends Model
             'passport_no' => 'encrypted',
             'driving_license_no' => 'encrypted',
             'account_number' => 'encrypted',
-            // The PF nomination (Form 2), see App\Support\PfNomination.
-            'pf_nomination' => 'encrypted:array',
+            // The employee's own Form 11 answers, see App\Support\PfDeclaration.
+            'pf_declaration' => 'encrypted:array',
         ];
     }
 

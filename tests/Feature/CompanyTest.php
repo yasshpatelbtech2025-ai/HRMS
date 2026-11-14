@@ -67,6 +67,7 @@ class CompanyTest extends TestCase
         $this->from(route('company.index'))->post(route('company.store'), [
             'establishment_name' => 'Child Works',
             'gst_no' => '24aaacd0097r1zd',
+            'pt_no' => 'prc 0123 4567',
             'contract' => 'Direct',
             'state' => 'Gujarat',
             'district' => 'Bharuch',
@@ -74,7 +75,7 @@ class CompanyTest extends TestCase
         ])->assertRedirect(route('company.index'))->assertSessionHas('status');
 
         $this->assertDatabaseHas('companies', [
-            'establishment_name' => 'Child Works', 'gst_no' => '24AAACD0097R1ZD', 'contract' => 'Direct', 'parent_company_id' => null,
+            'establishment_name' => 'Child Works', 'gst_no' => '24AAACD0097R1ZD', 'pt_no' => 'PRC01234567', 'contract' => 'Direct', 'parent_company_id' => null,
             'state' => 'Gujarat', 'district' => 'Bharuch', 'taluka' => 'Ankleshwar',
         ]);
     }
@@ -92,7 +93,9 @@ class CompanyTest extends TestCase
         $this->login();
 
         $this->post(route('company.store'), ['establishment_name' => '', 'gst_no' => '24AAACD'])
-            ->assertSessionHasErrors(['establishment_name' => 'The client name field is required.', 'gst_no']);
+            ->assertSessionHasErrors(['establishment_name' => 'Please fill in the client name.', 'gst_no']);
+        $this->post(route('company.store'), ['establishment_name' => 'X', 'pt_no' => 'PT#12'])->assertSessionHasErrors(['pt_no' => 'The PT No can only have letters, digits, "/" and "-" (no other symbols).']);
+        $this->get(route('company.index'))->assertSee('name="pt_no"', false);
 
         $company = Company::factory()->create();
         $this->put(route('company.update', $company), ['establishment_name' => 'Renamed', 'parent_company_id' => $company->id])->assertSessionHasNoErrors();
@@ -107,7 +110,7 @@ class CompanyTest extends TestCase
 
         $this->from(route('company.index'))->followingRedirects()
             ->put(route('company.update', $company), ['_modal' => $modal, 'establishment_name' => ''])
-            ->assertSee('The client name field is required.');
+            ->assertSee('Please fill in the client name.');
     }
 
     public function test_company_cannot_be_deleted_while_it_has_connected_companies_or_employees(): void

@@ -6,7 +6,7 @@
         <h1 class="mt-4 text-xl font-semibold text-ink">{{ __('Thank you, your details have been sent') }}</h1>
         <p class="mt-2 text-sm text-ink-3">{{ __('HR will check them and contact you if anything is missing. You can close this page.') }}</p>
         @if ($sent ?? false)
-            <a href="{{ route('joining.pf-nomination', $token) }}" target="_blank" class="mt-6 inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-sunken">{{ __('Print my PF nomination (Form 2)') }}</a>
+            <a href="{{ route('joining.pf-form-11', $token) }}" target="_blank" class="mt-6 inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-sunken">{{ __('Print my PF declaration (Form 11)') }}</a>
             <p class="mt-2 text-xs text-ink-3">{{ __('Print it, sign it and hand it to HR.') }}</p>
         @endif
     </div>

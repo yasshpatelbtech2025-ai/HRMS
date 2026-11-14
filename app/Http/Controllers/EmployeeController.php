@@ -251,12 +251,12 @@ class EmployeeController extends Controller
         return $disk->response($path, basename($path), ['Cache-Control' => 'private, max-age=3600']);
     }
 
-    /** The PF nomination (EPF Form 2) as typed in on the employee form, to print. */
-    public function pfNomination(Employee $employee): View
+    /** EPF Form 11, with the employee's own answers from the employee form, to print. */
+    public function pfDeclaration(Employee $employee): View
     {
-        $employee->load(['company', 'addresses', 'familyMembers']);
+        $employee->load(['company.parent', 'addresses', 'familyMembers']);
 
-        return view('employees.pf-nomination', ['employee' => $employee, 'establishment' => $employee->company?->establishment_name]);
+        return view('employees.pf-form-11', \App\Support\PfDeclaration::sheet($employee, $employee->company));
     }
 
     /**

@@ -67,7 +67,13 @@
 
     @if ($errors->any())
         <div role="alert" class="mb-4 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger ring-1 ring-red-200">
-            {{ trans_choice('There is :count problem with the form. The sections that need attention are open below.|There are :count problems with the form. The sections that need attention are open below.', $errors->count()) }}
+            <p class="font-semibold">{{ trans_choice('Not saved yet: :count thing needs fixing first.|Not saved yet: :count things need fixing first.', count($errors->all())) }}</p>
+            <ul class="mt-1.5 list-disc space-y-0.5 ps-5">
+                @foreach ($errors->all() as $message)
+                    <li>{{ $message }}</li>
+                @endforeach
+            </ul>
+            <p class="mt-1.5">{{ __('The sections with a problem are marked with ! below, and each message is shown under its field. Any files you attached need attaching again.') }}</p>
         </div>
     @endif
 
@@ -181,11 +187,11 @@
         </x-form-section>
         @endif
 
-        {{-- 4. Employee docs: the statutory numbers, the scans and photo, the PF nomination, then passport and licence. --}}
+        {{-- 4. Employee docs: the statutory numbers, the scans and photo, the PF declaration (Form 11), then passport and licence. --}}
         {{-- Every statutory field is mandatory when adding an employee. --}}
         @php
             $docFields = ['aadhar_card_no', 'pan_card_no', 'uan_code', 'uan_document', 'ip_number', 'nominee_name', 'nominee_relationship', 'nominee_document',
-                'aadhar_attachment', 'pan_attachment', 'photo', 'photo_data', 'pf_nomination', 'passport_no', 'driving_license_no'];
+                'aadhar_attachment', 'pan_attachment', 'photo', 'photo_data', 'pf_declaration', 'passport_no', 'driving_license_no'];
             // Only digits, and no more than the number has (Aadhar and UAN 12, ESIC 10).
             $digitsOnly = fn (int $length) => "this.value = this.value.replace(/\\D/g, '').slice(0, {$length})";
         @endphp
@@ -245,66 +251,39 @@
                 <input type="hidden" name="photo_data" :value="data">
             </div>
 
-            {{-- PF nomination (EPF Form 2), typed in here and printed from the employee (or, for a joiner, after sending). --}}
-            @php $nomination = \App\Support\PfNomination::form($e); @endphp
-            <details class="mt-6 rounded-md border border-gray-200" @if ($hasErrorIn(['pf_nomination']) || ! $editing) open @endif>
+            {{-- PF declaration (EPF Form 11): the answers only the employee knows; the rest of the form comes from their details. Printed from the employee (or, for a joiner, after sending). --}}
+            @php $declaration = (array) $e->pf_declaration; @endphp
+            <details class="mt-6 rounded-md border border-gray-200" @if ($hasErrorIn(['pf_declaration']) || ! $editing) open @endif>
                 <summary class="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm font-semibold text-gray-900">
-                    {{ __('PF Nomination (Form 2)') }}
-                    <span class="font-normal text-gray-500">{{ __('Who gets the PF and pension. Left blank, the nominee and family details above and below are used.') }}</span>
+                    {{ __('PF Declaration (Form 11)') }}
+                    <span class="font-normal text-gray-500">{{ __('Your name, date of birth, UAN, bank, Aadhar and PAN are filled in from this form. Answer the questions below.') }}</span>
                 </summary>
-                <div class="space-y-6 border-t border-gray-100 px-4 py-4">
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        <x-field name="pf_nomination.father_or_husband" :label="__('Father\'s / Husband\'s name')" :value="$nomination['father_or_husband']" :hint="__('Husband\'s name for a married woman.')" />
-                        <x-field name="pf_nomination.place" :label="__('Place')" :value="$nomination['place']" />
-                    </div>
-
-                    <fieldset>
-                        <legend class="text-sm font-semibold text-gray-900">{{ __('Part A (EPF): nominee(s) for the Provident Fund') }}</legend>
-                        <p class="mt-1 text-xs text-gray-500">{{ __('The shares should add up to 100%. A guardian is needed only for a nominee under 18.') }}</p>
-                        @foreach ($nomination['epf'] as $i => $row)
-                            <div class="mt-3 grid grid-cols-1 gap-3 rounded-md bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-6">
-                                <x-field name="pf_nomination.epf.{{ $i }}.name" :label="__('Nominee :n name', ['n' => $i + 1])" :value="$row['name']" />
-                                <div class="lg:col-span-2"><x-field name="pf_nomination.epf.{{ $i }}.address" :label="__('Address')" :value="$row['address']" /></div>
-                                <x-field name="pf_nomination.epf.{{ $i }}.relationship" :label="__('Relationship')" :value="$row['relationship']" list="nominee-relationships" autocomplete="off" />
-                                <x-field name="pf_nomination.epf.{{ $i }}.date_of_birth" type="date" :label="__('Date of birth')" :value="$row['date_of_birth']" />
-                                <x-field name="pf_nomination.epf.{{ $i }}.share" :label="__('Share')" :value="$row['share']" :hint="__('e.g. 100%')" />
-                                <div class="sm:col-span-2 lg:col-span-6"><x-field name="pf_nomination.epf.{{ $i }}.guardian" :label="__('Guardian (name and address), if the nominee is a minor')" :value="$row['guardian']" /></div>
+                <div class="grid grid-cols-1 gap-4 border-t border-gray-100 px-4 py-4 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach (\App\Support\PfDeclaration::FIELDS as $key => [$label, $type])
+                        @if ($type === 'yesno')
+                            @php $current = old("pf_declaration.{$key}", $declaration[$key] ?? ''); @endphp
+                            <div>
+                                <label for="field-pf-declaration-{{ $key }}" class="block text-13 font-medium text-ink-2">{{ __($label) }}</label>
+                                <select id="field-pf-declaration-{{ $key }}" name="pf_declaration[{{ $key }}]" class="mt-1.5 block w-full rounded-md border-line-strong bg-surface text-sm text-ink focus:border-primary focus:ring-2 focus:ring-primary/20">
+                                    <option value="">{{ __('Choose') }}</option>
+                                    @foreach (['Yes', 'No'] as $answer)<option value="{{ $answer }}" @selected($current === $answer)>{{ __($answer) }}</option>@endforeach
+                                </select>
+                                <x-input-error class="mt-1" :messages="$errors->get('pf_declaration.'.$key)" />
                             </div>
-                        @endforeach
-                    </fieldset>
-
-                    <fieldset>
-                        <legend class="text-sm font-semibold text-gray-900">{{ __('Part B (EPS): family members eligible for widow / children pension') }}</legend>
-                        @foreach ($nomination['eps'] as $i => $row)
-                            <div class="mt-3 grid grid-cols-1 gap-3 rounded-md bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-5">
-                                <x-field name="pf_nomination.eps.{{ $i }}.name" :label="__('Member :n name', ['n' => $i + 1])" :value="$row['name']" />
-                                <div class="lg:col-span-2"><x-field name="pf_nomination.eps.{{ $i }}.address" :label="__('Address')" :value="$row['address']" /></div>
-                                <x-field name="pf_nomination.eps.{{ $i }}.date_of_birth" type="date" :label="__('Date of birth')" :value="$row['date_of_birth']" />
-                                <x-field name="pf_nomination.eps.{{ $i }}.relationship" :label="__('Relationship')" :value="$row['relationship']" list="nominee-relationships" autocomplete="off" />
-                            </div>
-                        @endforeach
-                    </fieldset>
-
-                    <fieldset>
-                        <legend class="text-sm font-semibold text-gray-900">{{ __('Only if there is no family: nominee for the monthly widow pension') }}</legend>
-                        <div class="mt-3 grid grid-cols-1 gap-3 rounded-md bg-gray-50 p-3 sm:grid-cols-2 lg:grid-cols-5">
-                            <x-field name="pf_nomination.widow.name" :label="__('Name')" :value="$nomination['widow']['name']" />
-                            <div class="lg:col-span-2"><x-field name="pf_nomination.widow.address" :label="__('Address')" :value="$nomination['widow']['address']" /></div>
-                            <x-field name="pf_nomination.widow.date_of_birth" type="date" :label="__('Date of birth')" :value="$nomination['widow']['date_of_birth']" />
-                            <x-field name="pf_nomination.widow.relationship" :label="__('Relationship')" :value="$nomination['widow']['relationship']" autocomplete="off" />
-                        </div>
-                    </fieldset>
-
-                    <div class="flex flex-wrap items-center gap-3 text-sm">
-                        @if ($editing)
-                            <a href="{{ route('employees.pf-nomination', $e) }}" target="_blank" class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50">{{ __('Print Form 2') }}</a>
-                            <span class="text-gray-500">{{ __('Prints what is saved: press Update first after changing it.') }}</span>
-                        @elseif ($public)
-                            <span class="text-gray-500">{{ __('You can print the filled form after you submit.') }}</span>
                         @else
-                            <span class="text-gray-500">{{ __('Print it from the employee once saved.') }}</span>
+                            <x-field name="pf_declaration.{{ $key }}" :type="$type" :label="__($label)" :value="$declaration[$key] ?? ''" :step="$type === 'number' ? 'any' : null" />
                         @endif
-                    </div>
+                    @endforeach
+                </div>
+                <div class="flex flex-wrap items-center gap-3 border-t border-gray-100 px-4 py-3 text-sm">
+                    @if ($editing)
+                        <a href="{{ route('employees.pf-form-11', $e) }}" target="_blank" class="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50">{{ __('Print Form 11') }}</a>
+                        <span class="text-gray-500">{{ __('Prints what is saved: press Update first after changing it.') }}</span>
+                    @elseif ($public)
+                        <span class="text-gray-500">{{ __('You can print the filled Form 11 after you submit.') }}</span>
+                    @else
+                        <span class="text-gray-500">{{ __('Print it from the employee once saved.') }}</span>
+                    @endif
                 </div>
             </details>
 
