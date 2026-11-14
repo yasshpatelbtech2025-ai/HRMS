@@ -391,6 +391,24 @@ class ComplianceFormsTest extends TestCase
         }
     }
 
+    public function test_print_forms_lists_every_form_and_each_one_downloads_as_a_pdf(): void
+    {
+        $page = $this->get(route('compliance.print', ['company' => $this->company->uuid]))->assertOk()
+            ->assertSee('Print Forms')->assertSee('Download — one file per form')->assertSee('Download — all forms in one PDF')
+            ->assertSeeInOrder(['GUJARAT FORMS', 'Form 17 - Register of Wages', 'ABSTRACTS OF ACTS', 'Sexual Harassment'])
+            ->assertDontSee('value="police-verification"', false)->assertSee($this->employee->employee_code);
+
+        // What the page fetches for each ticked form: its own PDF for the month, year and employee chosen.
+        preg_match_all('/<input type="checkbox" value="([a-z0-9-]+)"/', $page->getContent(), $keys);
+        $this->assertGreaterThan(60, count($keys[1]));
+        foreach ($keys[1] as $key) {
+            $query = ['month' => '2026-09', 'year' => 2026, 'employee' => $this->employee->uuid];
+            $response = $this->get(route('compliance.forms.show', [$this->company, $key]).'?'.http_build_query($query + (str_starts_with($key, 'abstract-') || $key === 'wc-act-1923' ? [] : ['output' => 'pdf'])));
+            $response->assertOk();
+            $this->assertStringContainsString('pdf', $response->headers->get('Content-Type'), $key);
+        }
+    }
+
     public function test_police_verification_form(): void
     {
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'verification']))->assertOk()->assertSee('Police verification');

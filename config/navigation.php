@@ -44,6 +44,7 @@ return [
     'compliance' => [
         'to-do' => 'To Do List',
         '' => 'Forms',
+        'print' => 'Print Forms',
     ],
 
     'documents' => [

@@ -34,6 +34,29 @@ class ComplianceController extends Controller
 
     public function __construct(private ComplianceForms $forms) {}
 
+    /**
+     * Print Forms: pick a company and tick forms from every act; the page fetches each form's PDF and
+     * prints them, downloads them one file per form (zip) or merges them into one PDF, in the browser.
+     */
+    public function bundle(Request $request): View
+    {
+        $companies = Company::with('parent')->orderBy('establishment_name')->get();
+        $company = $companies->firstWhere('uuid', $request->query('company')) ?? $companies->first();
+        $acts = collect(config('compliance.acts'))
+            ->map(fn ($act) => ['forms' => collect($act['forms'] ?? [])
+                ->filter(fn ($f) => (isset($f['view']) && ! ($f['no_pdf'] ?? false)) || isset($f['document']))->all()] + $act)
+            ->filter(fn ($act) => $act['forms']);
+
+        return view('compliance.print', [
+            'companies' => $companies,
+            'company' => $company,
+            'acts' => $acts,
+            'employees' => $company ? Employee::where('company_id', $company->id)->orderBy('employee_code')->get() : collect(),
+            'month' => $this->forms->month($request),
+            'year' => $this->forms->year($request),
+        ]);
+    }
+
     public function index(Request $request): View
     {
         $companies = Company::with('parent')->orderBy('establishment_name')->get();

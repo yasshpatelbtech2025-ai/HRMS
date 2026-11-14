@@ -351,6 +351,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
 
     Route::controller(ComplianceController::class)->prefix('compliance')->group(function () {
         Route::get('/', 'index')->name('compliance.index');
+        Route::get('print', 'bundle')->name('compliance.print');
         Route::get('forms/{company}/{form}', 'show')->name('compliance.forms.show');
         Route::post('forms/{company}/{form}/entries', 'storeEntries')->name('compliance.forms.entries');
         Route::post('forms/{company}/{form}/values', 'storeValues')->name('compliance.forms.values');
