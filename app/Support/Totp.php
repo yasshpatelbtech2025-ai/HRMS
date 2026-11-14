@@ -8,7 +8,8 @@ use Illuminate\Support\Str;
 /**
  * Authenticator-app codes (TOTP, RFC 6238: 6 digits, 30 seconds, SHA-1), as used by
  * Google / Microsoft Authenticator. Secrets are base32; a code is accepted for the
- * current 30 seconds and one step either side (clock drift), and only once.
+ * current 30 seconds and two steps either side (up to a minute of clock drift between
+ * the server and the phone), and only once.
  */
 class Totp
 {
@@ -41,7 +42,7 @@ class Totp
     }
 
     /**
-     * Whether the code is right now (±30 seconds). With $user, a code once used is refused
+     * Whether the code is right now (±60 seconds). With $user, a code once used is refused
      * (someone who saw it cannot sign in with it again).
      */
     public static function verify(string $secret, string $code, ?int $user = null, ?int $time = null): bool
@@ -51,7 +52,7 @@ class Totp
             return false;
         }
         $now = intdiv($time ?? time(), 30);
-        foreach ([0, -1, 1] as $drift) {
+        foreach ([0, -1, 1, -2, 2] as $drift) {
             if (hash_equals(self::code($secret, $now + $drift), $code)) {
                 return $user === null || Cache::add("totp-used:{$user}:".($now + $drift), true, 120);
             }

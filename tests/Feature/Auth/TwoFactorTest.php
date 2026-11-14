@@ -23,7 +23,8 @@ class TwoFactorTest extends TestCase
         $this->assertSame('287082', Totp::code($secret, intdiv(59, 30)));
         $this->assertSame('005924', Totp::code($secret, intdiv(1234567890, 30)));
         $this->assertTrue(Totp::verify($secret, '005924', time: 1234567890 + 30));
-        $this->assertFalse(Totp::verify($secret, '005924', time: 1234567890 + 90));
+        $this->assertTrue(Totp::verify($secret, '005924', time: 1234567890 - 60), 'a server a minute behind');
+        $this->assertFalse(Totp::verify($secret, '005924', time: 1234567890 + 120));
     }
 
     public function test_setting_it_up_with_the_first_code_from_the_app(): void
