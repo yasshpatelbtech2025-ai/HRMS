@@ -59,6 +59,12 @@ class User extends Authenticatable
         return $this->two_factor_confirmed_at !== null && $this->two_factor_secret !== null;
     }
 
+    /** Whether this account must set up two-step sign-in (config auth.two_factor.roles). */
+    public function mustUseTwoFactor(): bool
+    {
+        return in_array($this->role, config('auth.two_factor.roles', []), true);
+    }
+
     public function isAdmin(): bool
     {
         return $this->role === 'admin';

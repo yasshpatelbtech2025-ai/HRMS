@@ -7,8 +7,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * An admin without two-step sign-in is sent to set it up before using the HRMS
- * (config auth.two_factor.admins). Signing out and the setup page stay open.
+ * An account that must use two-step sign-in (admins and users, config auth.two_factor.roles)
+ * is sent to set it up before using the HRMS. Signing out and the setup page stay open.
  */
 class RequireTwoFactor
 {
@@ -16,7 +16,7 @@ class RequireTwoFactor
     {
         $user = $request->user();
 
-        if ($user && $user->isAdmin() && ! $user->hasTwoFactor() && config('auth.two_factor.admins')
+        if ($user && $user->mustUseTwoFactor() && ! $user->hasTwoFactor()
             && ! $request->routeIs('two-factor.*', 'logout', 'site.logout')) {
             return $request->expectsJson()
                 ? response()->json(['message' => __('Set up two-step sign-in first.')], 403)

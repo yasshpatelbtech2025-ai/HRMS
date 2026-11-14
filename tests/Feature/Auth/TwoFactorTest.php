@@ -105,17 +105,22 @@ class TwoFactorTest extends TestCase
         $this->assertNotNull($user->refresh()->last_login_at);
     }
 
-    public function test_admins_must_set_it_up_and_users_need_not(): void
+    public function test_admins_and_users_must_set_it_up_site_managers_need_not(): void
     {
-        config(['auth.two_factor.admins' => true]);
+        config(['auth.two_factor.roles' => ['admin', 'user']]);
         $admin = User::factory()->create();
         $this->actingAs($admin)->get(route('dashboard'))->assertRedirect(route('two-factor.setup'));
-        $this->get(route('two-factor.setup'))->assertOk()->assertSee('Admin accounts must use two-step sign-in');
+        $this->get(route('two-factor.setup'))->assertOk()->assertSee('Your account must use two-step sign-in');
 
         $admin->forceFill(['two_factor_secret' => Totp::secret(), 'two_factor_confirmed_at' => now()])->save();
         $this->actingAs($admin->refresh())->get(route('dashboard'))->assertOk();
 
+        // Users too; site managers (the attendance app, mobile and PIN) do not.
         $user = User::factory()->user([])->create();
+        $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('two-factor.setup'));
+        $this->assertFalse(User::factory()->siteManager([])->create()->mustUseTwoFactor());
+
+        config(['auth.two_factor.roles' => []]);
         $this->actingAs($user)->get(route('dashboard'))->assertOk();
     }
 

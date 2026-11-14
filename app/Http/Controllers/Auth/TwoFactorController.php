@@ -16,7 +16,7 @@ use Illuminate\View\View;
 /**
  * Two-step sign-in with an authenticator app (Google / Microsoft Authenticator):
  * set up and switch off on the Two-step sign-in page, and the code asked for after
- * the password at sign-in. Admins must have it (RequireTwoFactor).
+ * the password at sign-in. Admins and users must have it (RequireTwoFactor).
  */
 class TwoFactorController extends Controller
 {
@@ -37,7 +37,7 @@ class TwoFactorController extends Controller
             'secret' => $user->hasTwoFactor() ? null : $secret,
             'otpauth' => $user->hasTwoFactor() ? null : Totp::url($secret, $user->email, config('app.name', 'HRMS')),
             'recoveryCodes' => session('two_factor.codes'),
-            'required' => $user->isAdmin() && config('auth.two_factor.admins'),
+            'required' => $user->mustUseTwoFactor(),
         ]);
     }
 

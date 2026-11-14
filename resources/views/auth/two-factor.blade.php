@@ -37,7 +37,7 @@
                     @method('DELETE')
                     <h3 class="text-sm font-semibold text-gray-900">{{ __('Switch off') }}</h3>
                     @if ($required)
-                        <p class="text-sm text-gray-600">{{ __('Admins must use two-step sign-in: switching it off (e.g. for a new phone) asks you to set it up again straight away.') }}</p>
+                        <p class="text-sm text-gray-600">{{ __('Your account must use two-step sign-in: switching it off (e.g. for a new phone) asks you to set it up again straight away.') }}</p>
                     @endif
                     <div>
                         <x-input-label for="off_password" :value="__('Your password')" />
@@ -49,7 +49,7 @@
             @else
                 <h2 class="text-lg font-medium text-gray-900">{{ __('Set up two-step sign-in') }}</h2>
                 @if ($required)
-                    <p class="mt-1 text-sm font-medium text-amber-800">{{ __('Admin accounts must use two-step sign-in. Set it up to carry on.') }}</p>
+                    <p class="mt-1 text-sm font-medium text-amber-800">{{ __('Your account must use two-step sign-in. Set it up to carry on.') }}</p>
                 @endif
                 <p class="mt-1 text-sm text-gray-600">{{ __('After the password, signing in will ask for a 6-digit code from an app on your phone, so a stolen password alone cannot get in.') }}</p>
 
