@@ -112,6 +112,11 @@ return [
     |
     */
 
+    // Two-step sign-in (authenticator app) required for admin accounts.
+    'two_factor' => [
+        'admins' => (bool) env('AUTH_TWO_FACTOR_ADMINS', true),
+    ],
+
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
 ];

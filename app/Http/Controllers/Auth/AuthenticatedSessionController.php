@@ -24,9 +24,19 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        $user = $request->authenticate();
 
+        // Two-step sign-in: the password was right; the code from the authenticator app comes next.
+        if ($user->hasTwoFactor()) {
+            $request->session()->regenerate();
+            $request->session()->put('two_factor.login', ['id' => $user->id, 'remember' => $request->boolean('remember'), 'expires' => now()->addMinutes(10)->timestamp]);
+
+            return redirect()->route('two-factor.login');
+        }
+
+        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
+        $user->forceFill(['last_login_at' => now()])->saveQuietly();
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use Throwable;
 
 class AppServiceProvider extends ServiceProvider
@@ -38,6 +39,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->useFirmMailAccount();
+
+        // New and changed passwords: at least 10 characters with letters and numbers, and (live) not one
+        // found in known data leaks (only the first 5 characters of its SHA-1 hash are sent to the check).
+        Password::defaults(function () {
+            $rule = Password::min(10)->letters()->numbers();
+
+            return $this->app->isProduction() ? $rule->uncompromised() : $rule;
+        });
 
         // Compact page numbers everywhere (the "Showing x to y" text is in components/list-footer).
         Paginator::defaultView('components.ui.pagination');

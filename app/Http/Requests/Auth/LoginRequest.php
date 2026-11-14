@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,13 +40,16 @@ class LoginRequest extends FormRequest
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function authenticate(): User
     {
         $this->ensureIsNotRateLimited();
 
-        // Only active accounts sign in.
-        if (! Auth::attempt($this->only('email', 'password') + ['is_active' => true], $this->boolean('remember'))) {
+        // Only active accounts sign in. The password is checked here; signing in is the controller's
+        // (straight away, or after the authenticator code for accounts with two-step sign-in).
+        if (! Auth::validate($this->only('email', 'password') + ['is_active' => true])) {
             RateLimiter::hit($this->throttleKey());
+            // Recorded in the activity log, as Auth::attempt would.
+            event(new Failed('web', Auth::getLastAttempted(), $this->only('email')));
 
             // Say the account is deactivated only once the password is right (no hint about which emails exist).
             throw ValidationException::withMessages([
@@ -53,7 +58,8 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
-        Auth::user()->forceFill(['last_login_at' => now()])->saveQuietly();
+
+        return Auth::getLastAttempted();
     }
 
     /**

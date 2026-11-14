@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', \App\Http\Middleware\EnforceRoleAccess::class);
         // The top-bar company carries across pages (?company=).
         $middleware->appendToGroup('web', \App\Http\Middleware\UseCurrentCompany::class);
+        // Admins set up two-step sign-in before anything else.
+        $middleware->appendToGroup('web', \App\Http\Middleware\RequireTwoFactor::class);
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
         // The site attendance app signs in on its own page, never the HRMS login.
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('site', 'site/*') ? route('site.login') : route('login'));

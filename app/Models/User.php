@@ -18,7 +18,7 @@ use Illuminate\Notifications\Notifiable;
  * are set by an admin in Company › User access, never mass-assigned.
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -39,6 +39,9 @@ class User extends Authenticatable
             'password' => 'hashed',
             'preferences' => 'array',
             'is_active' => 'boolean',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
             'is_demo' => 'boolean',
             'last_login_at' => 'datetime',
         ];
@@ -48,6 +51,12 @@ class User extends Authenticatable
     public function sendPasswordResetNotification($token): void
     {
         $this->notify(new \App\Notifications\ResetPasswordQueued($token));
+    }
+
+    /** Signs in with a code from an authenticator app as well as the password. */
+    public function hasTwoFactor(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && $this->two_factor_secret !== null;
     }
 
     public function isAdmin(): bool

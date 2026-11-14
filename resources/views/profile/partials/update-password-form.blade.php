@@ -5,7 +5,7 @@
         </h2>
 
         <p class="mt-1 text-sm text-gray-600">
-            {{ __('Ensure your account is using a long, random password to stay secure.') }}
+            {{ __('At least 10 characters, with letters and numbers. Avoid passwords used on other sites.') }}
         </p>
     </header>
 

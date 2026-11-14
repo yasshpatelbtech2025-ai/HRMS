@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\EmailVerificationPromptController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +16,9 @@ Route::middleware('guest')->group(function () {
         ->name('login');
 
     Route::post('login', [AuthenticatedSessionController::class, 'store'])->middleware('throttle:login');
+
+    Route::get('two-factor-challenge', [TwoFactorController::class, 'challenge'])->name('two-factor.login');
+    Route::post('two-factor-challenge', [TwoFactorController::class, 'verify'])->middleware('throttle:login')->name('two-factor.verify');
 
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
@@ -47,6 +51,11 @@ Route::middleware('auth')->group(function () {
         ->name('password.confirm');
 
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store'])->middleware('throttle:password');
+
+    Route::get('two-factor', [TwoFactorController::class, 'show'])->name('two-factor.setup');
+    Route::post('two-factor', [TwoFactorController::class, 'enable'])->middleware('throttle:password')->name('two-factor.enable');
+    Route::delete('two-factor', [TwoFactorController::class, 'disable'])->middleware('throttle:password')->name('two-factor.disable');
+    Route::post('two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->middleware('throttle:password')->name('two-factor.recovery-codes');
 
     Route::put('password', [PasswordController::class, 'update'])->middleware('throttle:password')->name('password.update');
 

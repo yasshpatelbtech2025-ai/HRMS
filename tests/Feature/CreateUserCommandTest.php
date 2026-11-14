@@ -14,13 +14,13 @@ class CreateUserCommandTest extends TestCase
     public function test_it_creates_a_staff_user(): void
     {
         $this->artisan('user:create', ['--name' => 'Jane Doe', '--email' => 'jane@example.com'])
-            ->expectsQuestion('Password', 'secret-password')
+            ->expectsQuestion('Password', 'SecretPassword2026')
             ->assertSuccessful();
 
         $user = User::where('email', 'jane@example.com')->firstOrFail();
 
         $this->assertSame('Jane Doe', $user->name);
-        $this->assertTrue(Hash::check('secret-password', $user->password));
+        $this->assertTrue(Hash::check('SecretPassword2026', $user->password));
         $this->assertNotNull($user->email_verified_at);
     }
 
@@ -29,7 +29,7 @@ class CreateUserCommandTest extends TestCase
         User::factory()->create(['email' => 'jane@example.com']);
 
         $this->artisan('user:create', ['--name' => 'Jane Doe', '--email' => 'jane@example.com'])
-            ->expectsQuestion('Password', 'secret-password')
+            ->expectsQuestion('Password', 'SecretPassword2026')
             ->assertFailed();
 
         $this->assertSame(1, User::count());
