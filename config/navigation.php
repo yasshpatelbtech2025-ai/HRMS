@@ -84,5 +84,6 @@ return [
         'payroll' => 'Payroll',
         'recently-deleted' => 'Recently deleted',
         'activity-log' => 'Activity log',
+        'menu' => 'Menu',
     ],
 ];

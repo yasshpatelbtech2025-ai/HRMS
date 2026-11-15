@@ -4,7 +4,7 @@
 --}}
 <x-form-section :title="__('Salary info')" :fields="['pay_frequency', 'hourly_rate', 'salary']">
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {{-- Blank follows the company's salary basis (Configs › Payroll); a frequency of its own overrides it. --}}
+        {{-- Blank follows the company's salary basis (Settings › Payroll); a frequency of its own overrides it. --}}
         <x-select-field name="pay_frequency" :label="__('Pay frequency')" x-model="payFrequency">
             <option value="" x-text="@js(__('Company default')) + ' (' + (companyBasis === 'daily' ? @js(__('Daily')) : @js(__('Monthly'))) + ')'">{{ __('Company default') }}</option>
             @foreach (config('employee.pay_frequencies') as $frequency => $frequencyLabel)

@@ -6,6 +6,7 @@
 --}}
 @php
     use App\Support\CompanyAccess;
+    use App\Support\Menu;
 
     $groups = [
         null => [['dashboard', 'Dashboard', 'home']],
@@ -15,13 +16,16 @@
         'Compliance' => [['compliance', 'Compliance', 'shield'], ['documents', 'Documents', 'document']],
         'Money' => [['payroll', 'Payroll', 'wallet'], ['invoice', 'Invoice', 'receipt']],
         'Insights' => [['reports', 'Reports', 'chart']],
-        'Admin' => [['configs', 'Configs', 'cog']],
+        'Admin' => [['configs', 'Settings', 'cog']],
     ];
 
     // Sections whose landing page is admin-only (config/access.php) are hidden from users,
     // and so is a group left with nothing in it.
     $groups = collect($groups)
         ->map(fn ($items) => array_values(array_filter($items, fn ($item) => $item[0] === 'dashboard' || CompanyAccess::canOpen("{$item[0]}.index"))))
+        // Sections hidden at Settings › Menu, and those whose every page is hidden, are left off.
+        ->map(fn ($items) => array_values(array_filter($items, fn ($item) => $item[0] === 'dashboard' || (! Menu::sectionHidden($item[0])
+            && ($item[0] === Menu::ALWAYS || collect(array_keys(config("navigation.{$item[0]}", ['' => 1])))->contains(fn ($k) => ! Menu::isHidden($k === '' ? "{$item[0]}.index" : "{$item[0]}.{$k}")))))))
         ->filter();
 
     // Same active-tab rule as components/section-tabs: a tab owns its own routes and
@@ -29,7 +33,7 @@
     $children = function (string $section) {
         $tabs = collect(config("navigation.{$section}", []))
             ->mapWithKeys(fn ($label, $key) => [($key === '' ? "{$section}.index" : "{$section}.{$key}") => $label])
-            ->filter(fn ($label, $name) => CompanyAccess::canOpen($name) && Route::has($name));
+            ->filter(fn ($label, $name) => CompanyAccess::canOpen($name) && Route::has($name) && ($section === Menu::ALWAYS || ! Menu::isHidden($name)));
         $landing = "{$section}.index";
         $active = request()->routeIs("{$section}.*")
             ? ($tabs->keys()->reject(fn ($n) => $n === $landing)->first(fn ($n) => request()->routeIs($n, "{$n}.*")) ?? $landing)

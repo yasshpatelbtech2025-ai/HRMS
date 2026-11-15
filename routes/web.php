@@ -48,6 +48,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeparationController;
 use App\Http\Controllers\LetterController;
+use App\Http\Controllers\MenuSettingController;
 use App\Http\Controllers\SiteAttendanceController;
 use App\Http\Controllers\SiteAuthController;
 use App\Http\Controllers\SubDepartmentController;
@@ -378,6 +379,8 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
 
     Route::get('configs', [AttendanceSettingController::class, 'index'])->name('configs.index');
     Route::get('configs/activity-log', ActivityLogController::class)->name('configs.activity-log');
+    Route::get('configs/menu', [MenuSettingController::class, 'index'])->name('configs.menu');
+    Route::put('configs/menu', [MenuSettingController::class, 'update'])->name('configs.menu.update');
     Route::controller(RecentlyDeletedController::class)->prefix('configs/recently-deleted')->group(function () {
         Route::get('/', 'index')->name('configs.recently-deleted');
         Route::post('{type}/restore', 'restoreMany')->name('recently-deleted.restore-many');

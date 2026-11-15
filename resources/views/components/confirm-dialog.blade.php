@@ -12,7 +12,7 @@
             <div class="min-w-0">
                 <h2 id="confirm-dialog-title" class="pt-1 text-base font-semibold text-ink" x-text="danger ? @js(__('Are you sure?')) : @js(__('Please confirm'))"></h2>
                 <p class="mt-1 text-sm text-ink-2" x-text="message"></p>
-                <p x-show="danger" class="mt-2 text-xs text-ink-3">{{ __('Most deleted records can be restored for 30 days from Configs › Recently deleted.') }}</p>
+                <p x-show="danger" class="mt-2 text-xs text-ink-3">{{ __('Most deleted records can be restored for 30 days from Settings › Recently deleted.') }}</p>
             </div>
         </div>
         <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

@@ -145,7 +145,7 @@
         <div class="overflow-x-auto" x-data="bulkSelect">
             <x-bulk-bar :action="route('employees.bulk')" noun="employee|employees"
                         :exports="[__('Export CSV') => route('employees.export', 'csv'), __('Export Excel') => route('employees.export', 'xlsx')] + (\App\Support\CompanyAccess::canOpen('employees.export-full') ? [__('Export full data (Excel)') => route('employees.export-full')] : [])"
-                        :actions="['activate' => [__('Mark active'), 'default', null], 'deactivate' => [__('Mark inactive'), 'default', null], 'delete' => [__('Delete'), 'danger', 'Delete :count selected employee(s)? They can be restored from Configs › Recently deleted.']]" />
+                        :actions="['activate' => [__('Mark active'), 'default', null], 'deactivate' => [__('Mark inactive'), 'default', null], 'delete' => [__('Delete'), 'danger', 'Delete :count selected employee(s)? They can be restored from Settings › Recently deleted.']]" />
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50 text-left font-semibold text-gray-700">
                     <tr>

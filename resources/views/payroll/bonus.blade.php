@@ -40,7 +40,7 @@
         @else
             @if ($frequency === 'monthly')
                 <div class="mx-5 mt-4 rounded-md bg-warn-soft px-4 py-3 text-sm text-warn ring-1 ring-amber-200">
-                    {{ __(':company pays bonus monthly with salary (Configs › Payroll), so a yearly bonus sheet is usually not needed.', ['company' => $company->establishment_name]) }}
+                    {{ __(':company pays bonus monthly with salary (Settings › Payroll), so a yearly bonus sheet is usually not needed.', ['company' => $company->establishment_name]) }}
                 </div>
             @endif
 

@@ -1,5 +1,5 @@
 <x-app-layout>
-    <x-slot name="header">{{ __('Configs') }}</x-slot>
+    <x-slot name="header">{{ __('Settings') }}</x-slot>
 
     <x-section-tabs section="configs" />
 

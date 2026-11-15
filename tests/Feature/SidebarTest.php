@@ -16,7 +16,7 @@ class SidebarTest extends TestCase
 
         $response->assertOk()->assertSeeInOrder([
             'Dashboard', 'Company', 'Attendance', 'Employee', 'Compliance',
-            'Documents', 'Payroll', 'Reports', 'Configs',
+            'Documents', 'Payroll', 'Reports', 'Settings',
         ]);
         $response->assertSee('Total employee')->assertSee('Today presents')
             ->assertSee('Today absents')->assertSee('Today leave');

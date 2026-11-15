@@ -131,7 +131,7 @@ class ReportController extends Controller
             'title' => __('Lateness closing attendance report'),
             'filters' => ['month'],
             'period' => $month->format('F Y'),
-            'note' => __('Late = in after the shift start plus the :minutes-minute punch buffer (Configs › Attendance). Early = out before the shift end.', ['minutes' => $buffer]),
+            'note' => __('Late = in after the shift start plus the :minutes-minute punch buffer (Settings › Attendance). Early = out before the shift end.', ['minutes' => $buffer]),
             'headings' => ['Employee id', 'Employee name', 'Date', 'Shift', 'Shift time', 'In time', 'Out time', 'Late by (min)', 'Left early by (min)', 'Status'],
             'rows' => $rows,
         ];
