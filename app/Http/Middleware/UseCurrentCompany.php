@@ -20,7 +20,8 @@ class UseCurrentCompany
             $askedId = $request->query('company_id');
 
             if (is_string($asked) && $asked !== '') {
-                if (CurrentCompany::accessible()->where('uuid', $asked)->exists()) {
+                // Only a real company id is looked up ("others" on Employee › Letters is not one, and PostgreSQL rejects it).
+                if (\Illuminate\Support\Str::isUuid($asked) && CurrentCompany::accessible()->where('uuid', $asked)->exists()) {
                     CurrentCompany::set($asked);
                 }
             } elseif (is_string($askedId) && ctype_digit($askedId)) {
