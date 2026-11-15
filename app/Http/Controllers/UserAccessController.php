@@ -20,8 +20,8 @@ use Illuminate\View\View;
  * Company › User access (the director's; admins only while there is no director, to
  * make one): the logins, their role, the companies each user works on, and what each
  * user can open per tab (Page access: none / read only / read & write). Seats are capped per role
- * (config/access.php); accounts are deactivated rather than deleted, which
- * frees the seat and keeps their history.
+ * (config/access.php); accounts are usually deactivated, which
+ * frees the seat and keeps their history; only the director can delete one.
  */
 class UserAccessController extends Controller
 {
@@ -108,6 +108,29 @@ class UserAccessController extends Controller
         }
 
         return ['is_active' => $request->boolean('is_active'), 'companies' => $data['companies'] ?? [], 'password' => $data['password'] ?? null, 'mobile' => $site ? $data['mobile'] : null] + $data;
+    }
+
+    /**
+     * Delete a login for good (the director only, never themselves). Their name stays on
+     * nothing: records they made keep no author, their office computer, requests and office
+     * attendance go with them, and any open session is signed out.
+     */
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($request->user()->isDirector(), 403, __('Only the director can delete a login.'));
+        if ($user->is($request->user())) {
+            return back()->with('error', __('You can\'t delete your own login.'));
+        }
+
+        $name = $user->name;
+        DB::transaction(function () use ($user) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+            $user->delete();
+        });
+        CompanyAccess::forget();
+        \App\Support\Activity::record('user-deleted', description: "Login deleted: {$name} ({$user->email}, ".(User::ROLES[$user->role] ?? $user->role).')');
+
+        return back()->with('status', __('Login for :name deleted.', ['name' => $name]));
     }
 
     /** Admins and the director work on every company. */

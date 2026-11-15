@@ -117,6 +117,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::get('/', 'index')->name('company.user-access');
         Route::post('/', 'store')->name('company.user-access.store');
         Route::put('{user}', 'update')->name('company.user-access.update');
+        Route::delete('{user}', 'destroy')->name('company.user-access.destroy');
         Route::get('{user}/pages', 'pages')->name('company.user-access.pages');
         Route::put('{user}/pages', 'savePages')->name('company.user-access.pages.update');
     });

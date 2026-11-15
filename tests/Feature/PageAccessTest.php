@@ -104,4 +104,23 @@ class PageAccessTest extends TestCase
     {
         $this->actingAs($this->admin)->get('/company/firm')->assertRedirect('/firm');
     }
+    public function test_only_the_director_deletes_a_login(): void
+    {
+        \App\Models\OfficeAttendance::create(['user_id' => $this->user->id, 'date' => '2026-11-16', 'signed_in_at' => now(), 'last_seen_at' => now()]);
+        \Illuminate\Support\Facades\DB::table('sessions')->insert(['id' => 'abc', 'user_id' => $this->user->id, 'payload' => '', 'last_activity' => time()]);
+
+        $this->actingAs($this->admin)->delete(route('company.user-access.destroy', $this->user))->assertForbidden();
+        $this->actingAs($this->director)->get(route('company.user-access'))
+            ->assertSee('Delete the login for Jyoti', false)->assertDontSee('Delete the login for '.$this->director->name, false);
+        $this->actingAs($this->admin)->get(route('company.user-access'))->assertForbidden();
+
+        $this->actingAs($this->director)->delete(route('company.user-access.destroy', $this->director))->assertSessionHas('error');
+        $this->assertNotNull($this->director->fresh());
+
+        $this->delete(route('company.user-access.destroy', $this->user))->assertSessionHas('status', 'Login for Jyoti deleted.');
+        $this->assertNull(User::find($this->user->id));
+        $this->assertSame(0, \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $this->user->id)->count());
+        $this->assertSame(0, \App\Models\OfficeAttendance::count());
+        $this->assertDatabaseHas('activity_log', ['event' => 'user-deleted']);
+    }
 }

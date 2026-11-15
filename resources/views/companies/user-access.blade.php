@@ -59,6 +59,14 @@
                                 @if ($user->role === 'user')
                                     <a href="{{ route('company.user-access.pages', $user) }}" class="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">{{ __('Page access') }}</a>
                                 @endif
+                                @if (auth()->user()->isDirector() && ! $user->is(auth()->user()))
+                                    <form method="POST" action="{{ route('company.user-access.destroy', $user) }}" class="inline"
+                                          onsubmit="return confirm(@js(__('Delete the login for :name for good? They can no longer sign in, and their office computer and office attendance are deleted too. This cannot be undone. (To keep their history, untick Active instead.)', ['name' => $user->name])))">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="rounded-md px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50">{{ __('Delete') }}</button>
+                                    </form>
+                                @endif
                                 <x-modal :name="$modal" :show="old('_modal') === $modal" max-width="2xl">
                                     @include('companies._user-form')
                                 </x-modal>
