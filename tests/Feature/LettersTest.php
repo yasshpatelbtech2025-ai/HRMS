@@ -72,8 +72,8 @@ class LettersTest extends TestCase
 
         $post('en')->assertOk()
             ->assertSee('LETTER OF EMPLOYMENT')
-            ->assertSee('on or before 16th June 2026')
-            ->assertSee('Rs. 31132/- (Rupees Thirty One Thousand One Hundred Thirty Two Only)', false)
+            ->assertSeeText('on or before 16th June 2026')
+            ->assertSeeText('Rs. 31132/- (Rupees Thirty One Thousand One Hundred Thirty Two Only)')
             ->assertSee('Thermax Dahej')
             ->assertSee('ANNEXURE-A')
             ->assertSee('32,962')
@@ -93,11 +93,11 @@ class LettersTest extends TestCase
         $this->post(route('employees.letters.print'), ['letter' => 'warning', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => [
             'place' => 'Bharuch', 'date' => '2024-06-20', 'title' => 'Mr.', 'name' => 'Jaydeep Patel', 'subject' => 'Warning Letter for Misconduct',
             'incident' => 'engaged in a physical spat with a worker', 'incident_date' => '2024-06-19',
-        ]])->assertOk()->assertSee('The complaint alleges that you have engaged in a physical spat with a worker on 19-June-2024.', false);
+        ]])->assertOk()->assertSeeText('The complaint alleges that you have engaged in a physical spat with a worker on 19-June-2024.')->assertSee('contenteditable="true" spellcheck="false" data-key="name">Jaydeep Patel<', false);
 
         $this->post(route('employees.letters.print'), ['letter' => 'relieving', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => [
             'date' => '2025-12-17', 'title' => 'Mr.', 'name' => 'Balvant Gohil', 'relieved_on' => '2025-11-30', 'settled' => 0,
-        ]])->assertOk()->assertSee('with effect from closing office hours of 30th November, 2025')->assertDontSee('full and final settlement');
+        ]])->assertOk()->assertSeeText('with effect from closing office hours of 30th November, 2025')->assertDontSee('full and final settlement');
     }
 
     public function test_amounts_in_words(): void

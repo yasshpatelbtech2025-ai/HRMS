@@ -45,10 +45,16 @@
         table.annexure td.num { text-align: right; }
         table.annexure .band { background: #eef1f6; font-weight: bold; }
         .break { page-break-before: always; }
+        .fill { background: #fff7d6; border-bottom: 1px dashed #d4a017; border-radius: 2px; padding: 0 2px; outline: none; }
+        .fill:hover { background: #ffef9f; }
+        .fill:focus { background: #fff; box-shadow: 0 0 0 2px #1d4ed8; }
+        span.fill:empty { display: inline-block; min-width: 60px; }
+        .bar .tip { margin-right: auto; align-self: center; font-size: 13px; color: #555; }
         @page { size: A4 portrait; margin: 0; }
         @media print {
             body { background: #fff; }
             .bar { display: none; }
+            .fill { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; }
             .page { box-shadow: none; margin: 0; }
             .page + .page { page-break-before: always; }
         }
@@ -56,6 +62,7 @@
 </head>
 <body>
     <div class="bar">
+        <span class="tip">{{ __('Click any highlighted text to change it, then print. The highlight does not print.') }}</span>
         <button type="button" onclick="window.close()">{{ __('Close') }}</button>
         <button type="button" class="primary" onclick="window.print()">{{ __('Print') }}</button>
     </div>
@@ -64,9 +71,21 @@
         $sign = function (string $for, string $role, ?string $closing = null) use ($stamp, $images) {
             return view('employees.letters._sign', ['for' => $for, 'role' => $role, 'closing' => $closing, 'image' => $stamp ? $images['stamp'] : null]);
         };
+        // A filled-in value the user can change on the page before printing; the same key changes together.
+        $fill = fn ($text, ?string $key = null) => new \Illuminate\Support\HtmlString('<span class="fill" contenteditable="true" spellcheck="false"'.($key ? ' data-key="'.e($key).'"' : '').'>'.e((string) $text).'</span>');
         $head = view('employees.letters._head', ['letterhead' => $letterhead, 'logo' => $images['logo'], 'firmName' => $firmName, 'address' => $address]);
     @endphp
 
     @include("employees.letters.{$letter}-{$language}")
+    <script>
+        // Typing in a value updates the same value elsewhere in the letter (the name in the address and in "Dear …").
+        document.addEventListener('input', (e) => {
+            const key = e.target.dataset && e.target.dataset.key;
+            if (! key) return;
+            document.querySelectorAll('.fill[data-key="' + key + '"]').forEach((el) => { if (el !== e.target) el.textContent = e.target.textContent; });
+        });
+        // Enter ends the edit instead of adding a line break inside a sentence.
+        document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('span.fill')) { e.preventDefault(); e.target.blur(); } });
+    </script>
 </body>
 </html>
