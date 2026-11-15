@@ -31,7 +31,7 @@ class CompanyTest extends TestCase
 
         $this->get(route('company.index'))
             ->assertOk()
-            ->assertSeeInOrder(['Company', 'Devices', 'Firm', 'ID Card Formats', 'Company List'])
+            ->assertSeeInOrder(['Company', 'Devices', 'ID Card Formats', 'Firm', 'Company List'])
             ->assertSeeInOrder(['Sl', 'Client Name', 'GST No', 'Organization size', 'Contract', 'Action'])
             ->assertSeeInOrder(['PI Industry', '08AAACT3910D1ZS', '4', 'WWSS'])
             ->assertDontSee('Connected company');

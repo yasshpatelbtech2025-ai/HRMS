@@ -56,6 +56,9 @@
                             <td class="px-5 py-3">
                                 <button type="button" x-data x-on:click="$dispatch('open-modal', @js($modal))"
                                         class="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">{{ __('Edit') }}</button>
+                                @if ($user->role === 'user')
+                                    <a href="{{ route('company.user-access.pages', $user) }}" class="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">{{ __('Page access') }}</a>
+                                @endif
                                 <x-modal :name="$modal" :show="old('_modal') === $modal" max-width="2xl">
                                     @include('companies._user-form')
                                 </x-modal>

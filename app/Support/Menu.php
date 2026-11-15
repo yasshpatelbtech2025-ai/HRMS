@@ -14,7 +14,7 @@ class Menu
 {
     /** Sections shown on the menu and their names. */
     public const SECTIONS = [
-        'company' => 'Company', 'attendance' => 'Attendance', 'employees' => 'Employees', 'compliance' => 'Compliance',
+        'company' => 'Company', 'firm' => 'Firm', 'attendance' => 'Attendance', 'employees' => 'Employees', 'compliance' => 'Compliance',
         'documents' => 'Documents', 'payroll' => 'Payroll', 'invoice' => 'Invoice', 'reports' => 'Reports', 'configs' => 'Settings',
     ];
 

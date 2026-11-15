@@ -73,7 +73,7 @@ class RoleAccessTest extends TestCase
         $this->actAsUser();
 
         $this->get(route('company.user-access'))->assertForbidden();
-        $this->get(route('company.firm'))->assertForbidden();
+        $this->get(route('firm.index'))->assertForbidden();
         $this->post(route('company.store'), ['establishment_name' => 'New'])->assertForbidden();
         $this->get(route('company.index'))->assertDontSee('User access')->assertDontSee('ID Card Formats')->assertDontSee('Add company');
     }
@@ -121,7 +121,7 @@ class RoleAccessTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
 
-        $this->get(route('company.user-access'))->assertOk()->assertSeeInOrder(['Admin seats in use', '1 / 4', '3 left']);
+        $this->get(route('company.user-access'))->assertOk()->assertSeeInOrder(['Admin seats in use', '1 / 2', '1 left']);
 
         $this->post(route('company.user-access.store'), [
             'name' => 'Priya', 'email' => 'priya@example.com', 'password' => 'secret-pass-123', 'password_confirmation' => 'secret-pass-123',
@@ -147,7 +147,7 @@ class RoleAccessTest extends TestCase
     public function test_seat_caps_are_enforced_for_active_accounts(): void
     {
         $admin = User::factory()->create();
-        User::factory()->count(3)->create();
+        User::factory()->create();
         User::factory()->user([$this->mine])->count(10)->create();
         $this->actingAs($admin);
 
@@ -156,7 +156,7 @@ class RoleAccessTest extends TestCase
             'role' => $role, 'is_active' => $active ? '1' : '0', 'companies' => [$this->mine->id],
         ]);
 
-        $add('admin', true)->assertSessionHasErrors(['role' => 'All 4 admin seats are taken. Deactivate a login first.']);
+        $add('admin', true)->assertSessionHasErrors(['role' => 'All 2 admin seats are taken. Deactivate a login first.']);
         // An inactive account takes no seat.
         $add('admin', false)->assertSessionHasNoErrors();
         // Users have no limit for now (config access.seats.user = null).

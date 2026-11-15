@@ -81,7 +81,7 @@ class IdCardFormats
             'blood_group' => 'O+', 'job_type' => 'Full-Time', 'id_no' => '0000', 'issued_on' => today()->format('d/m/Y'),
             'firm' => $firm->establishment_name ?: 'Firm Name', 'firm_address' => $firm->address(),
             'present_address' => 'Present address', 'permanent_address' => 'Permanent address',
-            'photo' => asset('images/id-cards/avatar.svg'), 'logo' => $firm->logo_path ? route('company.firm.image', 'logo') : null,
+            'photo' => asset('images/id-cards/avatar.svg'), 'logo' => $firm->logo_path ? route('firm-image', 'logo') : null,
             'authority' => self::authority($firm), 'holder_signature' => null,
         ];
     }
@@ -110,7 +110,7 @@ class IdCardFormats
             'present_address' => ComplianceForms::address($employee->address('present') ?? $employee->address('permanent')),
             'permanent_address' => ComplianceForms::address($employee->address('permanent')),
             'photo' => $employee->photo_path ? route('employees.file', [$employee, 'photo']) : asset('images/id-cards/avatar.svg'),
-            'logo' => $firm->logo_path ? route('company.firm.image', 'logo') : null,
+            'logo' => $firm->logo_path ? route('firm-image', 'logo') : null,
             'authority' => self::authority($firm),
             'holder_signature' => null,
         ];
@@ -121,7 +121,7 @@ class IdCardFormats
     {
         foreach (['stamp_signature' => 'stamp_signature_path', 'signature' => 'signature_path', 'stamp' => 'stamp_path'] as $image => $column) {
             if ($firm->{$column}) {
-                return route('company.firm.image', $image);
+                return route('firm-image', $image);
             }
         }
 

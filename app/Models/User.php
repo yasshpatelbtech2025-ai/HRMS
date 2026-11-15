@@ -25,7 +25,7 @@ class User extends Authenticatable
     use Auditable, HasFactory, Notifiable;
 
     /** A site manager only marks the attendance of their sites on the site attendance app. */
-    public const ROLES = ['admin' => 'Admin', 'user' => 'User', 'site' => 'Site manager'];
+    public const ROLES = ['director' => 'Director', 'admin' => 'Admin', 'user' => 'User', 'site' => 'Site manager'];
 
     /**
      * Get the attributes that should be cast.
@@ -44,6 +44,7 @@ class User extends Authenticatable
             'two_factor_confirmed_at' => 'datetime',
             'is_demo' => 'boolean',
             'last_login_at' => 'datetime',
+            'permissions' => 'array',
         ];
     }
 
@@ -65,9 +66,16 @@ class User extends Authenticatable
         return in_array($this->role, config('auth.two_factor.roles', []), true);
     }
 
+    /** Admins and the director: every company and every page. */
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return $this->role === 'admin' || $this->role === 'director';
+    }
+
+    /** Also sets what each user can open (Company › User access). */
+    public function isDirector(): bool
+    {
+        return $this->role === 'director';
     }
 
     public function isSiteManager(): bool

@@ -22,7 +22,7 @@
     {{-- Section pages: the tabs live in the sidebar sub-menu, so the top shows where you are. --}}
     @php
         $sectionLabel = [
-            'company' => 'Company', 'attendance' => 'Attendance', 'employees' => 'Employees', 'compliance' => 'Compliance',
+            'company' => 'Company', 'firm' => 'Firm', 'attendance' => 'Attendance', 'employees' => 'Employees', 'compliance' => 'Compliance',
             'documents' => 'Documents', 'payroll' => 'Payroll', 'reports' => 'Reports', 'configs' => 'Settings',
         ][$section] ?? \Illuminate\Support\Str::headline($section);
         $current = $tabs[$activeTab] ?? null;
@@ -40,6 +40,9 @@
             @endif
         </ol>
     </nav>
+    @if (! \App\Support\CompanyAccess::canWrite(request()->route()?->getName() ?? $activeTab))
+        <p class="mb-3 inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 print:hidden"><x-icon name="eye" class="size-3.5" />{{ __('Read only: you can look and print here, but not save changes.') }}</p>
+    @endif
 @elseif ($tabs->count() > 1)
     <nav class="mb-4 overflow-x-auto print:hidden" aria-label="{{ __('Sub-section') }}">
         <ul class="flex w-max gap-0.5 rounded-md bg-sunken p-0.5">

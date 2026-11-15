@@ -99,20 +99,20 @@ class OfficeAttendanceTest extends TestCase
     public function test_admin_registers_computers_and_links_staff(): void
     {
         $this->actingAs($this->admin);
-        $this->get(route('company.firm.office-attendance'))->assertOk()
+        $this->get(route('firm.office-attendance'))->assertOk()
             ->assertSee('Make this browser an office computer')->assertSee('Kinjal Shah')->assertSee('Srympex Staffing Private Limited');
 
-        $this->post(route('company.firm.office-attendance.register'), ['name' => 'Reception PC'])
+        $this->post(route('firm.office-attendance.register'), ['name' => 'Reception PC'])
             ->assertSessionHas('status')->assertCookie(OfficeComputer::COOKIE);
         $this->assertSame(1, DB::table('office_computers')->count());
 
-        $this->put(route('company.firm.office-attendance.link', $this->staff), ['user_id' => null])->assertSessionHas('status');
+        $this->put(route('firm.office-attendance.link', $this->staff), ['user_id' => null])->assertSessionHas('status');
         $this->assertNull($this->staffUser->fresh()->employee_id);
-        $this->put(route('company.firm.office-attendance.link', $this->staff), ['user_id' => $this->staffUser->id]);
+        $this->put(route('firm.office-attendance.link', $this->staff), ['user_id' => $this->staffUser->id]);
         $this->assertSame($this->staff->id, $this->staffUser->fresh()->employee_id);
 
         $id = DB::table('office_computers')->value('id');
-        $this->delete(route('company.firm.office-attendance.forget', $id))->assertSessionHas('status');
+        $this->delete(route('firm.office-attendance.forget', $id))->assertSessionHas('status');
         $this->assertSame(0, DB::table('office_computers')->count());
     }
 
@@ -122,14 +122,14 @@ class OfficeAttendanceTest extends TestCase
         Attendance::withoutGlobalScopes()->create(['company_id' => $this->office->id, 'employee_id' => $this->staff->id, 'punched_at' => '2026-11-03 18:40', 'work_date' => '2026-11-03', 'type' => 'out', 'source' => 'office']);
         Attendance::withoutGlobalScopes()->create(['company_id' => $this->office->id, 'employee_id' => $this->staff->id, 'punched_at' => '2026-11-04 09:30', 'work_date' => '2026-11-04', 'type' => 'in', 'source' => 'office']);
 
-        $this->actingAs($this->admin)->get(route('company.firm.office-attendance', ['month' => '2026-11']))
+        $this->actingAs($this->admin)->get(route('firm.office-attendance', ['month' => '2026-11']))
             ->assertOk()->assertSeeInOrder(['09:05', '18:40', '09:30', 'no out']);
     }
 
     public function test_only_admins_open_office_attendance(): void
     {
         $this->actingAs(User::factory()->user([$this->office])->create());
-        $this->get(route('company.firm.office-attendance'))->assertForbidden();
-        $this->post(route('company.firm.office-attendance.register'), ['name' => 'x'])->assertForbidden();
+        $this->get(route('firm.office-attendance'))->assertForbidden();
+        $this->post(route('firm.office-attendance.register'), ['name' => 'x'])->assertForbidden();
     }
 }

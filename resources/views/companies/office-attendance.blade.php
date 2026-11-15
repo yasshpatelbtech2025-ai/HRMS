@@ -3,7 +3,7 @@
     <x-slot name="header">{{ __('Company') }}</x-slot>
 
     <x-section-tabs section="company" />
-    <x-section-tabs section="company.firm" nested />
+    <x-section-tabs section="firm" />
 
     @php
         $input = 'rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';
@@ -26,7 +26,7 @@
             @if ($thisComputer)
                 <p class="mb-3 rounded-md bg-success-soft px-3 py-2 text-sm text-success">{{ __('This browser is the office computer ":name".', ['name' => $thisComputer->name]) }}</p>
             @else
-                <form method="POST" action="{{ route('company.firm.office-attendance.register') }}" class="mb-3 flex flex-wrap items-end gap-2">
+                <form method="POST" action="{{ route('firm.office-attendance.register') }}" class="mb-3 flex flex-wrap items-end gap-2">
                     @csrf
                     <label class="text-xs font-medium text-gray-600">{{ __('Name for this computer') }}
                         <input name="name" required maxlength="60" placeholder="{{ __('Reception PC') }}" class="mt-1 block {{ $input }}">
@@ -44,7 +44,7 @@
                             @if ($thisComputer?->id === $computer->id)<span class="ms-1 rounded bg-success-soft px-1.5 py-0.5 text-xs text-success">{{ __('this browser') }}</span>@endif
                             <div class="text-xs text-gray-500">{{ __('Registered by :user on :date', ['user' => $computer->registered_by_name ?? '—', 'date' => \Carbon\Carbon::parse($computer->created_at)->format('d M Y')]) }} · {{ $computer->last_used_at ? __('last sign-in :when', ['when' => \Carbon\Carbon::parse($computer->last_used_at)->format('d M Y, H:i')]) : __('not used yet') }}</div>
                         </div>
-                        <form method="POST" action="{{ route('company.firm.office-attendance.forget', $computer->id) }}">
+                        <form method="POST" action="{{ route('firm.office-attendance.forget', $computer->id) }}">
                             @csrf @method('DELETE')
                             <button class="{{ $btn }} text-danger">{{ __('Remove') }}</button>
                         </form>
@@ -58,7 +58,7 @@
         {{-- Office staff and their user accounts --}}
         <section class="rounded-lg bg-white p-5 shadow-sm ring-1 ring-gray-200">
             <h3 class="font-semibold text-gray-900">{{ __('Office staff') }}</h3>
-            <form method="POST" action="{{ route('company.firm.office-attendance.company') }}" class="mb-3 flex flex-wrap items-end gap-2 text-sm">
+            <form method="POST" action="{{ route('firm.office-attendance.company') }}" class="mb-3 flex flex-wrap items-end gap-2 text-sm">
                 @csrf @method('PUT')
                 <label class="text-xs font-medium text-gray-600">{{ __('Our office staff are the employees of') }}
                     <select name="company_id" onchange="this.form.submit()" class="mt-1 block {{ $input }}">
@@ -73,12 +73,12 @@
                 @forelse ($staff as $employee)
                     <li class="flex flex-wrap items-center justify-between gap-2 py-2">
                         <span>{{ $employee->employee_code }} · <span class="font-medium">{{ $employee->full_name }}</span></span>
-                        <form method="POST" action="{{ route('company.firm.office-attendance.link', $employee) }}">
+                        <form method="POST" action="{{ route('firm.office-attendance.link', $employee) }}">
                             @csrf @method('PUT')
                             <select name="user_id" onchange="this.form.submit()" class="{{ $input }}" aria-label="{{ __('User account of :name', ['name' => $employee->full_name]) }}">
                                 <option value="">{{ __('-- No user account --') }}</option>
                                 @foreach ($users->filter(fn ($u) => ! $u->employee_id || $u->employee_id === $employee->id) as $user)
-                                    <option value="{{ $user->id }}" @selected($linked->get($employee->id)?->id === $user->id)>{{ $user->name }} ({{ $user->email }}){{ $user->role === 'admin' ? ' · '.__('admin') : '' }}</option>
+                                    <option value="{{ $user->id }}" @selected($linked->get($employee->id)?->id === $user->id)>{{ $user->name }} ({{ $user->email }}){{ $user->isAdmin() ? ' · '.__(\App\Models\User::ROLES[$user->role]) : '' }}</option>
                                 @endforeach
                             </select>
                         </form>

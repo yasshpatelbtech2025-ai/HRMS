@@ -42,7 +42,7 @@ class IdCardFormatsTest extends TestCase
     {
         $this->get(route('company.id-card-formats'))->assertOk()
             ->assertSeeInOrder(['ID Card Format List', 'images/id-cards/2-front.jpg', 'Employee Name', 'Selected', 'images/id-cards/1-front.jpg', 'Select'], false)
-            ->assertSee('Company › Firm');
+            ->assertSee(route('firm.index'));
 
         $this->post(route('company.id-card-formats.select'), ['format' => 17])->assertRedirect(route('company.id-card-formats'));
         $this->assertSame(17, Firm::sole()->id_card_format);

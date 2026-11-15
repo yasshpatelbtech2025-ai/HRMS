@@ -2,13 +2,16 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\PageAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Role rules on every request (config/access.php):
- * - admin-only pages (by route name) are refused to users;
+ * - each page needs the user's access to its tab (App\Support\PageAccess): none is
+ *   refused, read only allows looking but not saving; admin-only pages are refused;
+ * - Company › User access is the director's (admins only while there is none);
  * - site managers only have the site attendance app;
  * - users cannot delete anything: DELETE requests and bulk "delete"
  *   actions are refused;
@@ -36,7 +39,13 @@ class EnforceRoleAccess
             return back()->with('error', __('The demo account cannot change its profile or password.'));
         }
 
+        $route = $request->route()?->getName();
+
         if ($user->isAdmin()) {
+            if ($route && PageAccess::directorOnly($route) && ! PageAccess::mayManageAccess($user)) {
+                abort(403, __('Only the director can change what users can open.'));
+            }
+
             return $next($request);
         }
 
@@ -48,9 +57,18 @@ class EnforceRoleAccess
             abort(403, __('Site managers can only mark attendance.'));
         }
 
-        $route = $request->route()?->getName();
-        if ($route && $request->routeIs(...config('access.admin_only'))) {
-            abort(403, __('Only admins can open this page.'));
+        if ($route) {
+            $level = PageAccess::level($user, $route);
+            if ($level === PageAccess::NONE) {
+                abort(403, __('You do not have access to this page. Ask the director.'));
+            }
+            if ($level === PageAccess::READ && ! $request->isMethodSafe() && ! PageAccess::readsOnly($route)) {
+                if ($request->expectsJson()) {
+                    abort(403, __('You can only view this page.'));
+                }
+
+                return back()->with('error', __('You can only view this page, not change it. Ask the director for write access.'));
+            }
         }
 
         if ($request->isMethod('DELETE') || $request->input('action') === 'delete') {

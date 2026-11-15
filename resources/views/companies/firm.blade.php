@@ -4,7 +4,7 @@
     <x-slot name="header">{{ __('Company') }}</x-slot>
 
     <x-section-tabs section="company" />
-    <x-section-tabs section="company.firm" nested />
+    <x-section-tabs section="firm" />
 
     @php
         $input = 'mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';
@@ -26,7 +26,7 @@
         };
     @endphp
 
-    <form method="POST" action="{{ route('company.firm.update') }}" enctype="multipart/form-data"
+    <form method="POST" action="{{ route('firm.update') }}" enctype="multipart/form-data"
           x-data="{ step: {{ $step }}, owners: @js($owners), manager: @js($manager),
                     addOwner() { this.owners.push(@js($blankPerson)) },
                     copyManager() { const o = this.owners.find((x) => x.is_factory_manager); if (o) { this.manager = { ...o } } } }">
@@ -95,7 +95,7 @@
                         <div>
                             <label class="{{ $label }}" for="{{ $field }}">{{ __($text) }}</label>
                             @if ($firm->{$column})
-                                <img src="{{ route('company.firm.image', $field) }}" alt="{{ __($text) }}" class="mt-2 h-20 rounded border border-gray-200 bg-white object-contain p-1">
+                                <img src="{{ route('firm-image', $field) }}" alt="{{ __($text) }}" class="mt-2 h-20 rounded border border-gray-200 bg-white object-contain p-1">
                             @endif
                             <input id="{{ $field }}" name="{{ $field }}" type="file" accept="image/*" class="mt-2 block w-full text-sm text-gray-700 file:me-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-gray-200">
                         </div>
@@ -227,7 +227,7 @@
         </div>
     </form>
 
-    <form id="test-mail" method="POST" action="{{ route('company.firm.test-mail') }}" class="hidden">@csrf</form>
+    <form id="test-mail" method="POST" action="{{ route('firm.test-mail') }}" class="hidden">@csrf</form>
 
     <datalist id="firm-states">@foreach ($states as $option)<option value="{{ $option }}"></option>@endforeach</datalist>
     <datalist id="firm-districts">@foreach ($districts as $option)<option value="{{ $option }}"></option>@endforeach</datalist>

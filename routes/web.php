@@ -90,19 +90,23 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     Route::get('company/export', [CompanyController::class, 'export'])->name('company.export');
     Route::get('company/import/template', [CompanyImportController::class, 'template'])->name('company.import.template');
     Route::post('company/import', [CompanyImportController::class, 'store'])->name('company.import');
-    // Before the company resource, so "firm" is not taken for a company.
-    Route::controller(FirmController::class)->prefix('company/firm')->group(function () {
-        Route::get('/', 'show')->name('company.firm');
-        Route::put('/', 'update')->name('company.firm.update');
-        Route::get('image/{image}', 'image')->name('company.firm.image');
-        Route::post('test-mail', 'testMail')->name('company.firm.test-mail');
+    // Firm: the firm's own details and office attendance (its own section, admins and whoever the director allows).
+    Route::controller(FirmController::class)->prefix('firm')->group(function () {
+        Route::get('/', 'show')->name('firm.index');
+        Route::put('/', 'update')->name('firm.update');
+        Route::post('test-mail', 'testMail')->name('firm.test-mail');
     });
-    Route::controller(\App\Http\Controllers\OfficeAttendanceController::class)->prefix('company/firm/office-attendance')->group(function () {
-        Route::get('/', 'index')->name('company.firm.office-attendance');
-        Route::put('company', 'company')->name('company.firm.office-attendance.company');
-        Route::post('computers', 'register')->name('company.firm.office-attendance.register');
-        Route::delete('computers/{computer}', 'forget')->whereNumber('computer')->name('company.firm.office-attendance.forget');
-        Route::put('staff/{employee}', 'link')->whereUuid('employee')->name('company.firm.office-attendance.link');
+    // The logo, stamp and signature: shown on ID cards and letters to everyone who prints them.
+    Route::get('firm-image/{image}', [FirmController::class, 'image'])->name('firm-image');
+    // Old addresses.
+    Route::redirect('company/firm', '/firm');
+    Route::redirect('company/firm/office-attendance', '/firm/office-attendance');
+    Route::controller(\App\Http\Controllers\OfficeAttendanceController::class)->prefix('firm/office-attendance')->group(function () {
+        Route::get('/', 'index')->name('firm.office-attendance');
+        Route::put('company', 'company')->name('firm.office-attendance.company');
+        Route::post('computers', 'register')->name('firm.office-attendance.register');
+        Route::delete('computers/{computer}', 'forget')->whereNumber('computer')->name('firm.office-attendance.forget');
+        Route::put('staff/{employee}', 'link')->whereUuid('employee')->name('firm.office-attendance.link');
     });
     Route::get('company/id-card-formats', [IdCardFormatController::class, 'index'])->name('company.id-card-formats');
     Route::post('company/id-card-formats', [IdCardFormatController::class, 'select'])->name('company.id-card-formats.select');
@@ -110,6 +114,8 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::get('/', 'index')->name('company.user-access');
         Route::post('/', 'store')->name('company.user-access.store');
         Route::put('{user}', 'update')->name('company.user-access.update');
+        Route::get('{user}/pages', 'pages')->name('company.user-access.pages');
+        Route::put('{user}/pages', 'savePages')->name('company.user-access.pages.update');
     });
     Route::resource('company', CompanyController::class)->only(['index', 'store', 'update', 'destroy']);
 

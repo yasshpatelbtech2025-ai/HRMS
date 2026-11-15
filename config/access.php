@@ -5,28 +5,40 @@
 | Roles and access
 |--------------------------------------------------------------------------
 |
-| Admins see and do everything. Users see only the companies assigned to
-| them in Company › User access, and cannot delete. Seats are the active
-| accounts allowed per role.
+| The director and admins see and do everything; only the director sets
+| what each user can open (none / read only / read & write per tab, see
+| App\Support\PageAccess). Users see only the companies assigned to them
+| and cannot delete. Seats are the active accounts allowed per role.
 |
 */
 
 return [
-    // null = no limit.
-    'seats' => ['admin' => 4, 'user' => null],
+    // Active logins allowed per role; null = no limit.
+    'seats' => ['director' => 1, 'admin' => 2, 'user' => null],
 
-    // Routes (by name) only admins can open; their tabs are hidden from users.
-    // A whole section (e.g. 'invoice*') hides it from the sidebar too.
-    'admin_only' => [
-        'company.firm*', 'company.id-card-formats*', 'company.devices', 'company.user-access*', 'company.store', 'company.update',
-        'company.destroy', 'configs.recently-deleted', 'recently-deleted.*', 'configs.activity-log*', 'configs.menu*', 'invoice*',
+    // Company › User access, where the director sets what each user can open (App\Support\PageAccess).
+    // Admins can open it only while there is no director, to make one.
+    'director_only' => ['company.user-access*'],
+
+    // Tabs users don't get unless the director gives them access (the others default to read & write).
+    'restricted' => [
+        'firm.*', 'company.id-card-formats', 'company.devices', 'invoice.index',
         // The salary bank file is what actually sends the money.
-        'payroll.bank*',
+        'payroll.bank',
+        'configs.recently-deleted', 'configs.activity-log', 'configs.menu',
+    ],
+
+    // Routes (by name) only admins and the director can use, whatever access a user has.
+    'admin_only' => [
+        'company.store', 'company.update', 'company.destroy', 'recently-deleted.*',
         // Every employee's details with Aadhar, PAN and bank numbers in full.
         'employees.export-full',
         // The holiday master list is shared by every company.
         'attendance.leave.holiday-list.store', 'attendance.leave.holiday-list.update',
     ],
+
+    // POSTs that only open something to read, allowed on a read-only tab.
+    'read_posts' => ['employees.letters.print'],
 
     // Configs › Activity log entries older than this are removed (daily model:prune).
     'activity_retention_days' => 730,

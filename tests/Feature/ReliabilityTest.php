@@ -124,7 +124,7 @@ class ReliabilityTest extends TestCase
         $this->get('/no-such-page')->assertNotFound()->assertSee('Page not found')->assertSee('Go to dashboard');
 
         $user = User::factory()->user([Company::factory()->create()])->create();
-        $this->actingAs($user)->get(route('company.firm'))->assertForbidden()->assertSee("You don't have access to this page");
+        $this->actingAs($user)->get(route('firm.index'))->assertForbidden()->assertSee("You don't have access to this page");
     }
 
     public function test_debug_mode_is_forced_off_in_production(): void

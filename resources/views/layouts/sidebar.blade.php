@@ -11,7 +11,7 @@
     $groups = [
         null => [['dashboard', 'Dashboard', 'home']],
         // Order is fixed (tests/Feature/SidebarTest): Company, Attendance, Employee, ...
-        'Organisation' => [['company', 'Company', 'building']],
+        'Organisation' => [['company', 'Company', 'building'], ['firm', 'Firm', 'briefcase']],
         'People' => [['attendance', 'Attendance', 'calendar'], ['employees', 'Employees', 'users']],
         'Compliance' => [['compliance', 'Compliance', 'shield'], ['documents', 'Documents', 'document']],
         'Money' => [['payroll', 'Payroll', 'wallet'], ['invoice', 'Invoice', 'receipt']],

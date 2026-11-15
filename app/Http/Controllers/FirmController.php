@@ -110,7 +110,7 @@ class FirmController extends Controller
 
         $firm->save();
 
-        return redirect()->route('company.firm', ['step' => $request->input('step')])->with('status', __('Firm details saved.'));
+        return redirect()->route('firm.index', ['step' => $request->input('step')])->with('status', __('Firm details saved.'));
     }
 
     public function image(string $image): StreamedResponse

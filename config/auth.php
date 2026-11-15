@@ -115,7 +115,7 @@ return [
     // Two-step sign-in (authenticator app): the roles that must use it (comma-separated; empty for none).
     // Site managers sign in to the attendance app with their mobile and PIN instead.
     'two_factor' => [
-        'roles' => array_values(array_filter(array_map('trim', explode(',', (string) env('AUTH_TWO_FACTOR_ROLES', 'admin,user'))))),
+        'roles' => array_values(array_filter(array_map('trim', explode(',', (string) env('AUTH_TWO_FACTOR_ROLES', 'director,admin,user'))))),
     ],
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),

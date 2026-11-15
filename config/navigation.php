@@ -17,9 +17,14 @@ return [
     'company' => [
         '' => 'Company',
         'devices' => 'Devices',
-        'firm' => 'Firm',
         'id-card-formats' => 'ID Card Formats',
         'user-access' => 'User access',
+    ],
+
+    // The firm's own details and office (admins; users only if the director allows).
+    'firm' => [
+        '' => 'Firm details',
+        'office-attendance' => 'Office attendance',
     ],
 
     'attendance' => [

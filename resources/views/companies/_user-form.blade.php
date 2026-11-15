@@ -82,14 +82,15 @@
             <div class="flex flex-wrap gap-4 pt-2">
                 @foreach (\App\Models\User::ROLES as $key => $label)
                     <label class="flex items-center gap-2 text-sm text-gray-700">
-                        <input type="radio" name="role" value="{{ $key }}" x-model="role" @disabled($self && $key !== 'admin')
+                        <input type="radio" name="role" value="{{ $key }}" x-model="role" @disabled($self && $key !== $user->role)
                                class="border-gray-300 text-brand-600 focus:ring-brand-500">
                         {{ __($label) }}
                     </label>
                 @endforeach
             </div>
-            <p class="mt-1 text-xs text-gray-500" x-show="role === 'admin'">{{ __('Admins see every company, the admin-only sections (such as Invoice) and can delete.') }}</p>
-            <p class="mt-1 text-xs text-gray-500" x-show="role === 'user'">{{ __('Users see only the companies ticked below and cannot delete.') }}</p>
+            <p class="mt-1 text-xs text-gray-500" x-show="role === 'director'">{{ __('The director sees and does everything, and is the only one who sets what each user can open (Page access).') }}</p>
+            <p class="mt-1 text-xs text-gray-500" x-show="role === 'admin'">{{ __('Admins see every company and every section (such as Firm and Invoice) and can delete.') }}</p>
+            <p class="mt-1 text-xs text-gray-500" x-show="role === 'user'">{{ __('Users see only the companies ticked below, only the pages the director allows (Page access), and cannot delete.') }}</p>
             <p class="mt-1 text-xs text-gray-500" x-show="role === 'site'">{{ __('Site managers only mark the daily attendance of the sites ticked below, from their phone (:url). They see nothing else.', ['url' => route('site.attendance')]) }}</p>
         </x-form-row>
 
@@ -102,7 +103,7 @@
             </label>
         </x-form-row>
 
-        <x-form-row :label="__('Companies')" x-show="role !== 'admin'" required :messages="array_merge($error('companies'), $error('companies.*'))">
+        <x-form-row :label="__('Companies')" x-show="role !== 'admin' && role !== 'director'" required :messages="array_merge($error('companies'), $error('companies.*'))">
             <div class="max-h-60 space-y-1 overflow-y-auto rounded-md border border-gray-200 p-2">
                 @forelse ($companies as $company)
                     <label class="flex items-center gap-2 rounded px-2 py-1 text-sm text-gray-700 hover:bg-gray-50">

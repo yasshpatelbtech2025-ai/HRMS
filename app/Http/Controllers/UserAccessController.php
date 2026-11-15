@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\CompanyAccess;
+use App\Support\Menu;
+use App\Support\PageAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,8 +17,9 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * Company › User access (admins only): the logins, their role, and the
- * companies each user works on. Seats are capped per role
+ * Company › User access (the director's; admins only while there is no director, to
+ * make one): the logins, their role, the companies each user works on, and what each
+ * user can open per tab (Page access: none / read only / read & write). Seats are capped per role
  * (config/access.php); accounts are deactivated rather than deleted, which
  * frees the seat and keeps their history.
  */
@@ -25,7 +28,7 @@ class UserAccessController extends Controller
     public function index(): View
     {
         $users = User::with(['companies' => fn ($q) => $q->orderBy('establishment_name')])
-            ->orderByRaw("case when role = 'admin' then 0 else 1 end")->orderBy('name')->get();
+            ->orderByRaw("case role when 'director' then 0 when 'admin' then 1 else 2 end")->orderBy('name')->get();
 
         return view('companies.user-access', [
             'users' => $users,
@@ -45,7 +48,7 @@ class UserAccessController extends Controller
         DB::transaction(function () use ($data) {
             $user = new User(['name' => $data['name'], 'email' => $data['email'], 'password' => $data['password']]);
             $user->forceFill(['role' => $data['role'], 'is_active' => $data['is_active'], 'mobile' => $data['mobile'], 'email_verified_at' => now()])->save();
-            $user->companies()->sync($data['role'] === 'admin' ? [] : $data['companies']);
+            $user->companies()->sync(self::allCompanies($data['role']) ? [] : $data['companies']);
         });
 
         return back()->with('status', __('Login added for :name.', ['name' => $data['name']]));
@@ -55,16 +58,16 @@ class UserAccessController extends Controller
     {
         $data = $this->validated($request, $user);
 
-        // An admin can't lock themselves out; this also keeps an active admin.
-        if ($user->is($request->user()) && ($data['role'] !== 'admin' || ! $data['is_active'])) {
-            throw ValidationException::withMessages(['role' => __('You can\'t remove your own admin access or deactivate yourself. Ask the other admin.')]);
+        // Nobody can change their own role or lock themselves out.
+        if ($user->is($request->user()) && ($data['role'] !== $user->role || ! $data['is_active'])) {
+            throw ValidationException::withMessages(['role' => __('You can\'t change your own role or deactivate yourself.')]);
         }
         $this->ensureSeat($data['role'], $data['is_active'], $user);
 
         DB::transaction(function () use ($user, $data) {
             $user->fill(['name' => $data['name'], 'email' => $data['email']] + array_filter(['password' => $data['password']]));
             $user->forceFill(['role' => $data['role'], 'is_active' => $data['is_active'], 'mobile' => $data['mobile']])->save();
-            $user->companies()->sync($data['role'] === 'admin' ? [] : $data['companies']);
+            $user->companies()->sync(self::allCompanies($data['role']) ? [] : $data['companies']);
         });
         CompanyAccess::forget();
 
@@ -89,7 +92,7 @@ class UserAccessController extends Controller
             'pin' => $site ? [$newPin ? 'required' : 'nullable', 'digits:4', 'confirmed'] : ['exclude'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'is_active' => ['boolean'],
-            'companies' => ['array', Rule::requiredIf($request->input('role') !== 'admin')],
+            'companies' => ['array', Rule::requiredIf(! self::allCompanies((string) $request->input('role')))],
             'companies.*' => ['integer', Rule::exists('companies', 'id')->whereNull('deleted_at')],
         ], [
             'companies.required' => __('Pick at least one company for this user.'),
@@ -105,6 +108,42 @@ class UserAccessController extends Controller
         }
 
         return ['is_active' => $request->boolean('is_active'), 'companies' => $data['companies'] ?? [], 'password' => $data['password'] ?? null, 'mobile' => $site ? $data['mobile'] : null] + $data;
+    }
+
+    /** Admins and the director work on every company. */
+    private static function allCompanies(string $role): bool
+    {
+        return in_array($role, ['admin', 'director'], true);
+    }
+
+    /** Page access: what this user can open, per tab. */
+    public function pages(User $user): View
+    {
+        abort_unless($user->role === 'user', 404);
+
+        return view('companies.user-pages', [
+            'user' => $user,
+            // Company › User access itself is the director's alone.
+            'tabs' => array_filter(array_map(fn ($tabs) => array_filter($tabs, fn ($tab) => ! PageAccess::directorOnly($tab), ARRAY_FILTER_USE_KEY), PageAccess::tabs())),
+            'levels' => collect(PageAccess::tabs())->flatMap(fn ($tabs) => $tabs)->map(fn ($label, $tab) => PageAccess::levelOnTab($user, $tab))->all(),
+            'sections' => Menu::SECTIONS,
+        ]);
+    }
+
+    public function savePages(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($user->role === 'user', 404);
+        $tabs = collect(PageAccess::tabs())->flatMap(fn ($tabs) => $tabs)->keys();
+        $data = $request->validate([
+            'levels' => ['required', 'array'],
+            'levels.*' => [Rule::in(array_keys(PageAccess::LEVELS))],
+        ]);
+        // Only what differs from a tab's default is kept, so new tabs get their default.
+        $permissions = $tabs->mapWithKeys(fn ($tab) => [$tab => $data['levels'][$tab] ?? PageAccess::default($tab)])
+            ->reject(fn ($level, $tab) => $level === PageAccess::default($tab))->all();
+        $user->forceFill(['permissions' => $permissions ?: null])->save();
+
+        return redirect()->route('company.user-access')->with('status', __('Page access updated for :name.', ['name' => $user->name]));
     }
 
     /**
