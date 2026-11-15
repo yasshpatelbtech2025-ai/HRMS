@@ -26,6 +26,7 @@ class Company extends Model
         'establishment_name',
         'gst_no',
         'pt_no',
+        'bank_narration_code',
         'contract',
         'parent_company_id',
         'address_line_1',

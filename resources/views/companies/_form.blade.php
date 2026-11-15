@@ -67,6 +67,16 @@
         </div>
 
         <div class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
+            <label for="{{ $modal }}-bank_narration_code" class="block pt-2 text-sm font-medium text-gray-700">{{ __('Bank narration code') }}</label>
+            <div class="mt-1 lg:col-span-3 lg:mt-0">
+                <x-text-input id="{{ $modal }}-bank_narration_code" name="bank_narration_code" class="block w-full uppercase" maxlength="12"
+                              :value="$value('bank_narration_code')" placeholder="HINDALCO" autocomplete="off" />
+                <p class="mt-1 text-xs text-gray-500">{{ __('Used in the salary bank file: HINDALCO becomes the narration HINDALCOSALSEP26. Letters and digits, up to 12.') }}</p>
+                <x-input-error class="mt-2" :messages="$error('bank_narration_code')" />
+            </div>
+        </div>
+
+        <div class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
             <label for="{{ $modal }}-contract" class="block pt-2 text-sm font-medium text-gray-700">{{ __('Contract') }}</label>
             <div class="mt-1 lg:col-span-3 lg:mt-0">
                 <x-text-input id="{{ $modal }}-contract" name="contract" list="company-contracts" class="block w-full"

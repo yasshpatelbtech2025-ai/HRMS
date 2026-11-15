@@ -265,6 +265,15 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::delete('sheets/{sheet}', 'destroy')->name('payroll.destroy');
         });
 
+        Route::controller(\App\Http\Controllers\Payroll\BankTransferController::class)->prefix('bank')->group(function () {
+            Route::get('/', 'index')->name('payroll.bank');
+            Route::get('check', 'check')->name('payroll.bank.check');
+            Route::post('/', 'store')->name('payroll.bank.store');
+            Route::get('{payment}', 'show')->whereUuid('payment')->name('payroll.bank.show');
+            Route::get('{payment}/download/{format}', 'download')->whereUuid('payment')->whereIn('format', ['xlsx', 'txt'])->name('payroll.bank.download');
+            Route::put('{payment}/cancel', 'cancel')->whereUuid('payment')->name('payroll.bank.cancel');
+        });
+
         Route::controller(PayslipController::class)->group(function () {
             Route::get('salaries', 'index')->name('payroll.salaries');
             Route::get('salaries/export/{format}', 'export')->name('payroll.salaries.export');
