@@ -54,7 +54,8 @@ class BankTransferController extends Controller
 
         return view('payroll.bank.check', [
             'month' => $month, 'date' => $date, 'companies' => $companies,
-            'check' => $this->bank->check($month, $companies, $date),
+            'test' => $request->boolean('test'),
+            'check' => $this->bank->check($month, $companies, $date, $request->boolean('test')),
         ]);
     }
 
@@ -68,13 +69,13 @@ class BankTransferController extends Controller
         ], ['confirm.accepted' => __('Tick the box to confirm the count and total before making the file.')]);
 
         try {
-            $payment = $this->bank->make($month, $companies, $date, $request->input('payslips'), $request->input('total'), $request->user());
+            $payment = $this->bank->make($month, $companies, $date, $request->input('payslips'), $request->input('total'), $request->user(), $request->boolean('test'));
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['confirm' => __('Some of these salaries were put in another bank file a moment ago. Nothing was made: check again.')]);
         }
 
         return redirect()->route('payroll.bank.show', $payment)
-            ->with('status', __('Bank file :ref made: :count payments, Rs. :total. Download it below and upload the text file to HDFC.', ['ref' => $payment->reference, 'count' => $payment->line_count, 'total' => $payment->total]));
+            ->with('status', __($payment->is_test ? 'TEST bank file :ref made: :count payments, Rs. :total. Nothing was marked paid; do not upload it to pay salaries.' : 'Bank file :ref made: :count payments, Rs. :total. Download it below and upload the text file to HDFC.', ['ref' => $payment->reference, 'count' => $payment->line_count, 'total' => $payment->total]));
     }
 
     public function show(BankPayment $payment): View

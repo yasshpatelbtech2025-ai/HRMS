@@ -185,6 +185,39 @@ class BankTransferTest extends TestCase
         $this->assertSame(2, BankPayment::count());
     }
 
+    public function test_a_test_file_marks_nothing_paid_and_can_use_unapproved_salary(): void
+    {
+        $worker = $this->worker($this->hindalco, 'SS1');
+        $sheet = $this->salary($this->hindalco, [[$worker, '1500.59']], approved: false);
+        $sheet->update(['paid_date' => '2026-10-01']); // a paid date typed in Salary Generate
+
+        $this->check([$this->hindalco])->assertSee('not approved yet');
+        $check = $this->get(route('payroll.bank.check', ['month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid], 'test' => 1]))
+            ->assertOk()->assertSee('TEST FILE')->assertSee('Make TEST file')->assertDontSee('not approved yet');
+        $this->post(route('payroll.bank.store'), [
+            'month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid], 'test' => 1,
+            'payslips' => array_column($check->viewData('check')['lines'], 'payslip_id'), 'total' => '1500.59', 'confirm' => 1,
+        ])->assertSessionHasNoErrors()->assertSessionHas('status');
+
+        $payment = BankPayment::sole();
+        $this->assertTrue($payment->is_test);
+        $this->assertSame('TEST-20261005-1', $payment->reference);
+        $this->assertSame('2026-10-01', $sheet->fresh()->paid_date->toDateString()); // untouched
+        $this->assertStringContainsString('1500.59', $this->get(route('payroll.bank.download', [$payment, 'txt']))->getContent());
+        $this->assertStringStartsWith('TEST-HDFC-salary-SEP26-20261005-', $payment->fileName());
+        $this->get(route('payroll.bank'))->assertSee('TEST')->assertSee('nothing marked paid');
+
+        // Not "already paid": a real file can still pay the worker once approved.
+        $sheet->update(['status' => 'approved']);
+        $real = $this->check([$this->hindalco], '2026-10-06');
+        $this->assertSame(1, $real->viewData('check')['count']);
+
+        // Cancelling the test file leaves the typed paid date alone.
+        $this->put(route('payroll.bank.cancel', $payment), ['reason' => 'test'])->assertSessionHas('status');
+        $this->assertSame('2026-10-01', $sheet->fresh()->paid_date->toDateString());
+    }
+
+
     public function test_a_change_after_checking_stops_the_file(): void
     {
         $worker = $this->worker($this->hindalco, 'SS1');

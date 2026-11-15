@@ -23,7 +23,7 @@
             <noscript><button class="rounded-md border px-3 py-2 text-sm">{{ __('Show') }}</button></noscript>
         </form>
 
-        <form method="GET" action="{{ route('payroll.bank.check') }}" class="px-5 py-4" x-data="{ picked: @js(array_values(array_intersect($chosen, $ready->map(fn ($c) => $c['company']->uuid)->all()))) }">
+        <form method="GET" action="{{ route('payroll.bank.check') }}" class="px-5 py-4" x-data="{ test: false, picked: @js(array_values(array_intersect($chosen, $ready->map(fn ($c) => $c['company']->uuid)->all()))) }">
             <input type="hidden" name="month" value="{{ $month->format('Y-m') }}">
             <x-input-error class="mb-3" :messages="array_merge($errors->get('companies'), $errors->get('month'), $errors->get('date'))" />
 
@@ -50,7 +50,7 @@
                             @endphp
                             <tr @class(['bg-gray-50 text-gray-400' => ! $approved])>
                                 <td class="px-3 py-2">
-                                    <input type="checkbox" name="companies[]" value="{{ $company->uuid }}" x-model="picked" @disabled(! $approved || $all)
+                                    <input type="checkbox" name="companies[]" value="{{ $company->uuid }}" x-model="picked" @if ($all) disabled @elseif (! $approved) :disabled="! test" disabled @endif
                                            class="rounded border-gray-300 text-brand-600 focus:ring-brand-500 disabled:opacity-40" aria-label="{{ $company->establishment_name }}">
                                 </td>
                                 <td class="px-3 py-2 font-medium">{{ $company->establishment_name }}</td>
@@ -84,7 +84,11 @@
 
             <div class="mt-4 flex flex-wrap items-end justify-between gap-3">
                 <p class="text-xs text-gray-500">{{ __('Only approved salaries can be paid. Workers already in a standing bank file are left out automatically.') }}</p>
-                <div class="flex items-end gap-3">
+                <div class="flex flex-wrap items-end gap-3">
+                    <label class="flex items-center gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm text-warn ring-1 ring-amber-200">
+                        <input type="checkbox" name="test" value="1" x-model="test" class="rounded border-gray-300 text-amber-600 focus:ring-amber-500">
+                        {{ __('Test file only (marks nothing paid; unapproved salaries allowed)') }}
+                    </label>
                     <label class="text-xs font-medium text-gray-600">{{ __('Payment date') }}
                         <input type="date" name="date" value="{{ $date }}" required class="mt-1 block {{ $input }}">
                     </label>
@@ -121,7 +125,8 @@
                             <td class="px-3 py-2 text-right">{{ $payment->line_count }}</td>
                             <td class="px-3 py-2 text-right tabular-nums">₹{{ $money($payment->total) }}</td>
                             <td class="px-3 py-2">{{ $payment->maker?->name }} <span class="text-xs text-gray-500">{{ $payment->created_at->format('d M, H:i') }}</span></td>
-                            <td class="px-3 py-2">@if ($payment->isCancelled())<span class="rounded bg-danger-soft px-2 py-0.5 text-xs text-danger">{{ __('Cancelled') }}</span>@else<span class="rounded bg-success-soft px-2 py-0.5 text-xs text-success">{{ __('Made') }}</span>@endif</td>
+                            <td class="px-3 py-2">@if ($payment->is_test)<span class="me-1 rounded bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{{ __('TEST') }}</span>@endif
+                                @if ($payment->isCancelled())<span class="rounded bg-danger-soft px-2 py-0.5 text-xs text-danger">{{ __('Cancelled') }}</span>@elseif ($payment->is_test)<span class="text-xs text-gray-500">{{ __('nothing marked paid') }}</span>@else<span class="rounded bg-success-soft px-2 py-0.5 text-xs text-success">{{ __('Made') }}</span>@endif</td>
                             <td class="whitespace-nowrap px-3 py-2 text-right">
                                 @unless ($payment->isCancelled())
                                     <a href="{{ route('payroll.bank.download', [$payment, 'txt']) }}" class="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50">{{ __('Upload file (.txt)') }}</a>

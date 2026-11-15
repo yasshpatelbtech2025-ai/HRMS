@@ -59,7 +59,7 @@ class BankTransfer
      * @param  Collection<int, Company>  $companies
      * @return array{lines: list<array>, left_out: list<array>, problems: list<string>, total: string, count: int}
      */
-    public function check(CarbonImmutable $month, Collection $companies, CarbonImmutable $paymentDate): array
+    public function check(CarbonImmutable $month, Collection $companies, CarbonImmutable $paymentDate, bool $test = false): array
     {
         $month = $month->startOfMonth();
         $lines = [];
@@ -73,7 +73,8 @@ class BankTransfer
                 $problems[] = __(':company: no salary generated for :month.', ['company' => $company->establishment_name, 'month' => $month->format('F Y')]);
                 continue;
             }
-            if (! $sheet->isApproved()) {
+            // A test file may use a salary not approved yet (nothing is paid or locked by it).
+            if (! $sheet->isApproved() && ! $test) {
                 $problems[] = __(':company: the :month salary is not approved yet. Approve it in Salary Generate first.', ['company' => $company->establishment_name, 'month' => $month->format('F Y')]);
                 continue;
             }
@@ -206,10 +207,10 @@ class BankTransfer
      *
      * @param  list<int>  $payslipIds  the payslips shown when checking
      */
-    public function make(CarbonImmutable $month, Collection $companies, CarbonImmutable $paymentDate, array $payslipIds, string $total, User $user): BankPayment
+    public function make(CarbonImmutable $month, Collection $companies, CarbonImmutable $paymentDate, array $payslipIds, string $total, User $user, bool $test = false): BankPayment
     {
-        return DB::transaction(function () use ($month, $companies, $paymentDate, $payslipIds, $total, $user) {
-            $check = $this->check($month, $companies, $paymentDate);
+        return DB::transaction(function () use ($month, $companies, $paymentDate, $payslipIds, $total, $user, $test) {
+            $check = $this->check($month, $companies, $paymentDate, $test);
             $ids = array_column($check['lines'], 'payslip_id');
             sort($ids);
             sort($payslipIds);
@@ -220,22 +221,25 @@ class BankTransfer
                 throw ValidationException::withMessages(['confirm' => __('There is nobody to pay.')]);
             }
 
-            $sameDay = BankPayment::whereDate('payment_date', $paymentDate)->count();
+            $prefix = ($test ? 'TEST-' : 'BT-').$paymentDate->format('Ymd').'-';
+            $sameDay = BankPayment::where('reference', 'like', $prefix.'%')->count();
             $payment = BankPayment::create([
-                'reference' => 'BT-'.$paymentDate->format('Ymd').'-'.($sameDay + 1),
+                'reference' => $prefix.($sameDay + 1), 'is_test' => $test,
                 'month' => $month->startOfMonth(), 'payment_date' => $paymentDate, 'line_count' => $check['count'], 'total' => $check['total'], 'made_by' => $user->id,
             ]);
             foreach ($check['lines'] as $line) {
                 BankPaymentLine::create([
-                    'bank_payment_id' => $payment->id, 'payslip_id' => $line['payslip_id'], 'live_payslip_id' => $line['payslip_id'],
+                    'bank_payment_id' => $payment->id, 'payslip_id' => $line['payslip_id'], 'live_payslip_id' => $test ? null : $line['payslip_id'],
                     'employee_id' => $line['employee_id'], 'company_id' => $line['company_id'], 'salary_sheet_id' => $line['salary_sheet_id'],
                     'serial' => $line['serial'], 'transaction_type' => $line['type'], 'account_number' => $line['account'], 'amount' => $line['amount'],
                     'name' => $line['name'], 'instruction_reference' => $line['instruction'] ?: null, 'narration' => $line['narration'],
                     'ifsc' => $line['ifsc'], 'bank_name' => $line['bank'], 'email' => $line['email'],
                 ]);
             }
-            SalarySheet::whereIn('id', array_unique(array_column($check['lines'], 'salary_sheet_id')))->update(['paid_date' => $paymentDate->toDateString()]);
-            Activity::record('generated', $payment, __('Bank file :ref: :count payments, Rs. :total', ['ref' => $payment->reference, 'count' => $payment->line_count, 'total' => $payment->total]));
+            if (! $test) {
+                SalarySheet::whereIn('id', array_unique(array_column($check['lines'], 'salary_sheet_id')))->update(['paid_date' => $paymentDate->toDateString()]);
+            }
+            Activity::record('generated', $payment, __(($test ? 'Test bank file' : 'Bank file').' :ref: :count payments, Rs. :total', ['ref' => $payment->reference, 'count' => $payment->line_count, 'total' => $payment->total]));
 
             return $payment;
         });
@@ -248,7 +252,8 @@ class BankTransfer
             $sheets = $payment->lines()->pluck('salary_sheet_id')->unique();
             $payment->lines()->update(['live_payslip_id' => null]);
             $payment->update(['cancelled_at' => now(), 'cancelled_by' => $user->id, 'cancel_reason' => $reason]);
-            foreach ($sheets as $sheetId) {
+            // A test file never set a paid date, so it never clears one.
+            foreach ($payment->is_test ? [] : $sheets as $sheetId) {
                 if (! BankPaymentLine::where('salary_sheet_id', $sheetId)->whereNotNull('live_payslip_id')->exists()) {
                     SalarySheet::whereKey($sheetId)->update(['paid_date' => null]);
                 }

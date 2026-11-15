@@ -7,7 +7,7 @@
     @php
         $money = fn ($n) => number_format((float) $n, 2);
         $types = ['N' => 'NEFT', 'I' => 'HDFC to HDFC', 'R' => 'RTGS'];
-        $back = route('payroll.bank', ['month' => $month->format('Y-m'), 'date' => $date->toDateString(), 'companies' => $companies->pluck('uuid')->all()]);
+        $back = route('payroll.bank', ['month' => $month->format('Y-m'), 'date' => $date->toDateString(), 'companies' => $companies->pluck('uuid')->all(), 'test' => $test ? 1 : null]);
     @endphp
 
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -24,6 +24,9 @@
         ['label' => __('Left out'), 'value' => count($check['left_out']), 'tone' => count($check['left_out']) ? 'danger' : null],
     ]" />
 
+    @if ($test)
+        <div class="mb-3 rounded-md bg-warn-soft px-4 py-3 text-sm font-semibold text-warn ring-1 ring-amber-200">{{ __('TEST FILE: making it marks nothing paid and locks nothing. Do not upload it to pay salaries.') }}</div>
+    @endif
     @foreach ($check['problems'] as $problem)
         <div class="mb-3 rounded-md bg-danger-soft px-4 py-3 text-sm text-danger ring-1 ring-red-200">{{ $problem }}</div>
     @endforeach
@@ -109,15 +112,16 @@
                 @foreach ($companies as $company)<input type="hidden" name="companies[]" value="{{ $company->uuid }}">@endforeach
                 @foreach ($check['lines'] as $line)<input type="hidden" name="payslips[]" value="{{ $line['payslip_id'] }}">@endforeach
                 <input type="hidden" name="total" value="{{ $check['total'] }}">
+                @if ($test)<input type="hidden" name="test" value="1">@endif
                 <div>
                     <label class="flex items-start gap-2 text-sm text-gray-800">
                         <input type="checkbox" name="confirm" value="1" required class="mt-0.5 rounded border-gray-300 text-brand-600 focus:ring-brand-500">
                         <span>{{ __('I have checked it: pay :count worker(s), total Rs. :total, on :date.', ['count' => $check['count'], 'total' => $money($check['total']), 'date' => $date->format('d/m/Y')]) }}</span>
                     </label>
                     <x-input-error class="mt-1" :messages="$errors->get('confirm')" />
-                    <p class="mt-1 text-xs text-gray-500">{{ __('Making the file marks these salaries as paid and locks them until the file is cancelled.') }}</p>
+                    <p class="mt-1 text-xs text-gray-500">{{ $test ? __('Test file: nothing is marked paid or locked.') : __('Making the file marks these salaries as paid and locks them until the file is cancelled.') }}</p>
                 </div>
-                <button type="submit" class="rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Make bank file') }}</button>
+                <button type="submit" class="rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ $test ? __('Make TEST file') : __('Make bank file') }}</button>
             </form>
         @endif
     </div>
