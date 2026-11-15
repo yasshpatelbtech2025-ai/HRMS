@@ -40,6 +40,7 @@ return [
         'id-cards' => 'Employee id card',
         'separations' => 'Separation employees list',
         'letters' => 'Letters',
+        'full-final' => 'Full & Final',
     ],
 
     'compliance' => [

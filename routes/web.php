@@ -15,6 +15,7 @@ use App\Http\Controllers\Attendance\SmartAttendanceController;
 use App\Http\Controllers\AttendanceSettingController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\FirmController;
+use App\Http\Controllers\FullAndFinalController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\RecentlyDeletedController;
 use App\Http\Controllers\SearchController;
@@ -170,6 +171,11 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::controller(LetterController::class)->prefix('letters')->group(function () {
             Route::get('/', 'index')->name('employees.letters');
             Route::post('print', 'print')->name('employees.letters.print');
+        });
+
+        Route::controller(FullAndFinalController::class)->prefix('full-final')->group(function () {
+            Route::get('/', 'index')->name('employees.full-final');
+            Route::post('{employee}', 'save')->whereUuid('employee')->name('employees.full-final.save');
         });
 
         Route::controller(EmployeeController::class)->prefix('{employee}')->whereUuid('employee')->group(function () {
