@@ -59,15 +59,15 @@ class PageAccessTest extends TestCase
     public function test_the_director_sets_no_access_read_only_and_read_write_per_tab(): void
     {
         $this->actingAs($this->director)->get(route('company.user-access.pages', $this->user))->assertOk()
-            ->assertSeeInOrder(['Page access: Jyoti', 'Firm', 'Firm details', 'Office attendance', 'Payroll', 'Loan']);
+            ->assertSeeInOrder(['Page access: Jyoti', 'Firm', 'Firm details', 'Payroll', 'Loan'])->assertDontSee('levels[firm.office-attendance]', false);
 
         $levels = collect(PageAccess::tabs())->flatMap(fn ($t) => $t)->map(fn ($l, $tab) => PageAccess::default($tab))->all();
         $levels['payroll.loans'] = 'read';
         $levels['employees.departments'] = 'none';
-        $levels['firm.office-attendance'] = 'read';
+        $levels['firm.index'] = 'read';
         $this->put(route('company.user-access.pages.update', $this->user), ['levels' => $levels])->assertRedirect(route('company.user-access'));
         // Only what differs from the defaults is kept.
-        $this->assertEquals(['employees.departments' => 'none', 'payroll.loans' => 'read', 'firm.office-attendance' => 'read'], $this->user->fresh()->permissions);
+        $this->assertEquals(['employees.departments' => 'none', 'payroll.loans' => 'read', 'firm.index' => 'read'], $this->user->fresh()->permissions);
 
         $this->actingAs($this->user->fresh());
         // Read only: the page opens, saving is refused.
@@ -78,9 +78,9 @@ class PageAccessTest extends TestCase
         $this->get(route('employees.departments'))->assertForbidden();
         $this->post(route('employees.departments.store'), [])->assertForbidden();
         $this->get(route('employees.index'))->assertOk()->assertDontSee(route('employees.departments'));
-        // Firm: given office attendance (read), not the firm details.
-        $this->get(route('firm.office-attendance'))->assertOk();
-        $this->get(route('firm.index'))->assertForbidden();
+        // Firm: the details (read); office attendance is the director's alone.
+        $this->get(route('firm.index'))->assertOk();
+        $this->get(route('firm.office-attendance'))->assertForbidden();
         // Everything else keeps its default.
         $this->get(route('payroll.revisions'))->assertOk()->assertDontSee('Read only: you can look');
     }
@@ -97,6 +97,7 @@ class PageAccessTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('firm.index'))->assertOk();
         $this->actingAs($this->director)->get(route('firm.office-attendance'))->assertOk();
+        $this->actingAs($this->admin)->get(route('firm.office-attendance'))->assertForbidden();
     }
 
     public function test_the_old_firm_address_moves_to_the_firm_section(): void

@@ -2,114 +2,61 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Attendance;
-use App\Models\Company;
-use App\Models\Employee;
-use App\Models\Firm;
+use App\Models\DeviceRequest;
+use App\Models\OfficeAttendance;
 use App\Models\User;
-use App\Support\Activity;
+use App\Models\UserDevice;
 use App\Support\OfficeComputer;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * Company › Firm › Office attendance (admins): the office computers staff may sign in from,
- * which HRMS user each office staff member is, and the month's in and out times
- * (first sign-in and sign-out on the office computer).
+ * Firm › Office attendance (the director only): every admin's and user's sign-in and sign-out
+ * times by day, the requests to change an office computer, and each login's office computer.
  */
 class OfficeAttendanceController extends Controller
 {
     public function index(Request $request): View
     {
-        $month = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')) ? CarbonImmutable::createFromFormat('!Y-m', $request->query('month')) : CarbonImmutable::today()->startOfMonth();
-        $company = self::officeCompany();
-        $staff = $company ? Employee::where('company_id', $company->id)->current()->orderBy('employee_code')->get() : collect();
-        $users = User::whereIn('employee_id', $staff->pluck('id'))->get()->keyBy('employee_id');
-
-        $punches = $company ? Attendance::where('company_id', $company->id)->whereBetween('work_date', [$month->toDateString(), $month->endOfMonth()->toDateString()])
-            ->orderBy('punched_at')->get(['employee_id', 'work_date', 'type', 'punched_at', 'source'])
-            ->groupBy(fn ($p) => $p->employee_id.'|'.$p->work_date->toDateString()) : collect();
+        $month = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m', (string) $request->query('month')), null, false) ?? CarbonImmutable::today()->startOfMonth();
+        $people = User::whereIn('role', ['admin', 'user'])->with('device')
+            ->orderByRaw("case role when 'admin' then 0 else 1 end")->orderBy('name')->get();
+        $days = OfficeAttendance::whereBetween('date', [$month->toDateString(), $month->endOfMonth()->toDateString()])->get()
+            ->groupBy(fn ($d) => $d->date->format('Y-m-d'))->map(fn ($rows) => $rows->keyBy('user_id'));
+        // People who have left still show if they have days this month.
+        $people = $people->filter(fn (User $u) => $u->is_active || $days->contains(fn ($rows) => $rows->has($u->id)))->values();
 
         return view('companies.office-attendance', [
             'month' => $month,
-            'company' => $company,
-            'companies' => Company::orderBy('establishment_name')->get(['id', 'establishment_name']),
-            'staff' => $staff,
-            'linked' => $users,
-            'users' => User::where('role', '!=', 'site')->orderBy('name')->get(['id', 'name', 'email', 'role', 'employee_id']),
-            'computers' => DB::table('office_computers')->leftJoin('users', 'users.id', '=', 'office_computers.registered_by')
-                ->orderBy('office_computers.name')->get(['office_computers.*', 'users.name as registered_by_name']),
-            'thisComputer' => OfficeComputer::current($request),
-            'punches' => $punches,
+            'people' => $people,
+            'days' => $days,
+            'requests' => DeviceRequest::with('user.device')->where('status', DeviceRequest::PENDING)->latest()->get(),
         ]);
     }
 
-    /** Which company's employees are the office staff. */
-    public function company(Request $request): RedirectResponse
+    public function approve(Request $request, DeviceRequest $deviceRequest): RedirectResponse
     {
-        $data = $request->validate(['company_id' => ['required', 'integer', Rule::exists('companies', 'id')->whereNull('deleted_at')]]);
-        Firm::firstOrFail()->forceFill(['office_company_id' => $data['company_id']])->save();
+        abort_unless($deviceRequest->status === DeviceRequest::PENDING, 404);
+        OfficeComputer::approve($deviceRequest, $request->user());
 
-        return back()->with('status', __('Office staff company saved.'));
+        return back()->with('status', __(':name can now sign in from the new computer (:device).', ['name' => $deviceRequest->user->name, 'device' => $deviceRequest->name]));
     }
 
-    /** Makes the browser this request comes from an office computer. */
-    public function register(Request $request): RedirectResponse
+    public function reject(Request $request, DeviceRequest $deviceRequest): RedirectResponse
     {
-        $data = $request->validate(['name' => ['required', 'string', 'max:60']], ['name.required' => __('Give this computer a name, e.g. "Reception PC".')]);
-        if (OfficeComputer::current($request)) {
-            return back()->with('error', __('This computer is already an office computer.'));
-        }
-        OfficeComputer::register($data['name'], $request->user());
-        Activity::record('created', description: 'Office computer registered: '.$data['name']);
+        abort_unless($deviceRequest->status === DeviceRequest::PENDING, 404);
+        OfficeComputer::reject($deviceRequest, $request->user());
 
-        return back()->with('status', __(':name is now an office computer. Office staff can sign in from this browser.', ['name' => $data['name']]));
+        return back()->with('status', __('Request from :name refused; they keep their office computer.', ['name' => $deviceRequest->user->name]));
     }
 
-    public function forget(int $computer): RedirectResponse
+    /** Clear a login's office computer: they set it again (from wherever they next sign in). */
+    public function reset(User $user): RedirectResponse
     {
-        $row = DB::table('office_computers')->where('id', $computer)->first();
-        abort_unless($row, 404);
-        DB::table('office_computers')->where('id', $computer)->delete();
-        Activity::record('deleted', description: 'Office computer removed: '.$row->name);
+        UserDevice::where('user_id', $user->id)->delete();
 
-        return back()->with('status', __(':name is no longer an office computer; office staff cannot sign in from it.', ['name' => $row->name]));
-    }
-
-    /** Links (or unlinks) an office staff member and their HRMS user account. */
-    public function link(Request $request, Employee $employee): RedirectResponse
-    {
-        abort_unless(self::officeCompany()?->id === $employee->company_id, 404);
-        $data = $request->validate(['user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('role', '!=', 'site')]]);
-
-        DB::transaction(function () use ($employee, $data) {
-            User::where('employee_id', $employee->id)->update(['employee_id' => null]);
-            if ($data['user_id']) {
-                User::whereKey($data['user_id'])->update(['employee_id' => $employee->id]);
-            }
-        });
-        $user = $data['user_id'] ? User::find($data['user_id']) : null;
-        Activity::record('updated', $employee, $user ? 'Office staff linked to user '.$user->email : 'Office staff unlinked from user');
-
-        return back()->with('status', $user
-            ? __(':name now signs in as :user, only from an office computer:admin.', ['name' => $employee->full_name, 'user' => $user->email, 'admin' => $user->isAdmin() ? __(' (admins are not limited, but their sign-ins on an office computer still punch)') : ''])
-            : __(':name is no longer linked to a user account.', ['name' => $employee->full_name]));
-    }
-
-    /** The firm's office company: the one chosen, or the company named like the firm. */
-    public static function officeCompany(): ?Company
-    {
-        $firm = Firm::first();
-        if ($firm?->office_company_id && ($company = Company::find($firm->office_company_id))) {
-            return $company;
-        }
-        $name = Str::lower(trim((string) $firm?->establishment_name));
-
-        return $name === '' ? null : Company::all()->first(fn ($c) => Str::lower(trim($c->establishment_name)) === $name);
+        return back()->with('status', __(':name\'s office computer is cleared; they set it again when they next sign in.', ['name' => $user->name]));
     }
 }

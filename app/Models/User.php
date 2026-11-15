@@ -83,10 +83,10 @@ class User extends Authenticatable
         return $this->role === 'site';
     }
 
-    /** The firm's own office staff member this account belongs to (Company › Firm › Office attendance). */
-    public function employee(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    /** The one computer this login signs in from (Company › Office computer). */
+    public function device(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
-        return $this->belongsTo(Employee::class)->withoutGlobalScopes();
+        return $this->hasOne(UserDevice::class);
     }
 
     /** The companies a user works on (admins have all). */

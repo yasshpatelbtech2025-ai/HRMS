@@ -1,141 +1,118 @@
-{{-- Company › Firm › Office attendance: office computers, staff ↔ user accounts, the month's in and out times. --}}
+{{-- Firm › Office attendance (the director only): requests to change computers, the month's sign-in / sign-out times, each login's office computer. --}}
 <x-app-layout>
-    <x-slot name="header">{{ __('Company') }}</x-slot>
+    <x-slot name="header">{{ __('Firm') }}</x-slot>
 
-    <x-section-tabs section="company" />
     <x-section-tabs section="firm" />
 
     @php
-        $input = 'rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';
         $btn = 'rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50';
-        $days = collect(range(1, $month->daysInMonth))->map(fn ($d) => $month->day($d));
-        $time = fn ($p) => $p?->punched_at->format('H:i');
+        $dates = collect(range(1, $month->daysInMonth))->map(fn ($d) => $month->day($d));
+        $roles = \App\Models\User::ROLES;
     @endphp
 
-    <div class="mb-4">
-        <h2 class="text-2xl font-bold text-gray-900">{{ __('Office attendance') }}</h2>
-        <p class="text-sm text-gray-500">{{ __('Our office staff sign in to the HRMS only from an office computer. Their first sign-in of the day is the punch in; signing out is the punch out. Admins can sign in from anywhere.') }}</p>
-    </div>
-
-    <div class="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {{-- Office computers --}}
-        <section class="rounded-lg bg-white p-5 shadow-sm ring-1 ring-gray-200">
-            <h3 class="font-semibold text-gray-900">{{ __('Office computers') }}</h3>
-            <p class="mb-3 text-sm text-gray-500">{{ __('Open this page on the office computer and register it. If that browser\'s data is cleared, register it again.') }}</p>
-
-            @if ($thisComputer)
-                <p class="mb-3 rounded-md bg-success-soft px-3 py-2 text-sm text-success">{{ __('This browser is the office computer ":name".', ['name' => $thisComputer->name]) }}</p>
-            @else
-                <form method="POST" action="{{ route('firm.office-attendance.register') }}" class="mb-3 flex flex-wrap items-end gap-2">
-                    @csrf
-                    <label class="text-xs font-medium text-gray-600">{{ __('Name for this computer') }}
-                        <input name="name" required maxlength="60" placeholder="{{ __('Reception PC') }}" class="mt-1 block {{ $input }}">
-                    </label>
-                    <button class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Make this browser an office computer') }}</button>
-                    <x-input-error class="w-full" :messages="$errors->get('name')" />
-                </form>
-            @endif
-
-            <ul class="divide-y divide-gray-100 text-sm">
-                @forelse ($computers as $computer)
-                    <li class="flex items-center justify-between gap-3 py-2">
-                        <div>
-                            <span class="font-medium">{{ $computer->name }}</span>
-                            @if ($thisComputer?->id === $computer->id)<span class="ms-1 rounded bg-success-soft px-1.5 py-0.5 text-xs text-success">{{ __('this browser') }}</span>@endif
-                            <div class="text-xs text-gray-500">{{ __('Registered by :user on :date', ['user' => $computer->registered_by_name ?? '—', 'date' => \Carbon\Carbon::parse($computer->created_at)->format('d M Y')]) }} · {{ $computer->last_used_at ? __('last sign-in :when', ['when' => \Carbon\Carbon::parse($computer->last_used_at)->format('d M Y, H:i')]) : __('not used yet') }}</div>
-                        </div>
-                        <form method="POST" action="{{ route('firm.office-attendance.forget', $computer->id) }}">
-                            @csrf @method('DELETE')
-                            <button class="{{ $btn }} text-danger">{{ __('Remove') }}</button>
-                        </form>
-                    </li>
-                @empty
-                    <li class="py-2 text-gray-500">{{ __('No office computer yet: until one is registered, office staff cannot sign in.') }}</li>
-                @endforelse
-            </ul>
-        </section>
-
-        {{-- Office staff and their user accounts --}}
-        <section class="rounded-lg bg-white p-5 shadow-sm ring-1 ring-gray-200">
-            <h3 class="font-semibold text-gray-900">{{ __('Office staff') }}</h3>
-            <form method="POST" action="{{ route('firm.office-attendance.company') }}" class="mb-3 flex flex-wrap items-end gap-2 text-sm">
-                @csrf @method('PUT')
-                <label class="text-xs font-medium text-gray-600">{{ __('Our office staff are the employees of') }}
-                    <select name="company_id" onchange="this.form.submit()" class="mt-1 block {{ $input }}">
-                        @unless ($company)<option value="">{{ __('-- Choose --') }}</option>@endunless
-                        @foreach ($companies as $option)<option value="{{ $option->id }}" @selected($company?->id === $option->id)>{{ $option->establishment_name }}</option>@endforeach
-                    </select>
-                </label>
-            </form>
-
-            <p class="mb-2 text-xs text-gray-500">{{ __('Link each staff member to the HRMS user account they sign in with. Only linked staff are punched and limited to the office computer.') }}</p>
-            <ul class="divide-y divide-gray-100 text-sm">
-                @forelse ($staff as $employee)
-                    <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-                        <span>{{ $employee->employee_code }} · <span class="font-medium">{{ $employee->full_name }}</span></span>
-                        <form method="POST" action="{{ route('firm.office-attendance.link', $employee) }}">
-                            @csrf @method('PUT')
-                            <select name="user_id" onchange="this.form.submit()" class="{{ $input }}" aria-label="{{ __('User account of :name', ['name' => $employee->full_name]) }}">
-                                <option value="">{{ __('-- No user account --') }}</option>
-                                @foreach ($users->filter(fn ($u) => ! $u->employee_id || $u->employee_id === $employee->id) as $user)
-                                    <option value="{{ $user->id }}" @selected($linked->get($employee->id)?->id === $user->id)>{{ $user->name }} ({{ $user->email }}){{ $user->isAdmin() ? ' · '.__(\App\Models\User::ROLES[$user->role]) : '' }}</option>
-                                @endforeach
-                            </select>
-                        </form>
-                    </li>
-                @empty
-                    <li class="py-2 text-gray-500">{{ $company ? __('No employees in :company yet. Add them under Employees.', ['company' => $company->establishment_name]) : __('Choose the company first.') }}</li>
-                @endforelse
-            </ul>
-        </section>
-    </div>
-
-    {{-- The month's register --}}
-    <div class="mb-2 flex flex-wrap items-end justify-between gap-3">
-        <h3 class="text-lg font-semibold text-gray-900">{{ __('In and out times') }}</h3>
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h2 class="text-2xl font-bold text-gray-900">{{ __('Office attendance') }}</h2>
+            <p class="text-sm text-gray-500">{{ __('Every admin and user signs in only from their own office computer. Their first sign-in of the day is the in time; the out time is their last sign-out, or their last activity when they did not sign out (marked *). Only you can see this page.') }}</p>
+        </div>
         <form method="GET" class="flex items-end gap-2">
-            <input type="month" name="month" value="{{ $month->format('Y-m') }}" onchange="this.form.submit()" class="{{ $input }}" aria-label="{{ __('Month') }}">
+            <label class="text-sm text-gray-700">{{ __('Month') }}
+                <input type="month" name="month" value="{{ $month->format('Y-m') }}" onchange="this.form.submit()" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
+            </label>
         </form>
     </div>
-    <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 text-xs">
-                <thead class="bg-gray-50 text-left font-semibold text-gray-700">
-                    <tr>
-                        <th class="sticky left-0 bg-gray-50 px-3 py-2">{{ __('Staff') }}</th>
-                        @foreach ($days as $day)
-                            <th @class(['px-2 py-2 text-center', 'text-gray-400' => $day->isSunday()])>{{ $day->format('d') }}<div class="font-normal">{{ $day->format('D') }}</div></th>
-                        @endforeach
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    @forelse ($staff as $employee)
+
+    {{-- Computer change requests --}}
+    @if ($requests->isNotEmpty())
+        <section class="mb-6 rounded-lg bg-amber-50 p-5 ring-1 ring-amber-200">
+            <h3 class="font-semibold text-gray-900">{{ __('Requests to change office computer') }}</h3>
+            <p class="mb-3 text-sm text-gray-600">{{ __('They signed in with the right password on another computer. Approve to make that computer their office computer instead (the old one stops working); refuse to keep the old one.') }}</p>
+            <ul class="divide-y divide-amber-200">
+                @foreach ($requests as $ask)
+                    <li class="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                        <div class="text-sm">
+                            <p class="font-medium text-gray-900">{{ $ask->user->name }} <span class="font-normal text-gray-500">({{ __($roles[$ask->user->role] ?? $ask->user->role) }})</span></p>
+                            <p class="text-gray-600">{{ __('New: :new · asked :when · IP :ip', ['new' => $ask->name, 'when' => $ask->updated_at->format('d M Y, H:i'), 'ip' => $ask->ip ?? '—']) }}</p>
+                            <p class="text-gray-500">{{ __('Now: :old', ['old' => $ask->user->device?->name ?? __('none')]) }}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <form method="POST" action="{{ route('firm.office-attendance.reject', $ask) }}">@csrf @method('PUT')<button class="{{ $btn }}">{{ __('Refuse') }}</button></form>
+                            <form method="POST" action="{{ route('firm.office-attendance.approve', $ask) }}">@csrf @method('PUT')<x-primary-button>{{ __('Approve') }}</x-primary-button></form>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
+    {{-- The month --}}
+    <section class="mb-6 rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+        <h3 class="border-b border-gray-200 px-5 py-3 font-semibold text-gray-900">{{ $month->format('F Y') }}</h3>
+        @if ($people->isEmpty())
+            <p class="px-5 py-6 text-sm text-gray-500">{{ __('No admin or user logins yet.') }}</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-50 text-left text-xs text-gray-600">
                         <tr>
-                            <td class="sticky left-0 whitespace-nowrap bg-white px-3 py-2 text-sm">
-                                <a href="{{ route('attendance.raw-data', ['employee' => $employee->uuid, 'month' => $month->format('Y-m')]) }}" class="font-medium text-brand-700 underline" title="{{ __('Correct punches in Attendance raw data') }}">{{ $employee->full_name }}</a>
-                                @unless ($linked->has($employee->id))<div class="text-xs text-warn">{{ __('no user account') }}</div>@endunless
-                            </td>
-                            @foreach ($days as $day)
-                                @php
-                                    $dayPunches = $punches->get($employee->id.'|'.$day->toDateString(), collect());
-                                    $in = $dayPunches->firstWhere('type', 'in'); $out = $dayPunches->where('type', 'out')->last();
-                                @endphp
-                                <td class="whitespace-nowrap px-2 py-2 text-center tabular-nums">
-                                    @if ($in || $out)
-                                        <div class="text-success">{{ $time($in) ?? '—' }}</div>
-                                        <div @class(['text-gray-700' => $out, 'text-danger' => ! $out && ! $day->isToday()])>{{ $time($out) ?? ($day->isToday() ? '…' : __('no out')) }}</div>
-                                    @else
-                                        <span class="text-gray-300">·</span>
-                                    @endif
-                                </td>
+                            <th class="sticky left-0 bg-gray-50 px-3 py-2 font-semibold">{{ __('Date') }}</th>
+                            @foreach ($people as $person)
+                                <th class="whitespace-nowrap px-3 py-2 font-semibold">{{ $person->name }}</th>
                             @endforeach
                         </tr>
-                    @empty
-                        <x-empty-state colspan="{{ $days->count() + 1 }}">{{ __('No office staff.') }}</x-empty-state>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
-    <p class="mt-2 text-xs text-gray-500">{{ __('Green: first sign-in (in). Below it: sign-out (out). "no out" means they did not sign out that day; correct it in Attendance raw data (click the name).') }}</p>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @foreach ($dates as $date)
+                            @php $row = $days[$date->format('Y-m-d')] ?? collect(); @endphp
+                            <tr @class(['bg-gray-50/60' => $date->isSunday()])>
+                                <td class="sticky left-0 whitespace-nowrap bg-white px-3 py-1.5 text-gray-700">{{ $date->format('d D') }}</td>
+                                @foreach ($people as $person)
+                                    @php $day = $row[$person->id] ?? null; @endphp
+                                    <td class="whitespace-nowrap px-3 py-1.5 tabular-nums">
+                                        @if ($day)
+                                            <span class="text-gray-900">{{ $day->signed_in_at->format('H:i') }}</span>
+                                            <span class="text-gray-400">–</span>
+                                            <span class="text-gray-900">{{ $day->last_seen_at->format('H:i') }}@if (! $day->signed_out)<span class="text-amber-600" title="{{ __('Did not sign out: last activity') }}">*</span>@endif</span>
+                                            <span class="ml-1 text-xs text-gray-500">{{ floor($day->signed_in_at->diffInMinutes($day->last_seen_at) / 60) }}h {{ str_pad((string) ($day->signed_in_at->diffInMinutes($day->last_seen_at) % 60), 2, '0', STR_PAD_LEFT) }}m</span>
+                                        @elseif (! $date->isFuture())
+                                            <span class="text-gray-300">—</span>
+                                        @endif
+                                    </td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <p class="px-5 py-2 text-xs text-gray-500">{{ __('* did not sign out: the time is their last activity in the HRMS.') }}</p>
+        @endif
+    </section>
+
+    {{-- Office computers --}}
+    <section class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+        <h3 class="border-b border-gray-200 px-5 py-3 font-semibold text-gray-900">{{ __('Office computers') }}</h3>
+        <table class="w-full text-sm">
+            <thead class="bg-gray-50 text-left text-xs text-gray-600">
+                <tr><th class="px-5 py-2">{{ __('Login') }}</th><th class="px-5 py-2">{{ __('Office computer') }}</th><th class="px-5 py-2">{{ __('Set') }}</th><th class="px-5 py-2">{{ __('Last sign-in') }}</th><th class="px-5 py-2"></th></tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+                @foreach ($people as $person)
+                    <tr>
+                        <td class="px-5 py-2"><span class="font-medium text-gray-900">{{ $person->name }}</span> <span class="text-gray-500">({{ __($roles[$person->role] ?? $person->role) }})</span></td>
+                        <td class="px-5 py-2 text-gray-700">{{ $person->device?->name ?? __('Not set yet') }}</td>
+                        <td class="px-5 py-2 text-gray-700">{{ $person->device?->created_at->format('d M Y') ?? '' }}{{ $person->device?->approved_by ? ' · '.__('approved by you') : '' }}</td>
+                        <td class="px-5 py-2 text-gray-700">{{ $person->device?->last_used_at?->format('d M Y, H:i') ?? '' }}</td>
+                        <td class="px-5 py-2 text-right">
+                            @if ($person->device)
+                                <form method="POST" action="{{ route('firm.office-attendance.reset', $person) }}" onsubmit="return confirm(@js(__('Clear :name\'s office computer? They will set it again from wherever they next sign in.', ['name' => $person->name])))">
+                                    @csrf @method('DELETE')
+                                    <button class="text-sm font-medium text-red-700 hover:underline">{{ __('Clear') }}</button>
+                                </form>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </section>
 </x-app-layout>

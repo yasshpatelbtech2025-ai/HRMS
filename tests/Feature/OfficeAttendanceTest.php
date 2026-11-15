@@ -2,134 +2,160 @@
 
 namespace Tests\Feature;
 
-use App\Models\Attendance;
 use App\Models\Company;
-use App\Models\Employee;
-use App\Models\Firm;
+use App\Models\DeviceRequest;
+use App\Models\OfficeAttendance;
 use App\Models\User;
+use App\Models\UserDevice;
 use App\Support\OfficeComputer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class OfficeAttendanceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private Company $office;
+    protected bool $officeComputers = true;
 
-    private Employee $staff;
+    private User $director;
 
-    private User $staffUser;
-
-    private User $admin;
+    private User $staff;
 
     protected function setUp(): void
     {
         parent::setUp();
-        Carbon::setTestNow('2026-11-16 09:12:00');
-        $this->office = Company::factory()->create(['establishment_name' => 'Srympex Staffing Private Limited']);
-        Firm::query()->forceCreate(['establishment_name' => 'Srympex Staffing Private limited']);
-        $this->staff = Employee::factory()->create(['company_id' => $this->office->id, 'first_name' => 'Kinjal', 'last_name' => 'Shah']);
-        $this->admin = User::factory()->create(['email' => 'boss@example.com']);
-        // A plain user with no company access, as office staff usually are.
-        $this->staffUser = User::factory()->user([])->create(['email' => 'kinjal@example.com', 'password' => 'secret-pass-123']);
-        $this->staffUser->forceFill(['employee_id' => $this->staff->id])->save();
-    }
-
-    /** A browser registered as an office computer: its cookie key. */
-    private function officeKey(): string
-    {
-        $token = str_repeat('k', 64);
-        DB::table('office_computers')->insert(['name' => 'Reception PC', 'token_hash' => hash('sha256', $token), 'created_at' => now(), 'updated_at' => now()]);
-
-        return $token;
-    }
-
-    private function signIn(?string $key)
-    {
         $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class);
+        Carbon::setTestNow('2026-11-16 09:12:00');
+        $this->director = User::factory()->create(['email' => 'director@example.com', 'password' => 'secret-pass-123']);
+        $this->director->forceFill(['role' => 'director'])->save();
+        $this->staff = User::factory()->user([Company::factory()->create()])->create(['name' => 'Kinjal', 'email' => 'kinjal@example.com', 'password' => 'secret-pass-123']);
+    }
+
+    /** A browser: its office-computer cookie key. */
+    private function browser(string $letter): string
+    {
+        return str_repeat($letter, 64);
+    }
+
+    private function signIn(string $email, ?string $key)
+    {
         $request = $key ? $this->withCookie(OfficeComputer::COOKIE, $key) : $this;
 
-        return $request->post(route('login'), ['email' => 'kinjal@example.com', 'password' => 'secret-pass-123']);
+        return $request->post(route('login'), ['email' => $email, 'password' => 'secret-pass-123']);
     }
 
-    public function test_office_staff_cannot_sign_in_from_another_computer(): void
+    private function giveComputer(User $user, string $key): void
     {
-        $this->officeKey();
-        $this->signIn(null)->assertSessionHasErrors(['email' => 'You can only sign in from the office computer.']);
+        UserDevice::create(['user_id' => $user->id, 'token_hash' => hash('sha256', $key), 'name' => 'Chrome on Windows']);
+    }
+
+    public function test_first_sign_in_sets_the_office_computer_and_then_it_is_locked(): void
+    {
+        $this->signIn('kinjal@example.com', $this->browser('a'))->assertSessionHasNoErrors();
+        // Nothing else opens until the computer is set.
+        $this->withCookie(OfficeComputer::COOKIE, $this->browser('a'))->get('/dashboard')->assertRedirect(route('company.office-computer'));
+        $this->withCookie(OfficeComputer::COOKIE, $this->browser('a'))->get(route('company.office-computer'))->assertOk()->assertSee('Make this my office computer');
+        $this->withCookie(OfficeComputer::COOKIE, $this->browser('a'))->post(route('company.office-computer.store'))->assertSessionHas('status');
+        $this->assertSame(hash('sha256', $this->browser('a')), $this->staff->fresh()->device->token_hash);
+
+        $this->withCookie(OfficeComputer::COOKIE, $this->browser('a'))->get('/dashboard')->assertOk();
+        // Setting it again is refused.
+        $this->withCookie(OfficeComputer::COOKIE, $this->browser('a'))->post(route('company.office-computer.store'))->assertForbidden();
+        // The same session from another computer is signed out.
+        $this->withCookie(OfficeComputer::COOKIE, $this->browser('b'))->get('/dashboard')->assertRedirect(route('login'));
         $this->assertGuest();
-        $this->assertSame(0, Attendance::withoutGlobalScopes()->count());
     }
 
-    public function test_first_sign_in_is_the_punch_in_and_sign_out_the_punch_out(): void
+    public function test_another_computer_is_refused_and_asks_the_director(): void
     {
-        $key = $this->officeKey();
-        $this->signIn($key)->assertSessionHasNoErrors();
-        $this->assertAuthenticatedAs($this->staffUser);
+        $this->giveComputer($this->staff, $this->browser('a'));
 
-        // Signing in again later the same day keeps the first time.
-        $this->withCookie(OfficeComputer::COOKIE, $key)->post(route('logout'));
+        $this->signIn('kinjal@example.com', $this->browser('b'))->assertSessionHasErrors(['email' => 'This is not your office computer. The director has been asked to approve this computer; once they do, sign in here again.']);
+        $this->assertGuest();
+        $ask = DeviceRequest::sole();
+        $this->assertSame([$this->staff->id, 'pending', hash('sha256', $this->browser('b'))], [$ask->user_id, $ask->status, $ask->token_hash]);
+        // A wrong password asks nothing.
+        $this->post(route('login'), ['email' => 'kinjal@example.com', 'password' => 'wrong-password'])->assertSessionHasErrors('email');
+        $this->assertSame(1, DeviceRequest::count());
+
+        // The director approves: the new computer works, the old one no longer does.
+        $this->actingAs($this->director)->get(route('firm.office-attendance'))->assertOk()->assertSee('Requests to change office computer')->assertSee('Kinjal');
+        $this->put(route('firm.office-attendance.approve', $ask))->assertSessionHas('status');
+        auth()->logout();
+        $this->signIn('kinjal@example.com', $this->browser('a'))->assertSessionHasErrors('email');
+        $this->signIn('kinjal@example.com', $this->browser('b'))->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($this->staff);
+    }
+
+    public function test_the_director_refuses_a_change(): void
+    {
+        $this->giveComputer($this->staff, $this->browser('a'));
+        $this->signIn('kinjal@example.com', $this->browser('b'));
+        $this->actingAs($this->director)->put(route('firm.office-attendance.reject', DeviceRequest::sole()))->assertSessionHas('status');
+        $this->assertSame('rejected', DeviceRequest::sole()->status);
+        $this->assertSame(hash('sha256', $this->browser('a')), $this->staff->fresh()->device->token_hash);
+    }
+
+    public function test_admins_are_held_to_their_computer_too_but_not_the_director(): void
+    {
+        $admin = User::factory()->create(['email' => 'admin@example.com', 'password' => 'secret-pass-123']);
+        $this->giveComputer($admin, $this->browser('a'));
+        $this->signIn('admin@example.com', $this->browser('z'))->assertSessionHasErrors('email');
+
+        $this->signIn('director@example.com', $this->browser('z'))->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($this->director);
+        $this->get('/dashboard')->assertOk();
+        // The director has no office computer page; admins and users have no office attendance.
+        $this->get(route('company.office-computer'))->assertForbidden();
+        $this->actingAs($admin)->withCookie(OfficeComputer::COOKIE, $this->browser('a'))->get(route('firm.office-attendance'))->assertForbidden();
+        $this->actingAs($this->staff)->get(route('firm.office-attendance'))->assertForbidden();
+        $this->assertSame(0, OfficeAttendance::where('user_id', $this->director->id)->count());
+    }
+
+    public function test_sign_in_and_sign_out_are_the_attendance(): void
+    {
+        $key = $this->browser('a');
+        $this->giveComputer($this->staff, $key);
+
+        $this->signIn('kinjal@example.com', $key);
         Carbon::setTestNow('2026-11-16 13:00:00');
-        $this->signIn($key);
+        $this->withCookie(OfficeComputer::COOKIE, $key)->post(route('logout'));
+        Carbon::setTestNow('2026-11-16 14:00:00');
+        $this->signIn('kinjal@example.com', $key);
         Carbon::setTestNow('2026-11-16 18:31:00');
         $this->withCookie(OfficeComputer::COOKIE, $key)->post(route('logout'));
 
-        $punches = Attendance::withoutGlobalScopes()->where('employee_id', $this->staff->id)->orderBy('punched_at')->get();
-        $this->assertSame(['in 09:12', 'out 18:31'], $punches->map(fn ($p) => $p->type.' '.$p->punched_at->format('H:i'))->all());
-        $this->assertSame(['office'], $punches->pluck('source')->unique()->values()->all());
-        $this->assertSame('Reception PC', $punches->first()->device);
+        $day = OfficeAttendance::sole();
+        $this->assertSame(['09:12', '18:31', true], [$day->signed_in_at->format('H:i'), $day->last_seen_at->format('H:i'), $day->signed_out]);
+
+        // Next day: no sign-out, so the last activity is the out time.
+        Carbon::setTestNow('2026-11-17 09:30:00');
+        $this->signIn('kinjal@example.com', $key);
+        Carbon::setTestNow('2026-11-17 17:45:00');
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->withCookie(OfficeComputer::COOKIE, $key)->get('/dashboard')->assertOk();
+        $next = OfficeAttendance::whereDate('date', '2026-11-17')->sole();
+        $this->assertSame(['09:30', '17:45', false], [$next->signed_in_at->format('H:i'), $next->last_seen_at->format('H:i'), $next->signed_out]);
+
+        $this->actingAs($this->director)->get(route('firm.office-attendance', ['month' => '2026-11']))->assertOk()
+            ->assertSeeInOrder(['Kinjal', '16 Mon', '09:12', '18:31', '9h 19m', '17 Tue', '09:30', '17:45', '*']);
     }
 
-    public function test_a_session_away_from_the_office_computer_is_signed_out(): void
+    public function test_being_signed_out_on_another_computer_does_not_count_as_leaving(): void
     {
-        $this->actingAs($this->staffUser)->get('/dashboard')->assertRedirect(route('login'));
-        $this->assertGuest();
+        $this->giveComputer($this->staff, $this->browser('a'));
+        $this->signIn('kinjal@example.com', $this->browser('a'));
+        Carbon::setTestNow('2026-11-16 11:00:00');
+        $this->withCookie(OfficeComputer::COOKIE, $this->browser('b'))->get('/dashboard')->assertRedirect(route('login'));
+        $this->assertFalse(OfficeAttendance::sole()->signed_out);
+        $this->assertSame('09:12', OfficeAttendance::sole()->last_seen_at->format('H:i'));
     }
 
-    public function test_admins_and_other_users_are_not_limited(): void
+    public function test_the_director_clears_a_computer(): void
     {
-        $this->officeKey();
-        $this->actingAs($this->admin)->get('/dashboard')->assertOk();
-        $other = User::factory()->user([$this->office])->create();
-        $this->actingAs($other)->get('/dashboard')->assertOk();
-    }
-
-    public function test_admin_registers_computers_and_links_staff(): void
-    {
-        $this->actingAs($this->admin);
-        $this->get(route('firm.office-attendance'))->assertOk()
-            ->assertSee('Make this browser an office computer')->assertSee('Kinjal Shah')->assertSee('Srympex Staffing Private Limited');
-
-        $this->post(route('firm.office-attendance.register'), ['name' => 'Reception PC'])
-            ->assertSessionHas('status')->assertCookie(OfficeComputer::COOKIE);
-        $this->assertSame(1, DB::table('office_computers')->count());
-
-        $this->put(route('firm.office-attendance.link', $this->staff), ['user_id' => null])->assertSessionHas('status');
-        $this->assertNull($this->staffUser->fresh()->employee_id);
-        $this->put(route('firm.office-attendance.link', $this->staff), ['user_id' => $this->staffUser->id]);
-        $this->assertSame($this->staff->id, $this->staffUser->fresh()->employee_id);
-
-        $id = DB::table('office_computers')->value('id');
-        $this->delete(route('firm.office-attendance.forget', $id))->assertSessionHas('status');
-        $this->assertSame(0, DB::table('office_computers')->count());
-    }
-
-    public function test_the_month_shows_in_and_out_times(): void
-    {
-        Attendance::withoutGlobalScopes()->create(['company_id' => $this->office->id, 'employee_id' => $this->staff->id, 'punched_at' => '2026-11-03 09:05', 'work_date' => '2026-11-03', 'type' => 'in', 'source' => 'office']);
-        Attendance::withoutGlobalScopes()->create(['company_id' => $this->office->id, 'employee_id' => $this->staff->id, 'punched_at' => '2026-11-03 18:40', 'work_date' => '2026-11-03', 'type' => 'out', 'source' => 'office']);
-        Attendance::withoutGlobalScopes()->create(['company_id' => $this->office->id, 'employee_id' => $this->staff->id, 'punched_at' => '2026-11-04 09:30', 'work_date' => '2026-11-04', 'type' => 'in', 'source' => 'office']);
-
-        $this->actingAs($this->admin)->get(route('firm.office-attendance', ['month' => '2026-11']))
-            ->assertOk()->assertSeeInOrder(['09:05', '18:40', '09:30', 'no out']);
-    }
-
-    public function test_only_admins_open_office_attendance(): void
-    {
-        $this->actingAs(User::factory()->user([$this->office])->create());
-        $this->get(route('firm.office-attendance'))->assertForbidden();
-        $this->post(route('firm.office-attendance.register'), ['name' => 'x'])->assertForbidden();
+        $this->giveComputer($this->staff, $this->browser('a'));
+        $this->actingAs($this->director)->delete(route('firm.office-attendance.reset', $this->staff))->assertSessionHas('status');
+        $this->assertNull($this->staff->fresh()->device);
     }
 }

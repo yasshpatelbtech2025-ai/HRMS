@@ -123,8 +123,8 @@ class UserAccessController extends Controller
 
         return view('companies.user-pages', [
             'user' => $user,
-            // Company › User access itself is the director's alone.
-            'tabs' => array_filter(array_map(fn ($tabs) => array_filter($tabs, fn ($tab) => ! PageAccess::directorOnly($tab), ARRAY_FILTER_USE_KEY), PageAccess::tabs())),
+            // User access, office attendance and their own office computer are fixed, not set per user.
+            'tabs' => array_filter(array_map(fn ($tabs) => array_filter($tabs, fn ($tab) => ! PageAccess::fixed($tab), ARRAY_FILTER_USE_KEY), PageAccess::tabs())),
             'levels' => collect(PageAccess::tabs())->flatMap(fn ($tabs) => $tabs)->map(fn ($label, $tab) => PageAccess::levelOnTab($user, $tab))->all(),
             'sections' => Menu::SECTIONS,
         ]);
@@ -133,7 +133,7 @@ class UserAccessController extends Controller
     public function savePages(Request $request, User $user): RedirectResponse
     {
         abort_unless($user->role === 'user', 404);
-        $tabs = collect(PageAccess::tabs())->flatMap(fn ($tabs) => $tabs)->keys();
+        $tabs = collect(PageAccess::tabs())->flatMap(fn ($tabs) => $tabs)->keys()->reject(fn ($tab) => PageAccess::fixed($tab));
         $data = $request->validate([
             'levels' => ['required', 'array'],
             'levels.*' => [Rule::in(array_keys(PageAccess::LEVELS))],

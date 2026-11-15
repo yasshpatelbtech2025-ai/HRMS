@@ -26,10 +26,12 @@ class AuthenticatedSessionController extends Controller
     {
         $user = $request->authenticate();
 
-        // Office staff sign in only from a registered office computer (Company › Firm › Office attendance).
-        if (\App\Support\OfficeComputer::locks($user) && ! \App\Support\OfficeComputer::current($request)) {
-            \App\Support\Activity::record('sign-in-failed', description: 'Not the office computer', userId: $user->id);
-            throw \Illuminate\Validation\ValidationException::withMessages(['email' => __('You can only sign in from the office computer.')]);
+        // Admins and users sign in only from their own office computer (Company › Office computer);
+        // the password was right, so another computer is put to the director for approval.
+        if (\App\Support\OfficeComputer::locks($user) && $user->device && ! \App\Support\OfficeComputer::isTheirs($user, $request)) {
+            \App\Support\OfficeComputer::ask($user, $request);
+            \App\Support\Activity::record('sign-in-failed', description: 'Not their office computer', userId: $user->id);
+            throw \Illuminate\Validation\ValidationException::withMessages(['email' => __('This is not your office computer. The director has been asked to approve this computer; once they do, sign in here again.')]);
         }
 
         // Two-step sign-in: the password was right; the code from the authenticator app comes next.

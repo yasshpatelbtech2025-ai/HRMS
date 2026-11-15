@@ -20,9 +20,15 @@ return [
     // Admins can open it only while there is no director, to make one.
     'director_only' => ['company.user-access*'],
 
+    // The firm's office attendance and computer approvals: the director alone, always.
+    'director_strict' => ['firm.office-attendance*'],
+
+    // Company › Office computer: every admin and user sets their own (never the director, who signs in anywhere).
+    'own_computer' => ['company.office-computer*'],
+
     // Tabs users don't get unless the director gives them access (the others default to read & write).
     'restricted' => [
-        'firm.*', 'company.id-card-formats', 'company.devices', 'invoice.index',
+        'firm.index', 'company.id-card-formats', 'company.devices', 'invoice.index',
         // The salary bank file is what actually sends the money.
         'payroll.bank',
         'configs.recently-deleted', 'configs.activity-log', 'configs.menu',

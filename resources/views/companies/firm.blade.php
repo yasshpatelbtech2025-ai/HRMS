@@ -1,9 +1,8 @@
 @use('App\Http\Controllers\FirmController')
 @use('App\Models\Firm')
 <x-app-layout>
-    <x-slot name="header">{{ __('Company') }}</x-slot>
+    <x-slot name="header">{{ __('Firm') }}</x-slot>
 
-    <x-section-tabs section="company" />
     <x-section-tabs section="firm" />
 
     @php

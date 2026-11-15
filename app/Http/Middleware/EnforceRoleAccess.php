@@ -42,8 +42,8 @@ class EnforceRoleAccess
         $route = $request->route()?->getName();
 
         if ($user->isAdmin()) {
-            if ($route && PageAccess::directorOnly($route) && ! PageAccess::mayManageAccess($user)) {
-                abort(403, __('Only the director can change what users can open.'));
+            if ($route && ! PageAccess::adminMay($user, $route)) {
+                abort(403, __('This page is not for your login.'));
             }
 
             return $next($request);

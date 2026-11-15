@@ -90,7 +90,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     Route::get('company/export', [CompanyController::class, 'export'])->name('company.export');
     Route::get('company/import/template', [CompanyImportController::class, 'template'])->name('company.import.template');
     Route::post('company/import', [CompanyImportController::class, 'store'])->name('company.import');
-    // Firm: the firm's own details and office attendance (its own section, admins and whoever the director allows).
+    // Firm: the firm's own details (admins, and users the director allows) and office attendance (the director only).
     Route::controller(FirmController::class)->prefix('firm')->group(function () {
         Route::get('/', 'show')->name('firm.index');
         Route::put('/', 'update')->name('firm.update');
@@ -103,10 +103,13 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     Route::redirect('company/firm/office-attendance', '/firm/office-attendance');
     Route::controller(\App\Http\Controllers\OfficeAttendanceController::class)->prefix('firm/office-attendance')->group(function () {
         Route::get('/', 'index')->name('firm.office-attendance');
-        Route::put('company', 'company')->name('firm.office-attendance.company');
-        Route::post('computers', 'register')->name('firm.office-attendance.register');
-        Route::delete('computers/{computer}', 'forget')->whereNumber('computer')->name('firm.office-attendance.forget');
-        Route::put('staff/{employee}', 'link')->whereUuid('employee')->name('firm.office-attendance.link');
+        Route::put('requests/{deviceRequest}/approve', 'approve')->whereNumber('deviceRequest')->name('firm.office-attendance.approve');
+        Route::put('requests/{deviceRequest}/reject', 'reject')->whereNumber('deviceRequest')->name('firm.office-attendance.reject');
+        Route::delete('computers/{user}', 'reset')->whereNumber('user')->name('firm.office-attendance.reset');
+    });
+    Route::controller(\App\Http\Controllers\OfficeComputerController::class)->prefix('company/office-computer')->group(function () {
+        Route::get('/', 'show')->name('company.office-computer');
+        Route::post('/', 'store')->name('company.office-computer.store');
     });
     Route::get('company/id-card-formats', [IdCardFormatController::class, 'index'])->name('company.id-card-formats');
     Route::post('company/id-card-formats', [IdCardFormatController::class, 'select'])->name('company.id-card-formats.select');

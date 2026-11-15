@@ -19,6 +19,7 @@ return [
         'devices' => 'Devices',
         'id-card-formats' => 'ID Card Formats',
         'user-access' => 'User access',
+        'office-computer' => 'Office computer',
     ],
 
     // The firm's own details and office (admins; users only if the director allows).

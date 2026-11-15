@@ -88,7 +88,7 @@ class CompanyAccess
             return true;
         }
         if ($user->isAdmin()) {
-            return ! PageAccess::directorOnly($routeName) || PageAccess::mayManageAccess($user);
+            return PageAccess::adminMay($user, $routeName);
         }
 
         return PageAccess::level($user, $routeName) !== PageAccess::NONE;

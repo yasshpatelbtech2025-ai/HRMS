@@ -2,93 +2,161 @@
 
 namespace App\Support;
 
-use App\Models\Attendance;
+use App\Models\DeviceRequest;
+use App\Models\OfficeAttendance;
 use App\Models\User;
-use App\Services\Attendance\PunchProcessor;
-use Carbon\CarbonImmutable;
+use App\Models\UserDevice;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Office staff (users linked to an employee of the firm's office company) sign in only from
- * a registered office computer, unless they are admins. On that computer the day's first
- * sign-in records their punch in and each sign-out a punch out (Attendance, source "office").
+ * Office computers and office attendance. Every admin and user (not the director, not site
+ * managers) signs in only from their own office computer:
+ * - the first time, they set the computer they are on at Company › Office computer, and it locks;
+ * - signing in on any other computer is refused and asks the director to approve that computer
+ *   instead (Firm › Office attendance);
+ * - their first sign-in of the day is the in time; the out time is the last sign-out or, when
+ *   they never signed out, their last activity. Only the director sees it.
  *
- * A computer is registered by an admin from Company › Firm › Office attendance: the browser
- * gets a long random key in a cookie, and only its hash is stored.
+ * The browser is known by a random key in a long-lived cookie; only its hash is stored.
  */
 class OfficeComputer
 {
-    public const COOKIE = 'office_pc';
+    public const COOKIE = 'hrms_device';
 
-    /** Whether this user may only sign in from an office computer. */
+    /** Whether this login is held to one office computer (and has its attendance kept). */
     public static function locks(?User $user): bool
     {
-        return $user !== null && $user->employee_id !== null && ! $user->isAdmin();
+        return $user !== null && in_array($user->role, ['admin', 'user'], true);
     }
 
-    /** The office computer this request comes from, if any. */
-    public static function current(Request $request): ?object
+    private static function hash(?string $token): ?string
+    {
+        return $token ? hash('sha256', $token) : null;
+    }
+
+    /** This browser's key, made (and kept in the cookie) when it has none. */
+    public static function key(Request $request): string
     {
         $token = $request->cookie(self::COOKIE);
-        if (! is_string($token) || strlen($token) < 40) {
-            return null;
+        if (! is_string($token) || strlen($token) !== 64) {
+            $token = Str::random(64);
+            Cookie::queue(Cookie::make(self::COOKIE, $token, 60 * 24 * 365 * 5, null, null, null, true, false, 'lax'));
+            $request->cookies->set(self::COOKIE, $token);
         }
 
-        return DB::table('office_computers')->where('token_hash', hash('sha256', $token))->first();
+        return $token;
     }
 
-    /** Registers this browser as an office computer (sets the cookie on the response). */
-    public static function register(string $name, User $by): void
+    /** Whether the request comes from the user's own office computer. */
+    public static function isTheirs(User $user, Request $request): bool
     {
-        $token = Str::random(64);
-        DB::table('office_computers')->insert(['name' => $name, 'token_hash' => hash('sha256', $token), 'registered_by' => $by->id, 'created_at' => now(), 'updated_at' => now()]);
-        // Five years; HTTP only, so page scripts cannot read it.
-        Cookie::queue(Cookie::make(self::COOKIE, $token, 60 * 24 * 365 * 5, null, null, null, true, false, 'lax'));
+        $hash = self::hash($request->cookie(self::COOKIE));
+
+        return $hash !== null && $user->device !== null && hash_equals($user->device->token_hash, $hash);
     }
 
-    /** The day's first sign-in on an office computer: the punch in. */
-    public static function punchIn(User $user, Request $request): void
+    /** "Chrome on Windows", from the browser's user agent. */
+    public static function label(Request $request): string
     {
-        $computer = self::current($request);
-        $employee = $user->employee;
-        if (! $computer || ! $employee) {
-            return;
-        }
-        $now = CarbonImmutable::now()->startOfMinute();
-        DB::table('office_computers')->where('id', $computer->id)->update(['last_used_at' => now()]);
-        if (Attendance::withoutGlobalScopes()->where('employee_id', $employee->id)->whereDate('work_date', $now)->where('type', Attendance::IN)->exists()) {
-            return; // signed in again later in the day: still the first time counts
-        }
-        self::punch($employee, Attendance::IN, $now, $computer->name);
+        $agent = (string) $request->userAgent();
+        $browser = match (true) {
+            str_contains($agent, 'Edg/') => 'Edge',
+            str_contains($agent, 'OPR/') => 'Opera',
+            str_contains($agent, 'Firefox/') => 'Firefox',
+            str_contains($agent, 'Chrome/') => 'Chrome',
+            str_contains($agent, 'Safari/') => 'Safari',
+            default => 'Browser',
+        };
+        $system = match (true) {
+            str_contains($agent, 'Windows') => 'Windows',
+            str_contains($agent, 'Android') => 'Android',
+            str_contains($agent, 'iPhone'), str_contains($agent, 'iPad') => 'iPhone/iPad',
+            str_contains($agent, 'Mac OS') => 'Mac',
+            str_contains($agent, 'Linux') => 'Linux',
+            default => 'unknown system',
+        };
+
+        return "{$browser} on {$system}";
     }
 
-    /** Signing out on an office computer: the punch out (the day's last one counts). */
-    public static function punchOut(User $user, Request $request): void
+    /** First time: this browser becomes the user's office computer, locked at once. */
+    public static function set(User $user, Request $request): UserDevice
     {
-        $computer = self::current($request);
-        $employee = $user->employee;
-        if (! $computer || ! $employee) {
-            return;
-        }
-        $now = CarbonImmutable::now()->startOfMinute();
-        // Only one out per day: a later sign-out replaces the earlier one.
-        CompanyAccess::asSystem(fn () => Attendance::withoutGlobalScopes()->where('employee_id', $employee->id)->whereDate('work_date', $now)
-            ->where('type', Attendance::OUT)->where('source', 'office')->where('is_locked', false)->delete());
-        self::punch($employee, Attendance::OUT, $now, $computer->name);
-    }
+        $device = DB::transaction(function () use ($user, $request) {
+            if ($device = UserDevice::where('user_id', $user->id)->lockForUpdate()->first()) {
+                return $device; // already set: changing it needs the director
+            }
 
-    /** Recorded by the app itself: the staff member need not have access to the office company. */
-    private static function punch($employee, string $type, CarbonImmutable $time, string $device): void
-    {
-        CompanyAccess::asSystem(function () use ($employee, $type, $time, $device) {
-            $employee->attendances()->create([
-                'company_id' => $employee->company_id, 'punched_at' => $time, 'work_date' => $time->toDateString(),
-                'type' => $type, 'source' => 'office', 'device' => $device, 'shift_id' => $employee->shift_id,
-            ]);
-            app(PunchProcessor::class)->process($employee, $time, $time);
+            return UserDevice::create(['user_id' => $user->id, 'token_hash' => self::hash(self::key($request)), 'name' => self::label($request), 'last_used_at' => now()]);
         });
+        $user->setRelation('device', $device);
+
+        return $device;
+    }
+
+    /** A sign-in from another computer: ask the director to make it the office computer. */
+    public static function ask(User $user, Request $request): DeviceRequest
+    {
+        $hash = self::hash(self::key($request));
+        $pending = DeviceRequest::where('user_id', $user->id)->where('status', DeviceRequest::PENDING)->first();
+        if ($pending && $pending->token_hash === $hash) {
+            $pending->touch();
+
+            return $pending;
+        }
+        // One request at a time: a newer computer replaces the older request.
+        $pending?->update(['status' => 'replaced', 'decided_at' => now()]);
+
+        return DeviceRequest::create(['user_id' => $user->id, 'token_hash' => $hash, 'name' => self::label($request), 'ip' => $request->ip(), 'status' => DeviceRequest::PENDING]);
+    }
+
+    public static function approve(DeviceRequest $ask, User $director): void
+    {
+        DB::transaction(function () use ($ask, $director) {
+            // The key may be someone else's computer: it can only belong to one login.
+            UserDevice::where('token_hash', $ask->token_hash)->where('user_id', '!=', $ask->user_id)->delete();
+            UserDevice::updateOrCreate(['user_id' => $ask->user_id], ['token_hash' => $ask->token_hash, 'name' => $ask->name, 'approved_by' => $director->id, 'last_used_at' => null]);
+            $ask->update(['status' => 'approved', 'decided_by' => $director->id, 'decided_at' => now()]);
+        });
+    }
+
+    public static function reject(DeviceRequest $ask, User $director): void
+    {
+        $ask->update(['status' => 'rejected', 'decided_by' => $director->id, 'decided_at' => now()]);
+    }
+
+    /** Signed in: the day's first sign-in is the in time. */
+    public static function signedIn(User $user): void
+    {
+        self::day($user)->update(['last_seen_at' => now(), 'signed_out' => false]);
+        UserDevice::where('user_id', $user->id)->update(['last_used_at' => now()]);
+    }
+
+    /** Still working: the last activity, at most once a minute. */
+    public static function seen(User $user): void
+    {
+        if (Cache::add("office-seen:{$user->id}", 1, 60)) {
+            self::day($user)->update(['last_seen_at' => now(), 'signed_out' => false]);
+        }
+    }
+
+    /** Signed out: the out time (the last sign-out of the day counts). */
+    public static function signedOut(User $user): void
+    {
+        self::day($user)->update(['last_seen_at' => now(), 'signed_out' => true]);
+        Cache::forget("office-seen:{$user->id}");
+    }
+
+    /** Today's row, made with now as the in time. */
+    private static function day(User $user): OfficeAttendance
+    {
+        $now = now();
+
+        return OfficeAttendance::where('user_id', $user->id)->whereDate('date', $now)->first()
+            ?? OfficeAttendance::create(['user_id' => $user->id, 'date' => $now->toDateString(), 'signed_in_at' => $now, 'last_seen_at' => $now]);
     }
 }

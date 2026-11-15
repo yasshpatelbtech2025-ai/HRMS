@@ -70,8 +70,11 @@ class PageAccess
         if ($user->isAdmin()) {
             return self::WRITE;
         }
-        if (Str::is(config('access.admin_only'), $route) || self::directorOnly($route)) {
+        if (Str::is(config('access.admin_only'), $route) || self::directorOnly($route) || Str::is(config('access.director_strict'), $route)) {
             return self::NONE;
+        }
+        if (Str::is(config('access.own_computer'), $route)) {
+            return self::WRITE;
         }
         $tab = self::tabFor($route);
 
@@ -82,6 +85,28 @@ class PageAccess
     public static function directorOnly(string $route): bool
     {
         return Str::is(config('access.director_only'), $route);
+    }
+
+    /** For admins and the director: the pages that are not for every one of them. */
+    public static function adminMay(User $user, string $route): bool
+    {
+        if (self::directorOnly($route)) {
+            return self::mayManageAccess($user);
+        }
+        if (Str::is(config('access.director_strict'), $route)) {
+            return $user->isDirector();
+        }
+        if (Str::is(config('access.own_computer'), $route)) {
+            return ! $user->isDirector();
+        }
+
+        return true;
+    }
+
+    /** Tabs the director does not set per user (they are fixed). */
+    public static function fixed(string $tab): bool
+    {
+        return self::directorOnly($tab) || Str::is(config('access.director_strict'), $tab) || Str::is(config('access.own_computer'), $tab);
     }
 
     public static function mayManageAccess(User $user): bool

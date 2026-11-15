@@ -41,7 +41,7 @@ class FirmTest extends TestCase
     public function test_firm_page_shows_the_three_steps(): void
     {
         $this->get(route('firm.index'))->assertOk()
-            ->assertSeeInOrder(['Company', 'Firm', 'Firm details', 'Office attendance'])
+            ->assertSeeInOrder(['Company', 'Firm', 'Firm details'])->assertDontSee(route('firm.office-attendance'))
             ->assertSeeInOrder(['Contractor firm', '1. Establishment Details', '2. Owners Details', '3. Mail setup'])
             ->assertSeeInOrder(['Establishment Name', 'Sector (Ownership Type)', 'Organization Type', 'Establishment Category', 'Nearest Police Station', 'Stamp image'])
             ->assertSee('Add owner')->assertSee('Factory Manager Details:')->assertSee('SMTP host');

@@ -24,14 +24,20 @@ class SidebarTest extends TestCase
 
     public function test_every_section_tab_loads_and_shows_its_sibling_tabs(): void
     {
-        $user = User::factory()->create();
+        // The director has every page but Company › Office computer, which is for admins and users.
+        $director = User::factory()->create();
+        $director->forceFill(['role' => 'director'])->save();
+        $admin = User::factory()->create();
 
         foreach (config('navigation') as $section => $tabs) {
             foreach (array_keys($tabs) as $key) {
-                $response = $this->actingAs($user)->get(route($section.'.'.($key === '' ? 'index' : $key)))->assertOk();
+                $route = $section.'.'.($key === '' ? 'index' : $key);
+                $user = \App\Support\PageAccess::adminMay($director, $route) ? $director : $admin;
+                $response = $this->actingAs($user)->get(route($route))->assertOk();
 
-                if (count($tabs) > 1) {
-                    $response->assertSeeInOrder(array_values($tabs));
+                $visible = array_values(array_filter($tabs, fn ($k) => \App\Support\PageAccess::adminMay($user, $section.'.'.($k === '' ? 'index' : $k)), ARRAY_FILTER_USE_KEY));
+                if (count($visible) > 1) {
+                    $response->assertSeeInOrder($visible);
                 }
             }
         }
