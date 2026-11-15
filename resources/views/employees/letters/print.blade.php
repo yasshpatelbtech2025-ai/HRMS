@@ -10,7 +10,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>{{ __($title) }} — {{ $employee->full_name }}</title>
+    <title>{{ __($title) }} — {{ $employee?->full_name ?? __('Blank') }}</title>
     @if ($language !== 'en')
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700&family=Noto+Sans+Gujarati:wght@400;700&display=swap" rel="stylesheet">
@@ -49,18 +49,23 @@
         .fill:hover { background: #ffef9f; }
         .fill:focus { background: #fff; box-shadow: 0 0 0 2px #1d4ed8; }
         span.fill:empty { display: inline-block; min-width: 60px; }
+        .blank span.fill:empty { min-width: 45mm; }
+        p.blank-lines { min-height: 4.4em; margin: 0; }
         .bar .tip { margin-right: auto; align-self: center; font-size: 13px; color: #555; }
         @page { size: A4 portrait; margin: 0; }
         @media print {
             body { background: #fff; }
             .bar { display: none; }
             .fill { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; }
+            /* Places left empty print as lines to write on. */
+            span.fill:empty { border-bottom: 1px solid #000 !important; vertical-align: baseline; height: 1em; }
+            p.blank-lines:empty { background: repeating-linear-gradient(transparent 0, transparent 1.4em, #000 1.4em, #000 calc(1.4em + 1px)) !important; width: 90mm; }
             .page { box-shadow: none; margin: 0; }
             .page + .page { page-break-before: always; }
         }
     </style>
 </head>
-<body>
+<body @class(['blank' => $blank])>
     <div class="bar">
         <span class="tip">{{ __('Click any highlighted text to change it, then print. The highlight does not print.') }}</span>
         <button type="button" onclick="window.close()">{{ __('Close') }}</button>

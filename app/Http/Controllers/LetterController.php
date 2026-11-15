@@ -48,11 +48,15 @@ class LetterController extends Controller
     public function print(Request $request): View
     {
         $letter = (string) $request->input('letter');
+        $blank = $request->boolean('blank');
         $request->validate([
             'letter' => ['required', Rule::in(array_keys(Letters::LETTERS))],
             'language' => ['required', Rule::in(Letters::LETTERS[$letter]['languages'] ?? ['en'])],
-            'employee' => ['required', 'uuid', new AccessibleEmployee('uuid')],
+            'employee' => [$blank ? 'nullable' : 'required', 'uuid', new AccessibleEmployee('uuid')],
         ]);
+        if ($blank) {
+            return $this->render($request, $letter, Letters::blank($letter, $request->boolean('annexure')), null, true);
+        }
         $fields = Letters::LETTERS[$letter]['fields'];
         $rules = [];
         foreach ($fields as $key) {
@@ -75,14 +79,19 @@ class LetterController extends Controller
         if (in_array('salary_words', $fields, true) && blank($values['salary_words'] ?? null)) {
             $values['salary_words'] = Letters::words($values['salary'] ?? 0, $language);
         }
-        $employee = Employee::where('uuid', $request->input('employee'))->firstOrFail();
+        return $this->render($request, $letter, $values, Employee::where('uuid', $request->input('employee'))->firstOrFail());
+    }
+
+    private function render(Request $request, string $letter, array $values, ?Employee $employee, bool $blank = false): View
+    {
         $firm = Firm::first();
 
         return view('employees.letters.print', [
             'letter' => $letter,
-            'language' => $language,
+            'language' => $request->input('language'),
             'title' => Letters::LETTERS[$letter]['title'],
             'employee' => $employee,
+            'blank' => $blank,
             'v' => $values,
             'firm' => $firm,
             'firmName' => $firm?->establishment_name ?: 'Srympex Staffing Pvt Ltd',

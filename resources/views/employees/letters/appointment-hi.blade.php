@@ -1,7 +1,7 @@
 {{-- Appointment letter (Hindi), from the firm's Hindi letter of employment. --}}
 @php
     use App\Support\Letters;
-    $shri = $v['title'] === 'Mr.' ? 'श्री' : 'श्रीमती';
+    $shri = $v['title'] === 'Mr.' ? 'श्री' : ($v['title'] ? 'श्रीमती' : '');
 @endphp
 <div class="page">
     {!! $head !!}
@@ -22,7 +22,7 @@
             <p>यह नौकरी का प्रस्ताव आपके {{ $fill(Letters::date($v['joining_date'], 'numeric'), 'joining_date') }} को या उससे पहले या किसी अन्य पारस्परिक रूप से सहमत तिथि पर कार्यभार संभालने पर वैध होगा।</p>
         </li>
         <li><b>मुआवजा/वेतन (COMPENSATION)</b>
-            <p>आपको रुपये {{ $fill((int) $v['salary'], 'salary') }} ({{ $fill($v['salary_words'], 'salary_words') }}) प्रति माह (शुद्ध वेतन / Net Salary) का भुगतान किया जाएगा। आपका वेतन हर महीने की 7 तारीख को या उससे पहले वितरित किया जाएगा।</p>
+            <p>आपको रुपये {{ $fill(Letters::rupees($v['salary']), 'salary') }} ({{ $fill($v['salary_words'], 'salary_words') }}) प्रति माह (शुद्ध वेतन / Net Salary) का भुगतान किया जाएगा। आपका वेतन हर महीने की 7 तारीख को या उससे पहले वितरित किया जाएगा।</p>
         </li>
         <li><b>चिकित्सा फिटनेस और विवरणों का सत्यापन (MEDICAL FITNESS &amp; VERIFICATION OF PARTICULARS)</b>
             <p>यह नियुक्ति और कर्मचारी के रूप में आपका बने रहना आपके अधिकृत चिकित्सा चिकित्सक द्वारा शारीरिक और मानसिक रूप से स्वस्थ (Fit) पाए जाने के अधीन है।</p>

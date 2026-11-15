@@ -1,7 +1,7 @@
 {{-- Experience letter (English), from the firm's "Experience letter for Amresh shah". --}}
 @php
     use App\Support\Letters;
-    [$he, $his] = $v['pronoun'] === 'she' ? ['She', 'her'] : ['He', 'his'];
+    [$he, $his] = match ($v['pronoun'] ?? '') { 'she' => ['She', 'her'], 'he' => ['He', 'his'], default => ['He/She', 'his/her'] };
 @endphp
 <div class="page">
     {!! $head !!}

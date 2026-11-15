@@ -216,8 +216,35 @@ class Letters
             'ordinal' => $date->format('jS F, Y'),      // 29th November, 2025
             'ordinal-short' => $date->format('jS F Y'), // 16th June 2026
             'numeric' => $date->format('d/m/Y'),        // 18/06/2026
+            'dashed' => $date->format('d-F-Y'),         // 19-June-2024
             default => $date->format('d F Y'),          // 11 June 2026
         };
+    }
+
+    /** The rupee figure in the letter text: whole rupees (Indian grouping if asked), or empty when not filled in. */
+    public static function rupees(float|int|string|null $amount, bool $grouped = false): string
+    {
+        if ($amount === null || $amount === '') {
+            return '';
+        }
+
+        return $grouped ? self::money($amount) : (string) (int) round((float) $amount);
+    }
+
+    /**
+     * A blank letter: every place to fill in left empty (to write in by hand or type on the
+     * page), except what is the same on every letter (LIN, notice period, settlement line).
+     */
+    public static function blank(string $letter, bool $annexure = false): array
+    {
+        $fields = self::LETTERS[$letter]['fields'];
+        $values = array_fill_keys($fields, '');
+        $values = array_replace($values, array_intersect_key([
+            'lin' => config('letters.lin'), 'notice_days' => 15, 'settled' => true, 'annexure' => $annexure,
+            'subject' => 'Warning Letter for Misconduct',
+        ], $values));
+
+        return $letter === 'appointment' ? $values + array_fill_keys(array_keys(self::ANNEXURE), '') : $values;
     }
 
     public static function money(float|int|string|null $amount): string

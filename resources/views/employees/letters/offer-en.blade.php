@@ -11,7 +11,7 @@
     <p>We are pleased to appoint you as {{ $fill($v['designation'], 'designation') }} on contractual basis in our organization on the following terms and conditions.</p>
     <ul class="points">
         <li>This Job offer will be valid upon your joining us on or before {{ $fill(Letters::date($v['joining_date'], 'numeric'), 'joining_date') }} or any other date mutually agreed.</li>
-        <li>You will be paid Rs {{ $fill((int) $v['salary'], 'salary') }}/- as remuneration (take home) per month.</li>
+        <li>You will be paid Rs {{ $fill(Letters::rupees($v['salary']), 'salary') }}/- as remuneration (take home) per month.</li>
         <li>Your work location will be {{ $fill($v['work_location'], 'work_location') }} and shall be governed by the policies and regulations of Srympex Staffing Pvt Ltd as communicated from time to time.</li>
         <li>This appointment and your continuance as employee is subject to your having been found medically (physically and mentally) fit by the authorized Medical Practitioner.</li>
         <li>This employment can be terminated by either you or the Company by giving 30 days prior written notice or payment of CTC, in lieu thereof.</li>

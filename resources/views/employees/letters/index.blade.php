@@ -61,6 +61,24 @@
                 </div>
                 <noscript><button class="rounded-md border border-line-strong px-3 py-1.5 text-sm">{{ __('Show') }}</button></noscript>
             </form>
+
+            {{-- The chosen letter and language with nothing filled in: to print and fill by hand, or type into on the page. --}}
+            <form method="POST" action="{{ route('employees.letters.print') }}" target="_blank" class="mt-4 space-y-2 border-t border-line pt-4">
+                @csrf
+                <input type="hidden" name="blank" value="1">
+                <input type="hidden" name="letter" value="{{ $letter }}">
+                <input type="hidden" name="language" value="{{ $language }}">
+                <input type="hidden" name="letterhead" value="1">
+                <p class="text-13 font-medium text-ink-2">{{ __('Blank letter') }}</p>
+                <p class="text-xs text-ink-3">{{ __('The :letter as it is, with the places to fill in left empty. Print it and fill it in by hand, or type into it on the page.', ['letter' => __($letters[$letter]['title'])]) }}</p>
+                @if ($letter === 'appointment')
+                    <label class="flex items-center gap-2 text-sm text-ink">
+                        <input type="checkbox" name="annexure" value="1" checked class="rounded border-line-strong text-primary focus:ring-primary/20">
+                        {{ __('With the blank salary structure (Annexure-A)') }}
+                    </label>
+                @endif
+                <button type="submit" class="inline-flex h-9 w-full items-center justify-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Open blank letter') }}</button>
+            </form>
         </aside>
 
         <section class="rounded-lg bg-white p-5 shadow-sm ring-1 ring-gray-200">

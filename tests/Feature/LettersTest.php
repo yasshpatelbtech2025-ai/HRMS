@@ -100,6 +100,27 @@ class LettersTest extends TestCase
         ]])->assertOk()->assertSeeText('with effect from closing office hours of 30th November, 2025')->assertDontSee('full and final settlement');
     }
 
+    public function test_blank_letters_open_with_nothing_filled_in(): void
+    {
+        $this->get(route('employees.letters'))->assertSee('Open blank letter');
+
+        foreach (Letters::LETTERS as $letter => $definition) {
+            foreach ($definition['languages'] as $language) {
+                $this->post(route('employees.letters.print'), ['blank' => 1, 'letter' => $letter, 'language' => $language, 'annexure' => 1])
+                    ->assertOk()
+                    ->assertSee('<body class="blank">', false)
+                    ->assertDontSee('Himanshu')
+                    ->assertDontSee('data-key="salary">0<', false);
+            }
+        }
+
+        $this->post(route('employees.letters.print'), ['blank' => 1, 'letter' => 'appointment', 'language' => 'en', 'annexure' => 1])
+            ->assertSee('ANNEXURE-A')->assertSee('1-1622-0076-6')->assertSee('data-key="name"></span>', false);
+        $this->post(route('employees.letters.print'), ['blank' => 1, 'letter' => 'experience', 'language' => 'en'])->assertSeeText('He/She');
+        // Without "blank", the employee is still needed.
+        $this->post(route('employees.letters.print'), ['letter' => 'offer', 'language' => 'en'])->assertSessionHasErrors('employee');
+    }
+
     public function test_amounts_in_words(): void
     {
         $this->assertSame('Fourteen Thousand Five Hundred Eighty Five Only', Letters::words(14585));
