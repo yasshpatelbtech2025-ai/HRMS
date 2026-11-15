@@ -12,9 +12,9 @@
         </div>
         <x-stat-strip :items="collect($seats)->map(fn ($seat, $role) => [
             'label' => __(':role seats in use', ['role' => __(\App\Models\User::ROLES[$role])]),
-            'value' => $seat['used'].' / '.$seat['cap'],
-            'tone' => $seat['used'] >= $seat['cap'] ? 'warn' : null,
-            'hint' => $seat['used'] >= $seat['cap'] ? __('No seats left') : __(':n left', ['n' => $seat['cap'] - $seat['used']]),
+            'value' => $seat['cap'] === null ? (string) $seat['used'] : $seat['used'].' / '.$seat['cap'],
+            'tone' => $seat['cap'] !== null && $seat['used'] >= $seat['cap'] ? 'warn' : null,
+            'hint' => $seat['cap'] === null ? __('No limit') : ($seat['used'] >= $seat['cap'] ? __('No seats left') : __(':n left', ['n' => $seat['cap'] - $seat['used']])),
         ])->values()->all()" />
 
         <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">

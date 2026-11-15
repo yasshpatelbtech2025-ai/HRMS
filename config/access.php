@@ -12,7 +12,8 @@
 */
 
 return [
-    'seats' => ['admin' => 4, 'user' => 10],
+    // null = no limit.
+    'seats' => ['admin' => 4, 'user' => null],
 
     // Routes (by name) only admins can open; their tabs are hidden from users.
     // A whole section (e.g. 'invoice*') hides it from the sidebar too.

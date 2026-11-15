@@ -157,9 +157,11 @@ class RoleAccessTest extends TestCase
         ]);
 
         $add('admin', true)->assertSessionHasErrors(['role' => 'All 4 admin seats are taken. Deactivate a login first.']);
-        $add('user', true)->assertSessionHasErrors('role');
         // An inactive account takes no seat.
-        $add('user', false)->assertSessionHasNoErrors();
+        $add('admin', false)->assertSessionHasNoErrors();
+        // Users have no limit for now (config access.seats.user = null).
+        $add('user', true)->assertSessionHasNoErrors();
+        $this->get(route('company.user-access'))->assertOk()->assertSee('No limit');
     }
 
     public function test_editing_a_login_keeps_the_password_boxes_off_until_asked(): void
