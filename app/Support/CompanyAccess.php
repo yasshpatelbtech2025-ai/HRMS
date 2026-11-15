@@ -24,6 +24,21 @@ class CompanyAccess
      */
     private static ?\WeakMap $cache = null;
 
+    /** Inside asSystem(): the app itself acting (e.g. recording an office punch), not the user. */
+    private static bool $system = false;
+
+    /** Runs $callback without the signed-in user's company limits. */
+    public static function asSystem(callable $callback): mixed
+    {
+        $was = self::$system;
+        self::$system = true;
+        try {
+            return $callback();
+        } finally {
+            self::$system = $was;
+        }
+    }
+
     /**
      * The company ids the current user is limited to, or null when not limited.
      *
@@ -32,7 +47,7 @@ class CompanyAccess
     public static function restrictedTo(): ?array
     {
         // hasUser(): never resolve the user from here (it would re-enter the user query).
-        if (! Auth::hasUser()) {
+        if (self::$system || ! Auth::hasUser()) {
             return null;
         }
         $user = Auth::user();

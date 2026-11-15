@@ -4,6 +4,7 @@
     <x-slot name="header">{{ __('Company') }}</x-slot>
 
     <x-section-tabs section="company" />
+    <x-section-tabs section="company.firm" nested />
 
     @php
         $input = 'mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';

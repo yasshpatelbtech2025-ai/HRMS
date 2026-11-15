@@ -64,6 +64,9 @@ class AppServiceProvider extends ServiceProvider
         // Sign-ins and sign-outs in the activity log.
         Event::listen(Login::class, fn (Login $e) => Activity::record('signed-in', userId: $e->user->getAuthIdentifier()));
         Event::listen(Logout::class, fn (Logout $e) => $e->user && Activity::record('signed-out', userId: $e->user->getAuthIdentifier()));
+        // Office staff: the day's first sign-in on the office computer is the punch in, signing out the punch out.
+        Event::listen(Login::class, fn (Login $e) => $e->user instanceof \App\Models\User && $e->user->employee_id && \App\Support\OfficeComputer::punchIn($e->user, request()));
+        Event::listen(Logout::class, fn (Logout $e) => $e->user instanceof \App\Models\User && $e->user->employee_id && \App\Support\OfficeComputer::punchOut($e->user, request()));
         Event::listen(Failed::class, fn (Failed $e) => Activity::record('sign-in-failed', description: (string) ($e->credentials['email'] ?? ''), userId: $e->user?->getAuthIdentifier()));
         Event::listen(Lockout::class, fn (Lockout $e) => Activity::record('locked-out', description: (string) $e->request->input('email')));
     }

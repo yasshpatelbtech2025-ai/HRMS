@@ -18,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', \App\Http\Middleware\UseCurrentCompany::class);
         // Admins set up two-step sign-in before anything else.
         $middleware->appendToGroup('web', \App\Http\Middleware\RequireTwoFactor::class);
+        // Office staff only from a registered office computer.
+        $middleware->appendToGroup('web', \App\Http\Middleware\OfficeComputerOnly::class);
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
         // The site attendance app signs in on its own page, never the HRMS login.
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('site', 'site/*') ? route('site.login') : route('login'));

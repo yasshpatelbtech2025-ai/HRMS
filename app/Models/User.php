@@ -75,6 +75,12 @@ class User extends Authenticatable
         return $this->role === 'site';
     }
 
+    /** The firm's own office staff member this account belongs to (Company › Firm › Office attendance). */
+    public function employee(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Employee::class)->withoutGlobalScopes();
+    }
+
     /** The companies a user works on (admins have all). */
     public function companies(): BelongsToMany
     {

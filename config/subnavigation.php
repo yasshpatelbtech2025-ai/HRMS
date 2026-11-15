@@ -12,6 +12,11 @@
 */
 
 return [
+    'company.firm' => [
+        '' => 'Firm details',
+        'office-attendance' => 'Office attendance',
+    ],
+
     'attendance.leave' => [
         '' => 'Leaves',
         'types' => 'Leave type',

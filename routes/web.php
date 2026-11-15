@@ -96,6 +96,13 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::get('image/{image}', 'image')->name('company.firm.image');
         Route::post('test-mail', 'testMail')->name('company.firm.test-mail');
     });
+    Route::controller(\App\Http\Controllers\OfficeAttendanceController::class)->prefix('company/firm/office-attendance')->group(function () {
+        Route::get('/', 'index')->name('company.firm.office-attendance');
+        Route::put('company', 'company')->name('company.firm.office-attendance.company');
+        Route::post('computers', 'register')->name('company.firm.office-attendance.register');
+        Route::delete('computers/{computer}', 'forget')->whereNumber('computer')->name('company.firm.office-attendance.forget');
+        Route::put('staff/{employee}', 'link')->whereUuid('employee')->name('company.firm.office-attendance.link');
+    });
     Route::get('company/id-card-formats', [IdCardFormatController::class, 'index'])->name('company.id-card-formats');
     Route::post('company/id-card-formats', [IdCardFormatController::class, 'select'])->name('company.id-card-formats.select');
     Route::controller(UserAccessController::class)->prefix('company/user-access')->group(function () {
