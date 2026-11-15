@@ -71,6 +71,7 @@ class ReliabilityTest extends TestCase
 
         $this->assertSame($generate($small), $generate($large));
 
+        \App\Support\Menu::hidden(); // read once and kept, like the rest of the cached settings
         foreach (['attendance.index', 'payroll.tds'] as $page) {
             $open = fn (Company $c) => $this->queries(fn () => $this->get(route($page, ['company' => $c->uuid, 'month' => '2026-09']))->assertOk());
             $this->assertSame($open($small), $open($large), "{$page} runs more queries for more employees");

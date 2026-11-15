@@ -4,7 +4,6 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * The main menu (sidebar) items an admin has hidden at Settings › Menu, for everyone.
@@ -28,11 +27,11 @@ class Menu
     public static function hidden(): array
     {
         return Cache::rememberForever('app-settings:'.self::KEY, function () {
-            if (! Schema::hasTable('app_settings')) {
-                return [];
+            try {
+                return json_decode((string) DB::table('app_settings')->where('key', self::KEY)->value('value'), true) ?: [];
+            } catch (\Illuminate\Database\QueryException) {
+                return []; // before the migration has run
             }
-
-            return json_decode((string) DB::table('app_settings')->where('key', self::KEY)->value('value'), true) ?: [];
         });
     }
 
