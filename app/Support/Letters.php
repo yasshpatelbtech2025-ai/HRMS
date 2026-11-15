@@ -78,7 +78,7 @@ class Letters
             'address' => ['Address', 'textarea', null],
             'aadhaar' => ['Aadhar No', 'text', null],
             'designation' => ['Designation', 'text', null],
-            'work_location' => ['Work location (client site)', 'text', 'e.g. "Thermax Limited, Dahej".'],
+            'work_location' => ['Company name and place (work location)', 'text', 'The client site, e.g. "Thermax Limited, Dahej".'],
             'joining_date' => ['Joining date', 'date', null],
             'salary' => ['Salary (take-home, Rs.)', 'number', null],
             'salary_words' => ['Salary in words', 'text', 'Filled in from the salary when left empty.'],

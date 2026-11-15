@@ -24,8 +24,10 @@ class LetterController extends Controller
         $language = Letters::exists($letter, (string) $request->query('language')) ? $request->query('language') : 'en';
 
         $companies = Company::whereHas('employees')->orderBy('establishment_name')->get(['id', 'uuid', 'establishment_name']);
+        // "Others": someone not in the HRMS; every detail is typed in.
+        $others = $request->query('company') === 'others';
         $company = $companies->firstWhere('uuid', $request->query('company'));
-        $employee = $request->query('employee') ? Employee::where('uuid', $request->query('employee'))->first() : null;
+        $employee = ! $others && $request->query('employee') ? Employee::where('uuid', $request->query('employee'))->first() : null;
         if ($employee && ! $company) {
             $company = $companies->firstWhere('id', $employee->company_id);
         }
@@ -41,22 +43,21 @@ class LetterController extends Controller
             'company' => $company,
             'employees' => $employees,
             'employee' => $employee,
-            'values' => $employee ? Letters::defaults($employee, $letter) : [],
+            'others' => $others,
+            'values' => $employee ? Letters::defaults($employee, $letter) : ($others ? Letters::blank($letter) : []),
         ]);
     }
 
     public function print(Request $request): View
     {
         $letter = (string) $request->input('letter');
-        $blank = $request->boolean('blank');
+        // Others: typed in for someone not in the HRMS; what is left empty prints as a line to write on.
+        $blank = $request->boolean('others');
         $request->validate([
             'letter' => ['required', Rule::in(array_keys(Letters::LETTERS))],
             'language' => ['required', Rule::in(Letters::LETTERS[$letter]['languages'] ?? ['en'])],
             'employee' => [$blank ? 'nullable' : 'required', 'uuid', new AccessibleEmployee('uuid')],
         ]);
-        if ($blank) {
-            return $this->render($request, $letter, Letters::blank($letter, $request->boolean('annexure')), null, true);
-        }
         $fields = Letters::LETTERS[$letter]['fields'];
         $rules = [];
         foreach ($fields as $key) {
@@ -79,7 +80,11 @@ class LetterController extends Controller
         if (in_array('salary_words', $fields, true) && blank($values['salary_words'] ?? null)) {
             $values['salary_words'] = Letters::words($values['salary'] ?? 0, $language);
         }
-        return $this->render($request, $letter, $values, Employee::where('uuid', $request->input('employee'))->firstOrFail());
+        if ($blank) {
+            $values += Letters::blank($letter);
+        }
+
+        return $this->render($request, $letter, $values, $blank ? null : Employee::where('uuid', $request->input('employee'))->firstOrFail(), $blank);
     }
 
     private function render(Request $request, string $letter, array $values, ?Employee $employee, bool $blank = false): View

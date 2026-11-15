@@ -47,10 +47,11 @@
                         @foreach ($companies as $option)
                             <option value="{{ $option->uuid }}" @selected($company?->is($option))>{{ $option->establishment_name }}</option>
                         @endforeach
+                        <option value="others" @selected($others)>{{ __('Others (type in the company and details)') }}</option>
                     </select>
                 </div>
 
-                <div>
+                <div @class(['hidden' => $others])>
                     <label for="letter-employee" class="block text-13 font-medium text-ink-2">{{ __('Employee') }}</label>
                     <select id="letter-employee" name="employee" onchange="this.form.submit()" class="{{ $select }}" @disabled(! $company)>
                         <option value="">{{ $company ? __('-- Choose an employee --') : __('Choose a company first') }}</option>
@@ -62,39 +63,29 @@
                 <noscript><button class="rounded-md border border-line-strong px-3 py-1.5 text-sm">{{ __('Show') }}</button></noscript>
             </form>
 
-            {{-- The chosen letter and language with nothing filled in: to print and fill by hand, or type into on the page. --}}
-            <form method="POST" action="{{ route('employees.letters.print') }}" target="_blank" class="mt-4 space-y-2 border-t border-line pt-4">
-                @csrf
-                <input type="hidden" name="blank" value="1">
-                <input type="hidden" name="letter" value="{{ $letter }}">
-                <input type="hidden" name="language" value="{{ $language }}">
-                <input type="hidden" name="letterhead" value="1">
-                <p class="text-13 font-medium text-ink-2">{{ __('Blank letter') }}</p>
-                <p class="text-xs text-ink-3">{{ __('The :letter as it is, with the places to fill in left empty. Print it and fill it in by hand, or type into it on the page.', ['letter' => __($letters[$letter]['title'])]) }}</p>
-                @if ($letter === 'appointment')
-                    <label class="flex items-center gap-2 text-sm text-ink">
-                        <input type="checkbox" name="annexure" value="1" checked class="rounded border-line-strong text-primary focus:ring-primary/20">
-                        {{ __('With the blank salary structure (Annexure-A)') }}
-                    </label>
-                @endif
-                <button type="submit" class="inline-flex h-9 w-full items-center justify-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Open blank letter') }}</button>
-            </form>
         </aside>
 
         <section class="rounded-lg bg-white p-5 shadow-sm ring-1 ring-gray-200">
-            @if (! $employee)
+            @if (! $employee && ! $others)
                 <x-empty-state :title="__('Choose an employee')" icon="users">{{ __('Pick the company and the employee on the left to fill in the letter.') }}</x-empty-state>
             @else
                 <form method="POST" action="{{ route('employees.letters.print') }}" target="_blank" class="space-y-5">
                     @csrf
                     <input type="hidden" name="letter" value="{{ $letter }}">
                     <input type="hidden" name="language" value="{{ $language }}">
-                    <input type="hidden" name="employee" value="{{ $employee->uuid }}">
+                    @if ($others)
+                        <input type="hidden" name="others" value="1">
+                    @else
+                        <input type="hidden" name="employee" value="{{ $employee->uuid }}">
+                    @endif
 
                     <div class="flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 class="text-lg font-semibold text-ink">{{ __($letters[$letter]['title']) }} — {{ $employee->full_name }}</h3>
+                        <h3 class="text-lg font-semibold text-ink">{{ __($letters[$letter]['title']) }} — {{ $others ? __('Others') : $employee->full_name }}</h3>
                         <span class="text-sm text-ink-3">{{ \App\Support\Letters::LANGUAGES[$language] }}</span>
                     </div>
+                    @if ($others)
+                        <p class="rounded-md bg-sunken px-3 py-2 text-sm text-ink-2">{{ __('For someone who is not in the HRMS: type in the company and the person’s details. Anything left empty prints as a line to fill in by hand.') }}</p>
+                    @endif
 
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         @foreach ($letters[$letter]['fields'] as $key)

@@ -5,8 +5,8 @@
     $row = fn ($label, $monthly) => ['label' => $label, 'monthly' => $monthly];
     $gross = Letters::gross($v);
     $deductions = Letters::deductions($v);
-    // A blank letter leaves every amount empty, to be written in.
-    $money = fn ($n) => $blank ? '' : Letters::money($n);
+    // Typed-in (Others) letters leave an amount not given empty, to be written in.
+    $money = fn ($n) => $blank && ! (float) $n ? '' : Letters::money($n);
 @endphp
 <div class="page">
     {!! $head !!}
