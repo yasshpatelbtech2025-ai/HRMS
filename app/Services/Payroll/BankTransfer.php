@@ -13,11 +13,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Common\Entity\Style\Style;
-use OpenSpout\Writer\XLSX\Options;
-use OpenSpout\Writer\XLSX\Writer;
 
 /**
  * The HDFC bulk-payment ("RBI format") salary file: 28 comma-separated fields per worker,
@@ -40,14 +35,6 @@ class BankTransfer
         'Q' => 'Payment details 3', 'R' => 'Payment details 4', 'S' => 'Payment details 5', 'T' => 'Payment details 6', 'U' => 'Payment details 7',
         'V' => 'BLANK', 'W' => 'Transaction Date', 'X' => 'BLANK', 'Y' => 'IFSC Code', 'Z' => 'Bene Bank Name', 'AA' => 'Bene Bank Branch Name',
         'AB' => 'Beneficiary email id',
-    ];
-
-    /** Rows 2-5 of the firm's sheet: data type, length, mandatory, example. */
-    private const GUIDE = [
-        ['A', 'A', 'A', 'N', 'C', '', '', 'A', 'A', 'A', 'A', 'A', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', '', 'D', '', 'N', 'A', 'A', 'A'],
-        ['1', '13', '25', '20 (17.2)', '40', '', '', '70', '70', '70', '70', '20', '20', '20', '30', '30', '30', '30', '30', '30', '30', '', '10', '', '15', '40', '40', '100'],
-        ['Mandatory', 'Mandatory', 'Mandatory', 'Mandatory', 'Mandatory', '', '', 'Optional', 'Optional', 'Optional', 'Optional', 'Optional', 'Optional', 'Mandatory', 'Optional', 'Optional', 'Optional', 'Optional', 'Optional', 'Optional', 'Optional', '', 'Mandatory', '', 'Mandatory', 'Mandatory', 'Optional', 'Mandatory'],
-        ['I = HDFC to HDFC N = NEFT               R = RTGS            M= IMPS', 'Write Serial Number 1,2,3,4 ', '9999999999999', '1500.59', 'Srympex Staffing Pvt Ltd       ', '', '', '26 A Properties', 'Chandivali', 'Off Saki Vihar Road', 'Andheri', 'Pin 400072', '123456789', 'Payment Details / Narration', '', '', '', '', '', '', '', '', 'In DD/MM/YYYY Format  26/03/2020', '', 'HDFC0000001', 'HDFC BANK LTD', 'Swastik Universsal', 'email@hdfcbank.co.in'],
     ];
 
     /** NEFT above this goes as RTGS (Rs. 2 lakh is RTGS's minimum). */
@@ -275,7 +262,7 @@ class BankTransfer
         $f['A'] = $line->transaction_type;
         $f['B'] = (string) $line->serial;
         $f['C'] = $line->account_number;
-        $f['D'] = number_format((float) $line->amount, 2, '.', '');
+        $f['D'] = self::amount($line->amount); // exact; written as Excel shows it, e.g. 24011 or 26851.53
         $f['E'] = $line->name;
         $f['M'] = (string) $line->instruction_reference;
         $f['N'] = $f['O'] = $f['P'] = $line->narration;
@@ -293,37 +280,74 @@ class BankTransfer
         return $payment->lines->map(fn ($line) => implode(',', self::fields($line, $payment)))->implode("\r\n")."\r\n";
     }
 
-    /** The firm's Excel layout: guide rows 1-5, the payments, and column AC with each upload line. */
+    /** Each data column's cell style in the template (the firm's own sheet, row 6 onwards). */
+    private const STYLES = [
+        'A' => 28, 'B' => 36, 'C' => 29, 'D' => 30, 'E' => 31, 'F' => 35, 'G' => 35, 'H' => 35, 'I' => 35, 'J' => 35, 'K' => 35, 'L' => 35,
+        'M' => 33, 'N' => 33, 'O' => 33, 'P' => 33, 'Q' => 35, 'W' => 32, 'Y' => 34, 'Z' => 32, 'AB' => 37, 'AC' => 24,
+    ];
+
+    /**
+     * The firm's own Excel sheet (resources/templates/hdfc-bank-file.xlsx, made from it): same
+     * colours, fonts, borders, column widths, hidden columns, header rows 1-5, merged cells,
+     * frozen panes and filter. Each payment is a row from 6 with the sheet's cell styles, the
+     * email as a mail link, and column AC the same formula joining A..AB for Notepad.
+     */
     public function xlsx(BankPayment $payment, string $path): void
     {
-        // OpenSpout's own working files too: not C:\Windows\TEMP.
-        $options = new Options(tempFolder: \App\Support\TempFile::folder());
-        foreach ([1 => 9.6, 2 => 13.3, 3 => 23.9, 4 => 13.1, 5 => 35.9, 13 => 18.9, 14 => 26.7, 15 => 27, 16 => 27, 23 => 11.6, 25 => 15.1, 26 => 23.4, 28 => 40.1, 29 => 120] as $col => $width) {
-            $options->setColumnWidth($width, $col);
-        }
-        $writer = new Writer($options);
-        $writer->openToFile($path);
-        $writer->getCurrentSheet()->setName($payment->payment_date->format('d-m-Y'));
-        $head = (new Style)->withFontBold(true)->withShouldWrapText(true);
-        $text = (new Style)->withFormat('@');
-        $money = (new Style)->withFormat('0.00');
+        $esc = fn (string $v) => htmlspecialchars($v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $text = fn (string $ref, string $col, string $v) => $v === ''
+            ? '<c r="'.$ref.'" s="'.self::STYLES[$col].'"/>'
+            : '<c r="'.$ref.'" s="'.self::STYLES[$col].'" t="inlineStr"><is><t xml:space="preserve">'.$esc($v).'</t></is></c>';
 
-        $writer->addRow(Row::fromValuesWithStyle([...array_values(self::COLUMNS), 'Open Notepad and Copy Below Data'], $head));
-        foreach (self::GUIDE as $guide) {
-            $writer->addRow(Row::fromValues($guide));
-        }
+        $rows = '';
+        $links = ['<hyperlink ref="AB5" r:id="rIdHdfc"/>'];
+        $rels = ['<Relationship Id="rIdHdfc" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="mailto:email@hdfcbank.co.in" TargetMode="External"/>'];
+        $last = 5;
         foreach ($payment->lines as $i => $line) {
-            $r = $i + 6;
-            $cells = [];
-            foreach (self::fields($line, $payment) as $col => $value) {
-                // Amounts are numbers (exact, 2 decimals); everything else is text, so long
-                // account numbers keep every digit and never turn into 1.2E+13.
-                $cells[] = $col === 'D' ? Cell::fromValue((float) $value, $money) : Cell::fromValue($value, $text);
+            $r = $last = $i + 6;
+            $fields = self::fields($line, $payment);
+            $cells = '';
+            foreach ($fields as $col => $value) {
+                if (! isset(self::STYLES[$col])) {
+                    continue; // R..V, X, AA: no cell in the firm's rows either
+                }
+                $cells .= $col === 'D'
+                    ? '<c r="D'.$r.'" s="'.self::STYLES['D'].'"><v>'.$value.'</v></c>'
+                    : $text($col.$r, $col, $value);
             }
-            $cells[] = Cell::fromValue('='.implode('&","&', array_map(fn ($c) => $c === 'D' ? "TEXT(D{$r},\"0.00\")" : "{$c}{$r}", array_keys(self::COLUMNS))), $text);
-            $writer->addRow(new Row($cells));
+            $formula = implode('&amp;","&amp;', array_map(fn ($c) => $c.$r, array_keys(self::COLUMNS)));
+            $cells .= '<c r="AC'.$r.'" s="'.self::STYLES['AC'].'" t="str"><f>'.$formula.'</f><v>'.$esc(implode(',', $fields)).'</v></c>';
+            $rows .= '<row r="'.$r.'" spans="1:29" x14ac:dyDescent="0.25">'.$cells.'</row>';
+            $links[] = '<hyperlink ref="AB'.$r.'" r:id="rIdMail'.$r.'"/>';
+            $rels[] = '<Relationship Id="rIdMail'.$r.'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="mailto:'.$esc($line->email).'" TargetMode="External"/>';
         }
-        $writer->close();
+
+        $sheetName = $payment->payment_date->format('d-m-Y');
+        $fill = [
+            'xl/worksheets/sheet1.xml' => ['{{RANGE}}' => 'A1:AC'.$last, '{{ROWS}}' => $rows, '{{HYPERLINKS}}' => '<hyperlinks>'.implode('', $links).'</hyperlinks>'],
+            'xl/worksheets/_rels/sheet1.xml.rels' => ['{{LINKS}}' => implode('', $rels)],
+            'xl/workbook.xml' => ['{{SHEET}}' => $sheetName, '{{LAST}}' => (string) $last],
+            'docProps/app.xml' => ['{{SHEET}}' => $sheetName],
+            'docProps/core.xml' => ['{{MODIFIED}}' => now()->utc()->format('Y-m-d\TH:i:s\Z')],
+        ];
+
+        if (! copy(resource_path('templates/hdfc-bank-file.xlsx'), $path)) {
+            throw new \RuntimeException('Could not copy the bank file template.');
+        }
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        foreach ($fill as $part => $values) {
+            $zip->addFromString($part, strtr($zip->getFromName($part), $values));
+        }
+        $zip->close();
+    }
+
+    /** An amount as Excel shows it in column AC (and so in the upload): 24011, 26851.53, 250000.1. */
+    public static function amount(float|string $value): string
+    {
+        $text = number_format((float) $value, 2, '.', '');
+
+        return str_contains($text, '.') ? rtrim(rtrim($text, '0'), '.') : $text;
     }
 
     /** The company's code for the narration (letters and digits, up to 12), or null when not set. */

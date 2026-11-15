@@ -94,8 +94,8 @@ class BankTransferTest extends TestCase
         // Ordered by company, then employee code. Every line has 28 fields (27 commas).
         $this->assertSame([
             'N,1,20462608048,26851.53,Thakor SatishKumar,,,,,,,,SATISHKUMAR,AGRWALSALSEP26,AGRWALSALSEP26,AGRWALSALSEP26,,,,,,,05/10/2026,,SBIN0002670,STATE BANK OF INDIA,,ss1766@example.com',
-            'R,2,045701511214,250000.10,Dodiya Sanjay Sinh,,,,,,,,SANJAY,HINDALCOSALSEP26,HINDALCOSALSEP26,HINDALCOSALSEP26,,,,,,,05/10/2026,,ICIC0000457,ICICI BANK LTD,,sanjay@example.com',
-            'I,3,50100517307813,27917.00,Prajapati Sandipkumar Maganbhai,,,,,,,,SANDIPKUMAR,HINDALCOSALSEP26,HINDALCOSALSEP26,HINDALCOSALSEP26,,,,,,,05/10/2026,,HDFC0004819,HDFC BANK,,admin@srympex.com',
+            'R,2,045701511214,250000.1,Dodiya Sanjay Sinh,,,,,,,,SANJAY,HINDALCOSALSEP26,HINDALCOSALSEP26,HINDALCOSALSEP26,,,,,,,05/10/2026,,ICIC0000457,ICICI BANK LTD,,sanjay@example.com',
+            'I,3,50100517307813,27917,Prajapati Sandipkumar Maganbhai,,,,,,,,SANDIPKUMAR,HINDALCOSALSEP26,HINDALCOSALSEP26,HINDALCOSALSEP26,,,,,,,05/10/2026,,HDFC0004819,HDFC BANK,,admin@srympex.com',
         ], $lines);
         foreach ($lines as $line) {
             $this->assertSame(27, substr_count($line, ','));
@@ -112,6 +112,24 @@ class BankTransferTest extends TestCase
         $response = $this->get(route('payroll.bank.download', [BankPayment::sole(), 'xlsx']))->assertOk();
         $path = $response->baseResponse->getFile()->getPathname();
 
+        // Every part of the file is well-formed XML (Excel refuses a damaged file), and it is the firm's own layout.
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = $zip->getNameIndex($i);
+            if (str_ends_with($name, '.xml') || str_ends_with($name, '.rels')) {
+                $this->assertTrue((new \DOMDocument)->loadXML($zip->getFromName($name)), "$name is not well-formed");
+            }
+        }
+        $template = new \ZipArchive;
+        $template->open(resource_path('templates/hdfc-bank-file.xlsx'));
+        $this->assertSame($template->getFromName('xl/styles.xml'), $zip->getFromName('xl/styles.xml'));
+        $this->assertStringContainsString('<c r="C6" s="29" t="inlineStr"><is><t xml:space="preserve">03440100077703</t>', $zip->getFromName('xl/worksheets/sheet1.xml'));
+        $this->assertStringContainsString('Target="mailto:ss1767@example.com"', $zip->getFromName('xl/worksheets/_rels/sheet1.xml.rels'));
+        $this->assertStringContainsString("<sheet name=\"05-10-2026\"", $zip->getFromName('xl/workbook.xml'));
+        $zip->close();
+        $template->close();
+
         $reader = new Reader;
         $reader->open($path);
         $rows = [];
@@ -127,7 +145,7 @@ class BankTransferTest extends TestCase
         $this->assertSame('Mandatory', $rows[3][0]);
         $this->assertSame('03440100077703', $rows[5][2]); // text, leading zero kept
         $this->assertEqualsWithDelta(19315.05, $rows[5][3], 0.0001);
-        $this->assertStringStartsWith('=A6&","&B6&","&C6&","&TEXT(D6,"0.00")', (string) $rows[5][28]);
+        $this->assertStringStartsWith('=A6&","&B6&","&C6&","&D6&","&E6', (string) $rows[5][28]);
         $this->assertCount(6, $rows); // 5 guide rows and the one payment, no empty rows
     }
 
