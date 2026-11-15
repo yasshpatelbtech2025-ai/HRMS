@@ -1,0 +1,111 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\Position;
+use App\Models\User;
+use App\Support\Letters;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class LettersTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Employee $employee;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAs(User::factory()->create());
+
+        $company = Company::factory()->create(['establishment_name' => 'Thermax Dahej - TOESL', 'city' => 'Dahej']);
+        $this->employee = Employee::factory()->create([
+            'company_id' => $company->id, 'first_name' => 'Himanshu', 'last_name' => 'Mistry', 'gender' => 'male',
+            'date_of_joining' => '2026-06-16', 'aadhar_card_no' => '961192784731', 'uan_code' => '101255088576',
+            'position_id' => Position::create(['company_id' => $company->id, 'name' => 'Second Class Boiler Operator', 'details' => '', 'is_active' => true])->id,
+        ]);
+        $this->employee->addresses()->create(['type' => 'present', 'address_line_1' => '1756, Vejalpur, Nizamwadi', 'city' => 'Bharuch', 'state' => 'Gujarat']);
+        $this->employee->familyMembers()->create(['relation' => 'father', 'full_name' => 'Mistry Hasmukhbhai']);
+        foreach (['basic' => 13585, 'hra' => 5434, 'allowance' => 7811, 'bonus_amount' => 6132] as $element => $monthly) {
+            $this->employee->salaryElements()->create(['element' => $element, 'monthly' => $monthly, 'yearly' => $monthly * 12]);
+        }
+    }
+
+    public function test_letters_tab_fills_in_the_employee(): void
+    {
+        $this->get(route('employees.letters'))->assertOk()->assertSee('Letters')->assertSee('Choose an employee');
+
+        $this->get(route('employees.letters', ['employee' => $this->employee->uuid, 'letter' => 'appointment']))
+            ->assertOk()
+            ->assertSee('Himanshu Mistry')
+            ->assertSee('S/o Mistry Hasmukhbhai')
+            ->assertSee('Thermax Dahej')
+            ->assertSee('Second Class Boiler Operator')
+            ->assertSee('value="31132"', false) // 32962 gross − 1630 PF − 200 PT
+            ->assertSee('ગુજરાતી (Gujarati)')
+            ->assertSee('हिंदी (Hindi)');
+
+        // A letter with only English has no language choice to make.
+        $this->get(route('employees.letters', ['employee' => $this->employee->uuid, 'letter' => 'warning']))
+            ->assertOk()->assertSee('What happened')->assertSee('class="hidden"', false);
+    }
+
+    public function test_every_letter_prints_in_each_of_its_languages(): void
+    {
+        foreach (Letters::LETTERS as $letter => $definition) {
+            foreach ($definition['languages'] as $language) {
+                $values = Letters::defaults($this->employee, $letter);
+                $values['relieved_on'] = '2026-10-31';
+                $this->post(route('employees.letters.print'), ['letter' => $letter, 'language' => $language, 'employee' => $this->employee->uuid, 'v' => $values, 'letterhead' => 1])
+                    ->assertOk()->assertSee($values['name']);
+            }
+        }
+    }
+
+    public function test_appointment_letter_in_english_gujarati_and_hindi(): void
+    {
+        $values = Letters::defaults($this->employee, 'appointment');
+        $post = fn ($language) => $this->post(route('employees.letters.print'), ['letter' => 'appointment', 'language' => $language, 'employee' => $this->employee->uuid, 'v' => $values]);
+
+        $post('en')->assertOk()
+            ->assertSee('LETTER OF EMPLOYMENT')
+            ->assertSee('on or before 16th June 2026')
+            ->assertSee('Rs. 31132/- (Rupees Thirty One Thousand One Hundred Thirty Two Only)', false)
+            ->assertSee('Thermax Dahej')
+            ->assertSee('ANNEXURE-A')
+            ->assertSee('32,962')
+            ->assertSee('1,630')
+            ->assertSee('101255088576');
+
+        $post('gu')->assertOk()->assertSee('રોજગાર પત્ર')->assertSee('એકત્રીસ હજાર એક સો બત્રીસ માત્ર')->assertSee('16/06/2026');
+        $post('hi')->assertOk()->assertSee('रोजगार पत्र')->assertSee('इकतीस हजार एक सौ बत्तीस मात्र');
+
+        // Hindi is not offered for the retainer employment letter.
+        $this->post(route('employees.letters.print'), ['letter' => 'employment', 'language' => 'hi', 'employee' => $this->employee->uuid, 'v' => []])
+            ->assertSessionHasErrors('language');
+    }
+
+    public function test_warning_and_relieving_letters_use_what_was_typed(): void
+    {
+        $this->post(route('employees.letters.print'), ['letter' => 'warning', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => [
+            'place' => 'Bharuch', 'date' => '2024-06-20', 'title' => 'Mr.', 'name' => 'Jaydeep Patel', 'subject' => 'Warning Letter for Misconduct',
+            'incident' => 'engaged in a physical spat with a worker', 'incident_date' => '2024-06-19',
+        ]])->assertOk()->assertSee('The complaint alleges that you have engaged in a physical spat with a worker on 19-June-2024.', false);
+
+        $this->post(route('employees.letters.print'), ['letter' => 'relieving', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => [
+            'date' => '2025-12-17', 'title' => 'Mr.', 'name' => 'Balvant Gohil', 'relieved_on' => '2025-11-30', 'settled' => 0,
+        ]])->assertOk()->assertSee('with effect from closing office hours of 30th November, 2025')->assertDontSee('full and final settlement');
+    }
+
+    public function test_amounts_in_words(): void
+    {
+        $this->assertSame('Fourteen Thousand Five Hundred Eighty Five Only', Letters::words(14585));
+        $this->assertSame('One Lakh Two Thousand Only', Letters::words(102000));
+        $this->assertSame('ત્રેવીસ હજાર પાંચ સો પંચાસી માત્ર', Letters::words(23585, 'gu'));
+        $this->assertSame('तेईस हजार पांच सौ पचासी मात्र', Letters::words(23585, 'hi'));
+        $this->assertSame('ત્રીસ હજાર માત્ર', Letters::words(30000, 'gu'));
+    }
+}

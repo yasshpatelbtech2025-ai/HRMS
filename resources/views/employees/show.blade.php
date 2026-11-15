@@ -33,6 +33,7 @@
                 <a href="{{ route('employees.edit', $e) }}" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-white shadow-hairline hover:bg-primary-hover"><x-icon name="pencil" class="size-4" /> {{ __('Edit') }}</a>
                 <button type="button" onclick="window.print()" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Print') }}</button>
                 <a href="{{ route('employees.pf-form-11', $e) }}" target="_blank" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('PF Form 11') }}</a>
+                <a href="{{ route('employees.letters', ['employee' => $e->uuid]) }}" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Letters') }}</a>
             </div>
         </div>
 

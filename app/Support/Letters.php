@@ -1,0 +1,316 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\Gender;
+use App\Models\Employee;
+use App\Models\Firm;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Employee › Letters: the firm's own letters (appointment, offer, increment, warning,
+ * experience, relieving), filled in from an employee's record. Every field can be
+ * changed before printing; nothing is saved. A letter in more than one language
+ * keeps the English one first, with the others offered as a choice.
+ *
+ * Templates: resources/views/employees/letters/{letter}-{language}.blade.php
+ */
+class Letters
+{
+    public const LANGUAGES = ['en' => 'English', 'gu' => 'ગુજરાતી (Gujarati)', 'hi' => 'हिंदी (Hindi)'];
+
+    /** Field types: text, textarea, date, number, select (options), check. */
+    public const LETTERS = [
+        'appointment' => [
+            'title' => 'Appointment letter',
+            'hint' => 'Full terms of employment, with the salary structure (Annexure-A) if you want it.',
+            'languages' => ['en', 'gu', 'hi'],
+            'fields' => ['date', 'lin', 'title', 'name', 'relation', 'address', 'aadhaar', 'designation', 'work_location', 'joining_date', 'salary', 'salary_words', 'annexure'],
+        ],
+        'offer' => [
+            'title' => 'Offer letter (one page)',
+            'hint' => 'Short offer with the monthly take-home pay.',
+            'languages' => ['en'],
+            'fields' => ['date', 'name', 'address', 'designation', 'joining_date', 'salary', 'work_location'],
+        ],
+        'employment' => [
+            'title' => 'Employment letter (retainer)',
+            'hint' => 'One-page letter on retainer-ship basis, pay per payroll cycle including bonus.',
+            'languages' => ['en', 'gu'],
+            'fields' => ['date', 'name', 'address', 'designation', 'joining_date', 'salary', 'salary_words', 'work_location', 'notice_days'],
+        ],
+        'increment' => [
+            'title' => 'Increment letter',
+            'hint' => 'New take-home pay and the date it starts.',
+            'languages' => ['en'],
+            'fields' => ['date', 'name', 'designation', 'effective_from', 'salary', 'salary_words'],
+        ],
+        'warning' => [
+            'title' => 'Warning letter',
+            'hint' => 'Formal warning for misconduct reported by the client.',
+            'languages' => ['en'],
+            'fields' => ['place', 'date', 'title', 'name', 'subject', 'incident', 'incident_date'],
+        ],
+        'experience' => [
+            'title' => 'Experience letter',
+            'hint' => 'To whomsoever it may concern: joining date, site, designation and relieving date.',
+            'languages' => ['en'],
+            'fields' => ['date', 'title', 'name', 'pronoun', 'joining_date', 'work_location', 'designation', 'relieved_on'],
+        ],
+        'relieving' => [
+            'title' => 'Relieving letter',
+            'hint' => 'Resignation accepted, relieved from the given date.',
+            'languages' => ['en'],
+            'fields' => ['date', 'title', 'name', 'relieved_on', 'settled'],
+        ],
+    ];
+
+    /** [label, type, hint, options] for each field. */
+    public static function field(string $key): array
+    {
+        return match ($key) {
+            'date' => ['Letter date', 'date', null],
+            'lin' => ['LIN (Labour Identification Number)', 'text', null],
+            'title' => ['Mr. / Ms.', 'select', null, ['Mr.' => 'Mr.', 'Ms.' => 'Ms.', 'Mrs.' => 'Mrs.']],
+            'name' => ['Name', 'text', 'For a Gujarati or Hindi letter you can type the name in that script.'],
+            'relation' => ['Father / husband line', 'text', 'Printed under the name, e.g. "S/o Mistry Hasmukhbhai". Leave empty to leave it out.'],
+            'address' => ['Address', 'textarea', null],
+            'aadhaar' => ['Aadhar No', 'text', null],
+            'designation' => ['Designation', 'text', null],
+            'work_location' => ['Work location (client site)', 'text', 'e.g. "Thermax Limited, Dahej".'],
+            'joining_date' => ['Joining date', 'date', null],
+            'salary' => ['Salary (take-home, Rs.)', 'number', null],
+            'salary_words' => ['Salary in words', 'text', 'Filled in from the salary when left empty.'],
+            'annexure' => ['Attach the salary structure (Annexure-A)', 'check', null],
+            'notice_days' => ['Notice period (days)', 'number', null],
+            'effective_from' => ['New salary starts from', 'date', null],
+            'place' => ['Place', 'text', null],
+            'subject' => ['Subject', 'text', null],
+            'incident' => ['What happened', 'textarea', 'Completes the sentence "The complaint alleges that you have …".'],
+            'incident_date' => ['Date it happened', 'date', null],
+            'pronoun' => ['He / She', 'select', null, ['he' => 'He / his', 'she' => 'She / her']],
+            'relieved_on' => ['Relieved on (last working day)', 'date', null],
+            'settled' => ['Full and final settlement is cleared', 'check', null],
+        };
+    }
+
+    /** The salary structure lines (Annexure-A), monthly amounts. */
+    public const ANNEXURE = [
+        'category' => 'Category',
+        'uan' => 'UAN',
+        'basic_da' => 'Basic + DA',
+        'hra' => 'HRA',
+        'other_allowance' => 'Other allowance',
+        'bonus' => 'Bonus',
+        'pf' => 'Employee PF Contribution (12%)',
+        'pt' => 'Professional Tax',
+        'esic' => 'ESIC',
+    ];
+
+    public const EARNINGS = ['basic_da', 'hra', 'other_allowance', 'bonus'];
+
+    public const DEDUCTIONS = ['pf', 'pt', 'esic'];
+
+    public static function exists(string $letter, string $language = 'en'): bool
+    {
+        return in_array($language, self::LETTERS[$letter]['languages'] ?? [], true);
+    }
+
+    /** What the letter starts with for this employee. */
+    public static function defaults(Employee $employee, string $letter): array
+    {
+        $employee->loadMissing(['company', 'position', 'addresses', 'familyMembers', 'salaryElements']);
+        $female = $employee->gender === Gender::Female;
+        $father = $employee->familyMembers->firstWhere('relation', 'father')?->full_name;
+        $husband = $employee->familyMembers->firstWhere('relation', 'husband')?->full_name;
+        $address = $employee->address('present') ?? $employee->address('permanent');
+        $structure = self::structure($employee);
+
+        $values = [
+            'date' => today()->format('Y-m-d'),
+            'lin' => config('letters.lin'),
+            'title' => $female ? 'Ms.' : 'Mr.',
+            'name' => $employee->full_name,
+            'relation' => $husband ? "W/o {$husband}" : ($father ? ($female ? 'D/o ' : 'S/o ').$father : ''),
+            'address' => $address ? collect([$address->address_line_1, $address->address_line_2, $address->village, $address->city, $address->taluka, $address->district, $address->state])->filter()->unique()->implode(",\n") : '',
+            'aadhaar' => (string) $employee->aadhar_card_no,
+            'designation' => (string) $employee->position?->name,
+            'work_location' => self::site($employee),
+            'joining_date' => $employee->date_of_joining?->format('Y-m-d'),
+            'salary' => $structure['net'] ?: null,
+            'salary_words' => '',
+            'annexure' => $structure['net'] > 0,
+            'notice_days' => $letter === 'employment' ? 15 : 30,
+            'effective_from' => today()->startOfMonth()->format('Y-m-d'),
+            'place' => $employee->company?->city ?: $employee->company?->district ?: 'Bharuch',
+            'subject' => 'Warning Letter for Misconduct',
+            'incident' => 'engaged in a physical spat with a worker',
+            'incident_date' => today()->subDay()->format('Y-m-d'),
+            'pronoun' => $female ? 'she' : 'he',
+            'relieved_on' => $employee->separation_date?->format('Y-m-d'),
+            'settled' => true,
+        ];
+
+        return array_intersect_key($values, array_flip(self::LETTERS[$letter]['fields'])) + ($letter === 'appointment' ? $structure['lines'] : []);
+    }
+
+    /**
+     * Annexure-A from the employee's salary elements: Basic + DA, HRA, other gross
+     * allowances and bonus; PF at 12% of Basic + DA, Gujarat professional tax and
+     * ESIC (0.75% up to Rs. 21,000 gross) as a starting point to check.
+     */
+    public static function structure(Employee $employee): array
+    {
+        $elements = $employee->salaryElements->mapWithKeys(fn ($e) => [$e->element => (float) $e->monthly]);
+        $basicDa = ($elements['basic'] ?? 0) + ($elements['da'] ?? 0);
+        $hra = $elements['hra'] ?? 0;
+        $other = collect(config('employee.gross_salary_elements'))->reject(fn ($e) => in_array($e, ['basic', 'da', 'hra'], true))->sum(fn ($e) => $elements[$e] ?? 0);
+        $bonus = ($elements['bonus_amount'] ?? 0) + ($elements['basic'] ?? 0) * ($elements['bonus'] ?? 0) / 100;
+        $gross = $basicDa + $hra + $other;
+        $pf = round($basicDa * 0.12);
+        $pt = $gross >= 12000 ? 200 : 0;
+        $esic = $gross > 0 && $gross <= 21000 ? ceil($gross * 0.0075) : 0;
+        $lines = [
+            'category' => '', 'uan' => (string) $employee->uan_code,
+            'basic_da' => round($basicDa), 'hra' => round($hra), 'other_allowance' => round($other), 'bonus' => round($bonus),
+            'pf' => $pf, 'pt' => $pt, 'esic' => $esic,
+        ];
+
+        return ['lines' => $lines, 'net' => $gross > 0 ? self::net($lines) : 0];
+    }
+
+    public static function gross(array $lines): float
+    {
+        return array_sum(array_map(fn ($k) => (float) ($lines[$k] ?? 0), self::EARNINGS));
+    }
+
+    public static function deductions(array $lines): float
+    {
+        return array_sum(array_map(fn ($k) => (float) ($lines[$k] ?? 0), self::DEDUCTIONS));
+    }
+
+    public static function net(array $lines): float
+    {
+        return self::gross($lines) - self::deductions($lines);
+    }
+
+    /** "Thermax Dahej - TOESL" → "Thermax Dahej": the client site without the contract tag. */
+    public static function site(Employee $employee): string
+    {
+        $name = trim(preg_replace('/\s+-\s+[A-Z]{2,6}$/', '', (string) $employee->company?->establishment_name));
+        $city = $employee->company?->city;
+
+        return $city && ! str_contains(strtolower($name), strtolower($city)) ? "{$name}, {$city}" : $name;
+    }
+
+    /** Dates as the letters write them. */
+    public static function date(?string $value, string $style = 'long'): string
+    {
+        if (! $value) {
+            return '';
+        }
+        $date = CarbonImmutable::parse($value);
+
+        return match ($style) {
+            'ordinal' => $date->format('jS F, Y'),      // 29th November, 2025
+            'ordinal-short' => $date->format('jS F Y'), // 16th June 2026
+            'numeric' => $date->format('d/m/Y'),        // 18/06/2026
+            default => $date->format('d F Y'),          // 11 June 2026
+        };
+    }
+
+    public static function money(float|int|string|null $amount): string
+    {
+        $amount = (int) round((float) $amount);
+        $digits = (string) abs($amount);
+        // Indian grouping: 12,34,567
+        $last3 = substr($digits, -3);
+        $rest = substr($digits, 0, -3);
+        $grouped = $rest === '' ? $last3 : preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest).','.$last3;
+
+        return ($amount < 0 ? '-' : '').$grouped;
+    }
+
+    /** Rupees in words, Indian system (crore, lakh, thousand, hundred), in the letter's language. */
+    public static function words(float|int|string|null $amount, string $language = 'en'): string
+    {
+        $n = (int) round((float) $amount);
+        if ($n <= 0) {
+            return '';
+        }
+        $units = self::UNITS[$language];
+        $parts = [];
+        foreach ([[10000000, 'crore'], [100000, 'lakh'], [1000, 'thousand'], [100, 'hundred']] as [$size, $name]) {
+            if ($n >= $size) {
+                $parts[] = self::upTo99(intdiv($n, $size), $language).' '.$units[$name];
+                $n %= $size;
+            }
+        }
+        if ($n > 0) {
+            $parts[] = self::upTo99($n, $language);
+        }
+
+        return implode(' ', $parts).' '.$units['only'];
+    }
+
+    private static function upTo99(int $n, string $language): string
+    {
+        if ($n > 99) { // more than 99 crore
+            return self::words($n, $language);
+        }
+        if ($language !== 'en') {
+            return self::NUMBERS[$language][$n];
+        }
+        $ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+        $tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+        return $n < 20 ? $ones[$n] : trim($tens[intdiv($n, 10)].' '.$ones[$n % 10]);
+    }
+
+    private const UNITS = [
+        'en' => ['crore' => 'Crore', 'lakh' => 'Lakh', 'thousand' => 'Thousand', 'hundred' => 'Hundred', 'only' => 'Only'],
+        'gu' => ['crore' => 'કરોડ', 'lakh' => 'લાખ', 'thousand' => 'હજાર', 'hundred' => 'સો', 'only' => 'માત્ર'],
+        'hi' => ['crore' => 'करोड़', 'lakh' => 'लाख', 'thousand' => 'हजार', 'hundred' => 'सौ', 'only' => 'मात्र'],
+    ];
+
+    private const NUMBERS = [
+        'gu' => ['', 'એક', 'બે', 'ત્રણ', 'ચાર', 'પાંચ', 'છ', 'સાત', 'આઠ', 'નવ', 'દસ',
+            'અગિયાર', 'બાર', 'તેર', 'ચૌદ', 'પંદર', 'સોળ', 'સત્તર', 'અઢાર', 'ઓગણીસ', 'વીસ',
+            'એકવીસ', 'બાવીસ', 'ત્રેવીસ', 'ચોવીસ', 'પચ્ચીસ', 'છવ્વીસ', 'સત્તાવીસ', 'અઠ્ઠાવીસ', 'ઓગણત્રીસ', 'ત્રીસ',
+            'એકત્રીસ', 'બત્રીસ', 'તેત્રીસ', 'ચોત્રીસ', 'પાંત્રીસ', 'છત્રીસ', 'સાડત્રીસ', 'આડત્રીસ', 'ઓગણચાલીસ', 'ચાલીસ',
+            'એકતાલીસ', 'બેતાલીસ', 'તેતાલીસ', 'ચુંમાલીસ', 'પિસ્તાલીસ', 'છેતાલીસ', 'સુડતાલીસ', 'અડતાલીસ', 'ઓગણપચાસ', 'પચાસ',
+            'એકાવન', 'બાવન', 'ત્રેપન', 'ચોપન', 'પંચાવન', 'છપ્પન', 'સત્તાવન', 'અઠ્ઠાવન', 'ઓગણસાઠ', 'સાઠ',
+            'એકસઠ', 'બાસઠ', 'ત્રેસઠ', 'ચોસઠ', 'પાંસઠ', 'છાસઠ', 'સડસઠ', 'અડસઠ', 'ઓગણસિત્તેર', 'સિત્તેર',
+            'એકોતેર', 'બોતેર', 'તોતેર', 'ચુમોતેર', 'પંચોતેર', 'છોતેર', 'સિત્યોતેર', 'ઇઠ્યોતેર', 'ઓગણએંસી', 'એંસી',
+            'એક્યાસી', 'બ્યાસી', 'ત્યાસી', 'ચોર્યાસી', 'પંચાસી', 'છ્યાસી', 'સિત્યાસી', 'ઇઠ્યાસી', 'નેવ્યાસી', 'નેવું',
+            'એકાણું', 'બાણું', 'ત્રાણું', 'ચોરાણું', 'પંચાણું', 'છન્નું', 'સત્તાણું', 'અઠ્ઠાણું', 'નવ્વાણું'],
+        'hi' => ['', 'एक', 'दो', 'तीन', 'चार', 'पांच', 'छह', 'सात', 'आठ', 'नौ', 'दस',
+            'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस', 'बीस',
+            'इक्कीस', 'बाईस', 'तेईस', 'चौबीस', 'पच्चीस', 'छब्बीस', 'सत्ताईस', 'अट्ठाईस', 'उनतीस', 'तीस',
+            'इकतीस', 'बत्तीस', 'तैंतीस', 'चौंतीस', 'पैंतीस', 'छत्तीस', 'सैंतीस', 'अड़तीस', 'उनतालीस', 'चालीस',
+            'इकतालीस', 'बयालीस', 'तैंतालीस', 'चवालीस', 'पैंतालीस', 'छियालीस', 'सैंतालीस', 'अड़तालीस', 'उनचास', 'पचास',
+            'इक्यावन', 'बावन', 'तिरपन', 'चौवन', 'पचपन', 'छप्पन', 'सत्तावन', 'अट्ठावन', 'उनसठ', 'साठ',
+            'इकसठ', 'बासठ', 'तिरसठ', 'चौंसठ', 'पैंसठ', 'छियासठ', 'सड़सठ', 'अड़सठ', 'उनहत्तर', 'सत्तर',
+            'इकहत्तर', 'बहत्तर', 'तिहत्तर', 'चौहत्तर', 'पचहत्तर', 'छिहत्तर', 'सतहत्तर', 'अठहत्तर', 'उन्यासी', 'अस्सी',
+            'इक्यासी', 'बयासी', 'तिरासी', 'चौरासी', 'पचासी', 'छियासी', 'सत्तासी', 'अट्ठासी', 'नवासी', 'नब्बे',
+            'इक्यानवे', 'बानवे', 'तिरानवे', 'चौरानवे', 'पचानवे', 'छियानवे', 'सत्तानवे', 'अट्ठानवे', 'निन्यानवे'],
+    ];
+
+    /** The firm's logo and stamp/signature as inline images (null when not uploaded). */
+    public static function images(?Firm $firm): array
+    {
+        $disk = Storage::disk(config('filesystems.employee_files'));
+        $inline = function (?string $path) use ($disk) {
+            return $path && $disk->exists($path) ? 'data:'.($disk->mimeType($path) ?: 'image/png').';base64,'.base64_encode($disk->get($path)) : null;
+        };
+        $stamp = null;
+        foreach (['stamp_signature_path', 'signature_path', 'stamp_path'] as $column) {
+            if ($stamp = $inline($firm?->{$column})) {
+                break;
+            }
+        }
+
+        return ['logo' => $inline($firm?->logo_path), 'stamp' => $stamp];
+    }
+}

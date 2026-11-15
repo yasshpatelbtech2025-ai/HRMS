@@ -47,6 +47,7 @@ use App\Http\Controllers\PositionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SeparationController;
+use App\Http\Controllers\LetterController;
 use App\Http\Controllers\SiteAttendanceController;
 use App\Http\Controllers\SiteAuthController;
 use App\Http\Controllers\SubDepartmentController;
@@ -156,6 +157,11 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::post('/', 'store')->name('employees.separations.store');
             Route::put('{employee}', 'update')->whereUuid('employee')->name('employees.separations.update');
             Route::delete('{employee}', 'destroy')->whereUuid('employee')->name('employees.separations.destroy');
+        });
+
+        Route::controller(LetterController::class)->prefix('letters')->group(function () {
+            Route::get('/', 'index')->name('employees.letters');
+            Route::post('print', 'print')->name('employees.letters.print');
         });
 
         Route::controller(EmployeeController::class)->prefix('{employee}')->whereUuid('employee')->group(function () {

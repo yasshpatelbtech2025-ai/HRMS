@@ -39,6 +39,7 @@ return [
         'positions' => 'Positions',
         'id-cards' => 'Employee id card',
         'separations' => 'Separation employees list',
+        'letters' => 'Letters',
     ],
 
     'compliance' => [
