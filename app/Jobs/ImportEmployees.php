@@ -43,7 +43,7 @@ class ImportEmployees implements ShouldQueue
         $run = $this->run;
         $run->update(['status' => 'running']);
         $disk = Storage::disk(config('filesystems.employee_files'));
-        $local = tempnam(sys_get_temp_dir(), 'import');
+        $local = \App\Support\TempFile::path('import');
 
         // Act as the person who uploaded it: company access and the activity log apply as usual.
         $previous = Auth::hasUser() ? Auth::user() : null;

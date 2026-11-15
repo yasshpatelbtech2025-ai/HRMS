@@ -114,9 +114,9 @@ class PayslipController extends Controller
         }
 
         @set_time_limit(600);
-        $path = tempnam(sys_get_temp_dir(), 'payslips');
+        $path = \App\Support\TempFile::path('payslips', '.zip');
         $zip = new ZipArchive;
-        $zip->open($path, ZipArchive::OVERWRITE);
+        $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
         $folders = $payslips->pluck('company_id')->unique()->count() > 1;
         foreach ($payslips as $payslip) {
             $folder = $folders ? Str::slug($payslip->company->establishment_name).'/' : '';

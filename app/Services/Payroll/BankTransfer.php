@@ -296,7 +296,8 @@ class BankTransfer
     /** The firm's Excel layout: guide rows 1-5, the payments, and column AC with each upload line. */
     public function xlsx(BankPayment $payment, string $path): void
     {
-        $options = new Options;
+        // OpenSpout's own working files too: not C:\Windows\TEMP.
+        $options = new Options(tempFolder: \App\Support\TempFile::folder());
         foreach ([1 => 9.6, 2 => 13.3, 3 => 23.9, 4 => 13.1, 5 => 35.9, 13 => 18.9, 14 => 26.7, 15 => 27, 16 => 27, 23 => 11.6, 25 => 15.1, 26 => 23.4, 28 => 40.1, 29 => 120] as $col => $width) {
             $options->setColumnWidth($width, $col);
         }

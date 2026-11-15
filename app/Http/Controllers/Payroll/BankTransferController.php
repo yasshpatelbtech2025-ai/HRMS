@@ -94,7 +94,7 @@ class BankTransferController extends Controller
                 'Content-Disposition' => 'attachment; filename="'.$payment->fileName().'.txt"',
             ]);
         }
-        $path = tempnam(sys_get_temp_dir(), 'bank').'.xlsx';
+        $path = \App\Support\TempFile::path('bank', '.xlsx');
         $this->bank->xlsx($payment, $path);
 
         return response()->download($path, $payment->fileName().'.xlsx')->deleteFileAfterSend();
