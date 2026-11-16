@@ -140,11 +140,17 @@
                     @endif
 
                     <div class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4 text-sm text-ink">
-                        <label class="flex items-center gap-2">
-                            <input type="hidden" name="letterhead" value="0">
-                            <input type="checkbox" name="letterhead" value="1" checked class="rounded border-line-strong text-primary focus:ring-primary/20">
-                            {{ __('Print the logo and address at the top (untick for letterhead paper)') }}
-                        </label>
+                        <fieldset class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <legend class="sr-only">{{ __('Letterhead') }}</legend>
+                            <label class="flex items-center gap-2">
+                                <input type="radio" name="paper" value="letterhead" checked class="border-line-strong text-primary focus:ring-primary/20">
+                                {{ __('On the Srympex letterhead') }}
+                            </label>
+                            <label class="flex items-center gap-2">
+                                <input type="radio" name="paper" value="plain" class="border-line-strong text-primary focus:ring-primary/20">
+                                {{ __('Without letterhead') }}
+                            </label>
+                        </fieldset>
                         <label class="flex items-center gap-2">
                             <input type="hidden" name="stamp" value="0">
                             <input type="checkbox" name="stamp" value="1" class="rounded border-line-strong text-primary focus:ring-primary/20">

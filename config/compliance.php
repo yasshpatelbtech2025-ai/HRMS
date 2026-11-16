@@ -85,6 +85,15 @@ return [
                 'mp-form-xii' => ['title' => 'Form 12 - Wage Slip', 'view' => 'mp-form-xii'],
             ],
         ],
+        // TOESL (Thermax Onsite Energy Solutions) sites: their own wage sheet and attendance register (TOESL Wage sheet.xlsx, November 2026).
+        'toesl' => [
+            'label' => 'TOESL',
+            'title' => 'TOESL FORMS',
+            'forms' => [
+                'toesl-wages' => ['title' => 'Wages Sheet', 'view' => 'toesl-wages', 'landscape' => true, 'size' => 'xwide'],
+                'toesl-attendance' => ['title' => 'Attendance Register', 'view' => 'toesl-attendance', 'landscape' => true, 'size' => 'xwide'],
+            ],
+        ],
         'contract-labour-act' => [
             'label' => 'CONTRACT LABOUR ACT 1970',
             'title' => 'CONTRACT LABOUR (REGULATION and ABOLITION) ACT 1970',

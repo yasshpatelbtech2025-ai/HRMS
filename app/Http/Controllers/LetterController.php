@@ -21,7 +21,7 @@ class LetterController extends Controller
     public function index(Request $request): View
     {
         $letter = array_key_exists((string) $request->query('letter'), Letters::LETTERS) ? $request->query('letter') : 'appointment';
-        $language = Letters::exists($letter, (string) $request->query('language')) ? $request->query('language') : 'en';
+        $language = Letters::exists($letter, (string) $request->query('language')) ? $request->query('language') : Letters::LETTERS[$letter]['languages'][0];
 
         $companies = Company::whereHas('employees')->orderBy('establishment_name')->get(['id', 'uuid', 'establishment_name']);
         // "Others": someone not in the HRMS; every detail is typed in.
@@ -101,7 +101,8 @@ class LetterController extends Controller
             'firm' => $firm,
             'firmName' => $firm?->establishment_name ?: 'Srympex Staffing Pvt Ltd',
             'images' => Letters::images($firm),
-            'letterhead' => $request->boolean('letterhead'),
+            // On the Srympex letterhead (resources: public/images/srympex-letterhead.png), or as before: logo and address at the top.
+            'letterhead' => $request->input('paper', 'letterhead') !== 'plain',
             'stamp' => $request->boolean('stamp'),
         ]);
     }

@@ -52,9 +52,21 @@
         .blank span.fill:empty { min-width: 45mm; }
         p.blank-lines { min-height: 4.4em; margin: 0; }
         .bar .tip { margin-right: auto; align-self: center; font-size: 13px; color: #555; }
+        .bar label.toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; background: #fff; border: 1px solid #c7c7c7; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+        /* The Srympex letterhead: logo at the top, addresses at the foot, on every page. Off: the logo and address heading instead. */
+        .lh-flow { border-collapse: collapse; margin: 0 auto; }
+        .lh-flow > * > tr > td { padding: 0; }
+        .lh-top, .lh-bottom, .lh-img { display: none; }
+        body.lh .plain-only { display: none; }
+        body.lh .page { font-size: 10.5pt; line-height: 1.36; background: url('{{ asset('images/srympex-letterhead.png') }}') top center / 210mm 297mm repeat-y; padding-top: 40mm; padding-bottom: 43mm; }
         @page { size: A4 portrait; margin: 0; }
         @media print {
             body { background: #fff; }
+            body.lh .lh-img { display: block; position: fixed; top: 0; left: 0; width: 210mm; height: 297mm; z-index: 0; }
+            body.lh .lh-flow { position: relative; z-index: 1; }
+            body.lh .lh-top { display: block; height: 40mm; }
+            body.lh .lh-bottom { display: block; height: 43mm; }
+            body.lh .page { background: none; padding-top: 0; padding-bottom: 0; min-height: 0; }
             .bar { display: none; }
             .fill { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; }
             /* Places left empty print as lines to write on. */
@@ -65,9 +77,10 @@
         }
     </style>
 </head>
-<body @class(['blank' => $blank])>
+<body @class(['blank' => $blank, 'lh' => $letterhead])>
     <div class="bar">
         <span class="tip">{{ __('Click any highlighted text to change it, then print. The highlight does not print.') }}</span>
+        <label class="toggle"><input type="checkbox" @checked($letterhead) onchange="document.body.classList.toggle('lh', this.checked)"> {{ __('Letterhead') }}</label>
         <button type="button" onclick="window.close()">{{ __('Close') }}</button>
         <button type="button" class="primary" onclick="window.print()">{{ __('Print') }}</button>
     </div>
@@ -78,10 +91,16 @@
         };
         // A filled-in value the user can change on the page before printing; the same key changes together.
         $fill = fn ($text, ?string $key = null) => new \Illuminate\Support\HtmlString('<span class="fill" contenteditable="true" spellcheck="false"'.($key ? ' data-key="'.e($key).'"' : '').'>'.e((string) $text).'</span>');
-        $head = view('employees.letters._head', ['letterhead' => $letterhead, 'logo' => $images['logo'], 'firmName' => $firmName, 'address' => $address]);
+        // The heading without the letterhead (hidden while the letterhead is on; switched on the page).
+        $head = '<div class="plain-only">'.view('employees.letters._head', ['letterhead' => true, 'logo' => $images['logo'], 'firmName' => $firmName, 'address' => $address]).'</div>';
     @endphp
 
-    @include("employees.letters.{$letter}-{$language}")
+    <img class="lh-img" src="{{ asset('images/srympex-letterhead.png') }}" alt="">
+    <table class="lh-flow">
+        <thead><tr><td><div class="lh-top"></div></td></tr></thead>
+        <tbody><tr><td>@include("employees.letters.{$letter}-{$language}")</td></tr></tbody>
+        <tfoot><tr><td><div class="lh-bottom"></div></td></tr></tfoot>
+    </table>
     <script>
         // Typing in a value updates the same value elsewhere in the letter (the name in the address and in "Dear …").
         document.addEventListener('input', (e) => {

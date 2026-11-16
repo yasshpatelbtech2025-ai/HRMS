@@ -56,7 +56,7 @@ class ComplianceForms
         ];
 
         // The Gujarat and MP sets (config compliance.acts, state forms).
-        if (str_starts_with($view, 'gj-') || str_starts_with($view, 'mp-') || str_starts_with($view, 'lc-')) {
+        if (str_starts_with($view, 'gj-') || str_starts_with($view, 'mp-') || str_starts_with($view, 'lc-') || str_starts_with($view, 'toesl-')) {
             return $base + $this->state($view, $company, $request);
         }
 

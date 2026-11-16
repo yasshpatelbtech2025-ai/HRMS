@@ -110,7 +110,7 @@ class LettersTest extends TestCase
             foreach ($definition['languages'] as $language) {
                 $this->post(route('employees.letters.print'), ['others' => 1, 'letter' => $letter, 'language' => $language, 'v' => ['annexure' => 1]])
                     ->assertOk()
-                    ->assertSee('<body class="blank">', false)
+                    ->assertSee('<body class="blank lh">', false)
                     ->assertDontSee('Himanshu')
                     ->assertDontSee('data-key="salary">0<', false);
             }
@@ -135,5 +135,30 @@ class LettersTest extends TestCase
         $this->assertSame('ત્રેવીસ હજાર પાંચ સો પંચાસી માત્ર', Letters::words(23585, 'gu'));
         $this->assertSame('तेईस हजार पांच सौ पचासी मात्र', Letters::words(23585, 'hi'));
         $this->assertSame('ત્રીસ હજાર માત્ર', Letters::words(30000, 'gu'));
+    }
+
+    public function test_letters_print_on_the_letterhead_or_without_it(): void
+    {
+        $values = Letters::defaults($this->employee, 'offer');
+        $this->post(route('employees.letters.print'), ['letter' => 'offer', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => $values])
+            ->assertOk()->assertSee('<body class="lh">', false)->assertSee('images/srympex-letterhead.png')->assertSee('Letterhead');
+        $this->post(route('employees.letters.print'), ['letter' => 'offer', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => $values, 'paper' => 'plain'])
+            ->assertOk()->assertSee('<body class="">', false)->assertSee('class="plain-only"', false);
+    }
+
+    public function test_transfer_letters_and_the_hindi_one_page_letter(): void
+    {
+        $this->employee->update(['phone' => '9408069439']);
+        $values = ['transfer_to' => 'Gopin, Kamrej', 'transfer_from' => '2026-09-01', 'designation' => 'Safety Officer', 'salary' => 35000] + Letters::defaults($this->employee, 'transfer');
+        $this->post(route('employees.letters.print'), ['letter' => 'transfer', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => $values])
+            ->assertOk()->assertSeeText('with effect from 01 September 2026, you are hereby transferred to Gopin, Kamrej, and your designation will be Safety Officer.')
+            ->assertSeeText('Rs. 35,000/- (Rupees Thirty Five Thousand Only) per month')->assertSee('9408069439')->assertSee('Employee Acknowledgement');
+        $this->post(route('employees.letters.print'), ['letter' => 'transfer-same', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => Letters::defaults($this->employee, 'transfer-same')])
+            ->assertOk()->assertSeeText('Your existing monthly take-home remuneration shall remain unchanged')->assertDontSeeText('Rupees');
+
+        // Hindi only: the letter opens in Hindi.
+        $this->get(route('employees.letters', ['employee' => $this->employee->uuid, 'letter' => 'appointment-short', 'language' => 'en']))->assertOk()->assertSee('value="hi"', false);
+        $this->post(route('employees.letters.print'), ['letter' => 'appointment-short', 'language' => 'hi', 'employee' => $this->employee->uuid, 'v' => ['daily_wage' => 1231] + Letters::defaults($this->employee, 'appointment-short')])
+            ->assertOk()->assertSee('नियुक्ति पत्र')->assertSee('1231')->assertSee('16/06/2026')->assertSee('स्वीकृति');
     }
 }

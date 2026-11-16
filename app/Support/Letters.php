@@ -40,6 +40,24 @@ class Letters
             'languages' => ['en', 'gu'],
             'fields' => ['date', 'name', 'address', 'designation', 'joining_date', 'salary', 'salary_words', 'work_location', 'notice_days'],
         ],
+        'appointment-short' => [
+            'title' => 'Appointment letter (one page)',
+            'hint' => 'Short appointment letter with the gross wage per day, with the acceptance at the foot.',
+            'languages' => ['hi'],
+            'fields' => ['date', 'title', 'name', 'address', 'application_date', 'interview_date', 'designation', 'joining_date', 'work_location', 'daily_wage'],
+        ],
+        'transfer' => [
+            'title' => 'Transfer letter (salary revised)',
+            'hint' => 'Transfer to another site with a new take-home pay, with the employee\x27s acknowledgement.',
+            'languages' => ['en'],
+            'fields' => ['date', 'title', 'name', 'address', 'mobile', 'transfer_from', 'transfer_to', 'designation', 'salary', 'salary_words'],
+        ],
+        'transfer-same' => [
+            'title' => 'Transfer letter (salary unchanged)',
+            'hint' => 'Transfer to another site on the same pay, with the employee\x27s acknowledgement.',
+            'languages' => ['en'],
+            'fields' => ['date', 'title', 'name', 'address', 'mobile', 'transfer_from', 'transfer_to', 'designation'],
+        ],
         'increment' => [
             'title' => 'Increment letter',
             'hint' => 'New take-home pay and the date it starts.',
@@ -92,6 +110,12 @@ class Letters
             'pronoun' => ['He / She', 'select', null, ['he' => 'He / his', 'she' => 'She / her']],
             'relieved_on' => ['Relieved on (last working day)', 'date', null],
             'settled' => ['Full and final settlement is cleared', 'check', null],
+            'mobile' => ['Mobile number', 'text', 'Printed under the address. Leave empty to leave it out.'],
+            'transfer_from' => ['Transfer with effect from', 'date', null],
+            'transfer_to' => ['Transferred to (site and place)', 'text', 'e.g. "Gopin, Kamrej".'],
+            'application_date' => ['Date of the application', 'date', null],
+            'interview_date' => ['Date of the interview', 'date', null],
+            'daily_wage' => ['Gross wage per day (Rs.)', 'number', null],
         };
     }
 
@@ -150,6 +174,12 @@ class Letters
             'pronoun' => $female ? 'she' : 'he',
             'relieved_on' => $employee->separation_date?->format('Y-m-d'),
             'settled' => true,
+            'mobile' => (string) $employee->phone,
+            'transfer_from' => today()->addMonthNoOverflow()->startOfMonth()->format('Y-m-d'),
+            'transfer_to' => '',
+            'application_date' => $employee->date_of_joining?->subDays(7)->format('Y-m-d'),
+            'interview_date' => $employee->date_of_joining?->subDays(5)->format('Y-m-d'),
+            'daily_wage' => (float) $employee->daily_rate > 0 ? round((float) $employee->daily_rate) : (self::gross($structure['lines']) > 0 ? round(self::gross($structure['lines']) / 26) : null),
         ];
 
         return array_intersect_key($values, array_flip(self::LETTERS[$letter]['fields'])) + ($letter === 'appointment' ? $structure['lines'] : []);
