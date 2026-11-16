@@ -42,13 +42,14 @@ class PageAccessTest extends TestCase
         $this->assertTrue($this->admin->fresh()->isAdmin() && ! $this->admin->fresh()->isDirector());
     }
 
-    public function test_one_director_and_the_director_keeps_their_role(): void
+    public function test_two_directors_and_the_director_keeps_their_role(): void
     {
+        User::factory()->create()->forceFill(['role' => 'director'])->save();
         $this->actingAs($this->director);
         $this->post(route('company.user-access.store'), [
             'name' => 'Second', 'email' => 'second@example.com', 'password' => 'secret-pass-123', 'password_confirmation' => 'secret-pass-123',
             'role' => 'director', 'is_active' => '1',
-        ])->assertSessionHasErrors(['role' => 'All 1 director seat is taken. Deactivate a login first.']);
+        ])->assertSessionHasErrors(['role' => 'All 2 director seats are taken. Deactivate a login first.']);
 
         $this->put(route('company.user-access.update', $this->director), [
             'name' => $this->director->name, 'email' => $this->director->email, 'role' => 'admin', 'is_active' => '1',

@@ -14,7 +14,7 @@
 
 return [
     // Active logins allowed per role; null = no limit.
-    'seats' => ['director' => 1, 'admin' => 2, 'user' => null],
+    'seats' => ['director' => 2, 'admin' => 2, 'user' => null],
 
     // Company › User access, where the director sets what each user can open (App\Support\PageAccess).
     // Admins can open it only while there is no director, to make one.
