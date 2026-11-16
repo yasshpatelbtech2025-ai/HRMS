@@ -14,7 +14,7 @@
         'Organisation' => [['company', 'Company', 'building'], ['firm', 'Firm', 'briefcase']],
         'People' => [['attendance', 'Attendance', 'calendar'], ['employees', 'Employees', 'users']],
         'Compliance' => [['compliance', 'Compliance', 'shield'], ['documents', 'Documents', 'document']],
-        'Money' => [['payroll', 'Payroll', 'wallet'], ['invoice', 'Invoice', 'receipt'], ['finance', 'Finance', 'banknotes']],
+        'Money' => [['payroll', 'Payroll', 'wallet'], ['finance', 'Finance', 'banknotes']],
         'Insights' => [['reports', 'Reports', 'chart']],
         'Admin' => [['configs', 'Settings', 'cog']],
     ];

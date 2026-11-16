@@ -2,32 +2,27 @@
 
 namespace App\Models;
 
-use App\Services\Finance\InvoiceFormats;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-/** An invoice made on one of the clients' own formats (Finance › Invoice, config/finance_invoices.php). */
+/** A tax invoice made at Finance › Invoice (App\Services\Finance\MasterInvoice): the customer, charges and tax in values. */
 class FinanceInvoice extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['format', 'invoice_no', 'invoice_date', 'customer', 'total', 'values', 'created_by', 'updated_by'];
+    protected $fillable = ['format', 'company_id', 'invoice_no', 'invoice_date', 'customer', 'total', 'values', 'created_by', 'updated_by'];
+
+    protected $attributes = ['format' => 'master'];
 
     protected function casts(): array
     {
         return ['values' => 'array', 'invoice_date' => 'date', 'total' => 'decimal:2'];
     }
 
-    /** Its format (normalised), or null when the format is no longer in the config. */
-    public function formatSpec(): ?array
+    public function company(): BelongsTo
     {
-        return InvoiceFormats::find($this->format);
-    }
-
-    public function formatName(): string
-    {
-        return $this->formatSpec()['name'] ?? $this->format;
+        return $this->belongsTo(Company::class);
     }
 
     public function editor(): BelongsTo

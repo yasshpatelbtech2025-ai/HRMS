@@ -1,4 +1,4 @@
-{{-- Finance › Invoice: the client formats to start a new invoice from, and the invoices made so far. --}}
+{{-- Finance › Invoice: the invoices made, and a new one for any company. --}}
 <x-app-layout>
     <x-slot name="header">{{ __('Finance') }}</x-slot>
 
@@ -7,44 +7,33 @@
     @php
         $money = fn ($n) => '₹'.\App\Support\IndianNumber::format((float) $n);
         $canWrite = \App\Support\CompanyAccess::canWrite('finance.store');
+        $field = 'mt-1 block rounded-md border-gray-300 text-sm shadow-sm focus:border-primary focus:ring-primary';
     @endphp
 
-    <div class="mb-4">
-        <h2 class="text-2xl font-bold text-gray-900">{{ __('Invoice') }}</h2>
-        <p class="text-sm text-gray-500">{{ __('Each client has its own invoice format. Pick one, fill it in like the sheet, and download it as that client\'s Excel sheet. A new invoice starts from the last one made on the same format.') }}</p>
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+            <h2 class="text-2xl font-bold text-gray-900">{{ __('Invoice') }}</h2>
+            <p class="text-sm text-gray-500">{{ __('One invoice for every company: pick the company, choose each charge from the standard descriptions, add the tax, then print it (on the letterhead or not) or download it as Excel.') }}</p>
+        </div>
+        @if ($canWrite)
+            <a href="{{ route('finance.create') }}" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-white shadow-hairline hover:bg-primary-hover">
+                <x-icon name="plus" class="size-4" />{{ __('New invoice') }}
+            </a>
+        @endif
     </div>
-
-    @if ($canWrite)
-        <section class="mb-6 rounded-lg bg-white p-5 shadow-sm ring-1 ring-gray-200">
-            <h3 class="mb-3 font-semibold text-gray-900">{{ __('New invoice') }}</h3>
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                @foreach ($formats as $key => $spec)
-                    <a href="{{ route('finance.create', $key) }}" class="group flex items-center justify-between gap-3 rounded-md border border-gray-200 px-3.5 py-2.5 text-sm hover:border-primary hover:bg-gray-50">
-                        <span>
-                            <span class="font-medium text-gray-900 group-hover:text-primary">{{ $spec['name'] }}</span>
-                            @if ($spec['annexure'])
-                                <span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">{{ __('Annexure') }}</span>
-                            @endif
-                        </span>
-                        <x-icon name="plus" class="size-4 shrink-0 text-gray-400 group-hover:text-primary" />
-                    </a>
-                @endforeach
-            </div>
-        </section>
-    @endif
 
     <section class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
         <form method="GET" action="{{ route('finance.index') }}" class="flex flex-wrap items-end gap-3 border-b border-gray-200 px-4 py-3">
-            <label class="text-sm text-gray-700">{{ __('Format') }}
-                <select name="format" onchange="this.form.submit()" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm focus:border-primary focus:ring-primary">
-                    <option value="">{{ __('All formats') }}</option>
-                    @foreach ($formats as $key => $spec)
-                        <option value="{{ $key }}" @selected($format === $key)>{{ $spec['name'] }}</option>
+            <label class="text-sm text-gray-700">{{ __('Company') }}
+                <select name="company" onchange="this.form.submit()" class="{{ $field }}">
+                    <option value="">{{ __('All companies') }}</option>
+                    @foreach ($companies as $option)
+                        <option value="{{ $option->uuid }}" @selected($company?->is($option))>{{ $option->establishment_name }}</option>
                     @endforeach
                 </select>
             </label>
             <label class="text-sm text-gray-700">{{ __('Search') }}
-                <input type="search" name="q" value="{{ $q }}" placeholder="{{ __('Invoice no or customer') }}" class="mt-1 block rounded-md border-gray-300 text-sm shadow-sm focus:border-primary focus:ring-primary">
+                <input type="search" name="q" value="{{ $q }}" placeholder="{{ __('Invoice no or customer') }}" class="{{ $field }}">
             </label>
             <button class="h-9 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Show') }}</button>
         </form>
@@ -55,8 +44,8 @@
                     <tr>
                         <th class="px-4 py-3">{{ __('Invoice no') }}</th>
                         <th class="px-4 py-3">{{ __('Date') }}</th>
-                        <th class="px-4 py-3">{{ __('Format') }}</th>
-                        <th class="px-4 py-3">{{ __('Customer / site') }}</th>
+                        <th class="px-4 py-3">{{ __('Customer') }}</th>
+                        <th class="px-4 py-3">{{ __('Company') }}</th>
                         <th class="px-4 py-3 text-right">{{ __('Grand total') }}</th>
                         <th class="px-4 py-3">{{ __('Action') }}</th>
                     </tr>
@@ -64,14 +53,15 @@
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($invoices as $invoice)
                         <tr class="hover:bg-gray-50">
-                            <td class="px-4 py-3 font-medium"><a href="{{ route('finance.show', $invoice) }}" class="text-primary hover:underline">{{ $invoice->invoice_no ?? __('Annexure') }}</a></td>
-                            <td class="px-4 py-3">{{ $invoice->invoice_date?->format('d-m-Y') ?? $invoice->created_at->format('d-m-Y') }}</td>
-                            <td class="px-4 py-3 text-gray-700">{{ $invoice->formatName() }}</td>
-                            <td class="px-4 py-3 text-gray-900">{{ $invoice->customer ?? '—' }}</td>
+                            <td class="px-4 py-3 font-medium"><a href="{{ route('finance.show', $invoice) }}" class="text-primary hover:underline">{{ $invoice->invoice_no }}</a></td>
+                            <td class="px-4 py-3">{{ $invoice->invoice_date?->format('d-m-Y') }}</td>
+                            <td class="px-4 py-3 text-gray-900">{{ $invoice->customer }}</td>
+                            <td class="px-4 py-3 text-gray-600">{{ $invoice->company?->establishment_name ?? '—' }}</td>
                             <td class="px-4 py-3 text-right tabular-nums">{{ $money($invoice->total) }}</td>
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-3 text-sm">
                                     <a href="{{ route('finance.show', $invoice) }}" class="text-primary hover:underline">{{ __('View') }}</a>
+                                    <a href="{{ route('finance.print', $invoice) }}" target="_blank" class="text-primary hover:underline">{{ __('Print') }}</a>
                                     <a href="{{ route('finance.download', $invoice) }}" class="text-primary hover:underline">{{ __('Excel') }}</a>
                                     @if ($canWrite)
                                         <a href="{{ route('finance.edit', $invoice) }}" class="text-primary hover:underline">{{ __('Edit') }}</a>

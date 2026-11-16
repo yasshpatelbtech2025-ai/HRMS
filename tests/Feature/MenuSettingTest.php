@@ -27,23 +27,23 @@ class MenuSettingTest extends TestCase
         $admin = User::factory()->create();
         $this->actingAs($admin)->get(route('configs.menu'))->assertOk()->assertSee('Save menu')->assertSee('always shown');
 
-        $this->get('/dashboard')->assertSee(route('invoice.index'), false)->assertSee('Smart attendance');
+        $this->get('/dashboard')->assertSee(route('finance.index'), false)->assertSee('Smart attendance');
 
-        $this->put(route('configs.menu.update'), ['show' => $this->shownExcept(['invoice.section', 'attendance.smart', 'configs.section', 'configs.menu'])])
+        $this->put(route('configs.menu.update'), ['show' => $this->shownExcept(['finance.section', 'attendance.smart', 'configs.section', 'configs.menu'])])
             ->assertSessionHas('status');
 
         $page = $this->get('/dashboard')->assertOk();
-        $page->assertDontSee(route('invoice.index'), false)->assertDontSee('Smart attendance')->assertSee('Monthly attendance');
+        $page->assertDontSee(route('finance.index'), false)->assertDontSee('Smart attendance')->assertSee('Monthly attendance');
         // Settings cannot be hidden.
         $page->assertSee(route('configs.menu'), false);
         // Hidden from the menu only: the page still opens.
-        $this->get(route('invoice.index'))->assertOk();
+        $this->get(route('finance.index'))->assertOk();
 
         // A user sees the same menu.
         $this->actingAs(User::factory()->user()->create())->get('/dashboard')->assertDontSee('Smart attendance');
 
         $this->actingAs($admin)->put(route('configs.menu.update'), ['show' => $this->shownExcept([])]);
-        $this->get('/dashboard')->assertSee('Smart attendance')->assertSee(route('invoice.index'), false);
+        $this->get('/dashboard')->assertSee('Smart attendance')->assertSee(route('finance.index'), false);
     }
 
     public function test_a_section_with_every_page_hidden_leaves_the_menu(): void

@@ -72,11 +72,6 @@ return [
         'bonus' => 'Bonus',
     ],
 
-    // Admin-only (config/access.php).
-    'invoice' => [
-        '' => 'Invoices',
-    ],
-
     'finance' => [
         '' => 'Invoice',
         'bank' => 'Bank Transfer',

@@ -3,135 +3,156 @@
 namespace Tests\Feature;
 
 use App\Models\Company;
+use App\Models\Employee;
 use App\Models\FinanceInvoice;
+use App\Models\Payslip;
+use App\Models\SalarySheet;
 use App\Models\User;
-use App\Services\Finance\InvoiceFormats;
-use App\Services\Finance\Sheet;
+use App\Services\Finance\MasterInvoice;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use OpenSpout\Reader\XLSX\Reader;
 use Tests\TestCase;
 
 class FinanceInvoiceTest extends TestCase
 {
     use RefreshDatabase;
 
-    private User $admin;
+    private Company $company;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class);
         Carbon::setTestNow('2026-11-16 10:00:00');
-        $this->admin = User::factory()->create();
+        $this->company = Company::factory()->create(['establishment_name' => 'Thermax Onsite', 'gst_no' => '24AADCT2702L1ZI', 'address_line_1' => 'C/O Songwon', 'city' => 'Bharuch', 'state' => 'Gujarat']);
+        $this->actingAs(User::factory()->create());
     }
 
-    /** Every format, filled with its own template's rows, gives the template's grand total. */
-    public function test_every_format_rebuilds_its_template(): void
+    /** The Songwon August 2026 invoice from the Excel. */
+    private function songwon(array $v = [], array $top = []): array
     {
-        foreach (array_keys(InvoiceFormats::all()) as $key) {
-            $spec = InvoiceFormats::find($key);
-            $expected = Sheet::open(InvoiceFormats::template($spec))->value($spec['total']);
-            $this->assertEqualsWithDelta((float) $expected, InvoiceFormats::total($spec, InvoiceFormats::defaults($spec)), 0.02, $key);
-        }
+        return $top + [
+            'company' => $this->company->uuid, 'invoice_no' => '26/27-400', 'invoice_date' => '2026-09-05',
+            'v' => $v + [
+                'bill_name' => 'Thermax Onsite Energy Solutions Limited', 'bill_address' => "C/O Songwon\nBharuch, Gujarat -394116", 'bill_gst' => '24AADCT2702L1ZI', 'bill_state' => 'Gujarat (24)',
+                'po_no' => '4300024826', 'period' => 'August 2026', 'sac' => '998519',
+                'items' => [
+                    ['description' => 'Manpower Supply Charges Aug 26', 'amount' => '412505'], ['description' => 'PH for Aug 26', 'amount' => '33103'],
+                    ['description' => 'Employers PF Contribution @ 13%', 'amount' => '31315'], ['description' => 'Employers ESIC @ 3.25%', 'amount' => '8270'],
+                ],
+                'other_items' => [
+                    ['description' => 'Manpower Overtime Charges', 'detail' => 'Fitter', 'qty' => '75.37', 'unit' => 'Hour', 'rate' => '128.38', 'amount' => ''], // 9676.00
+                    ['description' => 'OT Arrear for July 26', 'amount' => '4410'], ['description' => 'Food Expense', 'amount' => '5160'], ['description' => 'Food Gst Amount', 'amount' => '516'],
+                    ['description' => '', 'detail' => '', 'qty' => '', 'unit' => '', 'rate' => '', 'amount' => ''], // empty line skipped
+                ],
+                'service_rate' => '8.5', 'tax_mode' => 'igst', 'tax_rate' => '18',
+            ],
+        ];
     }
 
-    public function test_a_new_invoice_starts_from_the_template_with_the_next_number(): void
+    public function test_an_invoice_adds_up_like_the_excel_prints_and_downloads(): void
     {
-        $this->actingAs($this->admin)->get(route('finance.index'))->assertOk()->assertSee('Godrej Agrovet (Dahej)')->assertSee('No invoices yet.');
-        $this->get(route('finance.create', 'godrej'))->assertOk()
-            ->assertSee('26/27-365')->assertSee('GODREJ AGROVET LIMITED')->assertSee('Label Printing Operator')->assertSee('2026-11-16');
-        $this->get(route('finance.create', 'no-such-format'))->assertNotFound();
-    }
+        $this->get(route('finance.index'))->assertOk()->assertSee('No invoices yet.');
+        // Numbers carry on after the ones issued in Excel.
+        $this->get(route('finance.create'))->assertOk()->assertSee('26/27-365')->assertSee('Manpower &amp; Others', false)->assertSee('VEHICLE HIRING CHARGES AT');
 
-    private function godrej(array $rows, string $no = '26/27-400'): array
-    {
-        $spec = InvoiceFormats::find('godrej');
-        $fields = InvoiceFormats::defaults($spec)['fields'];
-        $fields['F5'] = $no;
-        $fields['F6'] = '2026-11-10';
-
-        return ['fields' => $fields, 'blocks' => [$rows]];
-    }
-
-    public function test_saving_works_out_the_total_and_the_sheet_grows_with_the_rows(): void
-    {
-        $rows = [];
-        for ($i = 1; $i <= 12; $i++) {
-            $rows[] = ['kind' => 'supply', 'B' => 'Labour Supply - Oct 26', 'C' => "Helper $i", 'D' => 'Dahej', 'E' => '10', 'F' => '1,000'];
-        }
-        $rows[] = ['kind' => 'ot', 'B' => 'OT - Oct 26', 'C' => '', 'D' => '', 'E' => '5', 'F' => '100'];
-        $rows[] = ['kind' => 'supply', 'B' => '', 'C' => '', 'D' => '', 'E' => '', 'F' => '']; // empty: skipped
-
-        $this->actingAs($this->admin)->post(route('finance.store', 'godrej'), $this->godrej($rows))->assertRedirect();
+        $this->post(route('finance.store'), $this->songwon())->assertRedirect();
         $invoice = FinanceInvoice::sole();
-        // 12 × 10 × 1000 + 5 × 100 = 120500, plus IGST 18%.
-        $this->assertSame(['26/27-400', '2026-11-10', 'GODREJ AGROVET LIMITED', '142190.00'], [$invoice->invoice_no, $invoice->invoice_date->toDateString(), $invoice->customer, $invoice->total]);
-        $this->assertCount(13, $invoice->values['blocks'][0]);
+        // 485,193 + 8.5% (41,241.41) + 19,762 = 5,46,196.41; IGST 18% 98,315.35.
+        $this->assertSame(['26/27-400', 'Thermax Onsite Energy Solutions Limited', '644511.76', $this->company->id], [$invoice->invoice_no, $invoice->customer, $invoice->total, $invoice->company_id]);
+        $this->assertCount(4, $invoice->values['other_items']);
 
-        $this->get(route('finance.show', $invoice))->assertOk()->assertSee('Helper 12')->assertSee('1,42,190');
+        $this->get(route('finance.show', $invoice))->assertOk()
+            ->assertSeeInOrder(['TAX INVOICE', 'Bill To', 'Thermax Onsite Energy Solutions Limited', '24AADCT2702L1ZI', 'Invoice No', '26/27-400', '05-09-2026', 'SAC Code', '998519'])
+            ->assertSeeInOrder(['Sub Total', '4,85,193.00', 'Service Charges @ 8.5%', '41,241.41', 'Manpower Overtime Charges', 'Fitter', '75.37', '128.38', '9,676.00', 'Total', '5,46,196.41', 'IGST @ 18%', '98,315.35', 'Grand Total', '6,44,511.76'])
+            ->assertSee('Rupees Six Lakh Forty Four Thousand Five Hundred Twelve Only');
+        $this->get(route('finance.print', $invoice))->assertOk()->assertSee('<body class="lh">', false)->assertSee('images/srympex-letterhead.png');
+        $this->get(route('finance.print', [$invoice, 'paper' => 'plain']))->assertOk()->assertSee('<body class="">', false);
 
-        $response = $this->get(route('finance.download', $invoice))->assertOk();
-        $file = $response->baseResponse->getFile()->getPathname();
-        $sheet = Sheet::open($file);
-        $this->assertSame('Helper 12', $sheet->value('C28'));
-        $this->assertSame('E17+E18+E19+E20+E21+E22+E23+E24+E25+E26+E27+E28', $sheet->formula('E30'));
-        $this->assertSame('E29', $sheet->formula('E31'));
-        $this->assertEqualsWithDelta(142190, $sheet->value('G35'), 0.001);
-        $zip = new \ZipArchive;
-        $zip->open($file);
-        $this->assertStringContainsString("'Sep-26'!\$A\$3:\$G\$44", $zip->getFromName('xl/workbook.xml'));
-        $this->assertFalse($zip->locateName('xl/calcChain.xml'));
-        $zip->close();
-
-        // The next one starts from this one, with the next number.
-        $this->get(route('finance.create', 'godrej'))->assertOk()->assertSee('26/27-401')->assertSee('Helper 12');
+        $file = $this->get(route('finance.download', $invoice))->assertOk()->baseResponse->getFile()->getPathname();
+        $reader = new Reader;
+        $reader->open($file);
+        $cells = [];
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $cells[] = array_map(fn ($c) => $c->getValue(), $row->cells);
+            }
+        }
+        $reader->close();
+        $flat = collect($cells)->flatten()->map(fn ($x) => (string) $x)->all();
+        foreach (['TAX INVOICE', 'Bill To :', 'Invoice No :', '26/27-400', 'Sub Total', 'Service Charges @ 8.5%', 'IGST @ 18%', 'Grand Total', 'Rupees Six Lakh Forty Four Thousand Five Hundred Twelve Only', 'Authorised Signatory'] as $text) {
+            $this->assertContains($text, $flat, $text);
+        }
+        // Working formulas: the charges summed, qty × rate, the tax on the total.
+        $formulas = array_values(preg_grep('/^=/', $flat));
+        $this->assertNotEmpty(preg_grep('/^=SUM\(G\d+:G\d+\)$/', $formulas), implode(' ', $formulas));
+        $this->assertNotEmpty(preg_grep('/^=D\d+\*F\d+$/', $formulas), implode(' ', $formulas));
+        $this->assertNotEmpty(preg_grep('/^=G\d+\*18%$/', $formulas), implode(' ', $formulas));
     }
 
-    public function test_numbers_are_checked_and_invoice_numbers_are_not_used_twice(): void
+    public function test_tax_choices(): void
     {
-        $this->actingAs($this->admin);
-        $this->post(route('finance.store', 'godrej'), $this->godrej([['kind' => 'supply', 'B' => 'Labour', 'E' => 'ten', 'F' => '1']]))
-            ->assertSessionHasErrors(['blocks.0.0.E' => 'Attendance / OT hours (row 1) must be a number.']);
-        $this->post(route('finance.store', 'godrej'), $this->godrej([]))->assertSessionHasErrors('blocks');
+        $taxes = fn (string $mode) => MasterInvoice::totals(['items' => [['description' => 'x', 'amount' => '1000']], 'tax_mode' => $mode, 'tax_rate' => 18]);
+        $this->assertSame([['CGST @ 9%', 90.0], ['SGST @ 9%', 90.0]], $taxes('cgst_sgst')['taxes']);
+        $this->assertSame(1180.0, $taxes('cgst_sgst')['grand_total']);
+        $this->assertSame([['IGST @ 18%', 180.0], ['Less: IGST @ 18% (SEZ Exemption)', -180.0]], $taxes('sez')['taxes']);
+        $this->assertSame(1000.0, $taxes('sez')['grand_total']);
+        $this->assertSame(1000.0, $taxes('none')['grand_total']);
 
-        $this->post(route('finance.store', 'godrej'), $this->godrej([['kind' => 'supply', 'B' => 'Labour', 'E' => '1', 'F' => '1']]));
-        $this->post(route('finance.store', 'godrej'), $this->godrej([['kind' => 'supply', 'B' => 'Labour', 'E' => '1', 'F' => '1']]))
-            ->assertSessionHasErrors(['fields.F5' => 'Invoice 26/27-400 is already used.']);
+        $this->post(route('finance.store'), $this->songwon(['tax_mode' => 'sez']));
+        $this->get(route('finance.show', FinanceInvoice::sole()))->assertSee('SEZ Exemption')->assertSee('Declaration');
+    }
+
+    public function test_checks_and_the_next_invoice_starts_from_the_last(): void
+    {
+        $this->post(route('finance.store'), $this->songwon(['items' => [['description' => 'Labour', 'qty' => 'ten', 'rate' => '5']], 'other_items' => []]))
+            ->assertSessionHasErrors(['v.items.0.qty' => 'Charges, line 1: Qty must be a number.']);
+        $this->post(route('finance.store'), $this->songwon(['items' => [], 'other_items' => []]))->assertSessionHasErrors('v.items');
+        $this->post(route('finance.store'), $this->songwon());
+        $this->post(route('finance.store'), $this->songwon())->assertSessionHasErrors('invoice_no');
+
+        // A new one for the company starts from this one; the number is the next after it.
+        $this->get(route('finance.index')); // past the refused save's typed-in values
+        $this->get(route('finance.create', ['company' => $this->company->uuid]))->assertOk()
+            ->assertSee('26/27-401')->assertSee('Thermax Onsite Energy Solutions Limited')->assertSee('Started from invoice 26/27-400');
 
         $invoice = FinanceInvoice::sole();
-        $this->put(route('finance.update', $invoice), $this->godrej([['kind' => 'supply', 'B' => 'Labour', 'E' => '2', 'F' => '50']]))->assertRedirect(route('finance.show', $invoice));
-        $this->assertSame('118.00', $invoice->fresh()->total);
-
-        $this->delete(route('finance.destroy', $invoice))->assertRedirect(route('finance.index'));
+        $this->put(route('finance.update', $invoice), $this->songwon(['service_rate' => '0', 'other_items' => [], 'tax_mode' => 'none']))->assertRedirect(route('finance.show', $invoice));
+        $this->assertSame('485193.00', $invoice->fresh()->total);
+        $this->delete(route('finance.destroy', $invoice))->assertRedirect(route('finance.index'))->assertSessionHas('undo');
         $this->assertSoftDeleted($invoice);
     }
 
-    public function test_rallis_overtime_rate_and_an_annexure_without_a_number(): void
+    public function test_a_company_and_month_fill_the_customer_and_the_charges(): void
     {
-        $this->actingAs($this->admin);
-        $spec = InvoiceFormats::find('rallis-c44');
-        $values = InvoiceFormats::defaults($spec);
-        $this->assertSame(['133.63', '134.63', '133.63'], array_column($values['blocks'][0], 'ot_rate'));
-        $values['fields']['G2'] = '26/27-500';
-        $values['blocks'][0] = [['B' => 'A Person', 'C' => 'Fitter', 'D' => '1000', 'E' => '26', 'G' => '10', 'ot_rate' => '150']];
-        $this->post(route('finance.store', 'rallis-c44'), $values);
-        // 26000 + 1500, plus 18%.
-        $this->assertSame('32450.00', FinanceInvoice::sole()->total);
+        $this->get(route('finance.create', ['company' => $this->company->uuid]))->assertOk()
+            ->assertSee('Thermax Onsite')->assertSee('24AADCT2702L1ZI')->assertSee('Gujarat (24)')->assertSee('C/O Songwon');
 
-        $annexure = InvoiceFormats::defaults(InvoiceFormats::find('wwss-guest-house-annexure'));
-        $annexure['fields']['F9'] = '20000';
-        $this->post(route('finance.store', 'wwss-guest-house-annexure'), $annexure)->assertSessionHasNoErrors();
-        $this->assertSame([null, '21000.00'], [FinanceInvoice::latest('id')->first()->invoice_no, FinanceInvoice::latest('id')->first()->total]);
+        $sheet = SalarySheet::create(['company_id' => $this->company->id, 'month' => '2026-08-01', 'generated_at' => now()]);
+        $payslip = fn (array $attributes) => Payslip::create($attributes + [
+            'salary_sheet_id' => $sheet->id, 'company_id' => $this->company->id, 'employee_id' => Employee::factory()->create(['company_id' => $this->company->id])->id,
+            'month' => '2026-08-01', 'pay_frequency' => 'monthly', 'total_deductions' => 0, 'net_pay' => 0,
+        ]);
+        $payslip(['attendance' => ['paid_days' => 31, 'holidays' => 1], 'gross_earnings' => 31500,
+            'earnings' => [['key' => 'basic', 'amount' => 31000], ['key' => 'overtime', 'amount' => 500]],
+            'deductions' => [['key' => 'pf', 'amount' => 1200]], 'employer' => [['key' => 'employer_esi', 'amount' => 0]]]);
+
+        $this->get(route('finance.create', ['company' => $this->company->uuid, 'month' => '2026-08']))->assertOk()
+            ->assertSee('Charges filled in from the salary sheet of August 2026')
+            ->assertViewHas('values', fn (array $v) => array_column($v['items'], 'description') === ['Manpower Supply Charges Aug 26', 'PH for Aug 26', 'Employers PF Contribution @ 13%']
+                && $v['items'][0]['amount'] === '30000' && $v['other_items'][0]['amount'] === '500' && $v['service_rate'] === 8.5 && $v['tax_mode'] === 'igst');
+        $this->get(route('finance.create', ['company' => $this->company->uuid, 'month' => '2026-07']))->assertOk()->assertSee('No salary sheet for July 2026 yet');
     }
 
     public function test_users_need_the_director_to_give_them_finance(): void
     {
-        $user = User::factory()->user([Company::factory()->create()])->create();
+        $user = User::factory()->user([$this->company])->create();
         $this->actingAs($user)->get(route('finance.index'))->assertForbidden();
 
         $user->forceFill(['permissions' => ['finance.index' => 'read']])->save();
-        $this->actingAs($user->fresh())->get(route('finance.index'))->assertOk()->assertDontSee(route('finance.create', 'godrej'));
-        $this->post(route('finance.store', 'godrej'), $this->godrej([['kind' => 'supply', 'B' => 'x', 'E' => '1', 'F' => '1']]))->assertSessionHas('error');
+        $this->actingAs($user->fresh())->get(route('finance.index'))->assertOk()->assertDontSee(route('finance.create'));
+        $this->post(route('finance.store'), $this->songwon())->assertSessionHas('error');
         $this->assertSame(0, FinanceInvoice::count());
     }
 }

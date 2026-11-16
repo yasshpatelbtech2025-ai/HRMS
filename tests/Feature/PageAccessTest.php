@@ -91,7 +91,7 @@ class PageAccessTest extends TestCase
         $this->actingAs($this->user);
         $this->get(route('firm.index'))->assertForbidden();
         $this->get(route('firm.office-attendance'))->assertForbidden();
-        $this->get(route('invoice.index'))->assertForbidden();
+        $this->get(route('finance.index'))->assertForbidden();
         $this->get(route('finance.bank'))->assertForbidden();
         $this->get(route('company.user-access'))->assertForbidden();
         $this->get(route('dashboard'))->assertOk()->assertDontSee(route('firm.index'));

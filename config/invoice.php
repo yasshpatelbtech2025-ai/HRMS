@@ -41,6 +41,34 @@ return [
     // "Employers PF Contribution @ 13%": 12% PF plus admin charges, of the PF wages.
     'pf_rate' => 13,
 
+    // Invoice numbers already issued outside the HRMS (the highest on the clients' Excel invoices, November 2026):
+    // Finance › Invoice numbers on after them.
+    'issued_numbers' => ['26/27-364'],
+
+    // Finance › Invoice: the standard descriptions (Invoice Descriptions.xlsx), offered as a choice on each line.
+    // Words in brackets are for you to fill in (month, candidate, company, site).
+    'descriptions' => [
+        'Manpower & Others' => [
+            'Manpower Supply Charges', 'Skilled Manpower Supply Charges', 'Unskilled Manpower Supply Charges',
+            'Helper Fuel Feeding for the month of', 'Labour Supply', 'Employers PF Contribution @ 13%', 'Employers ESIC @ 3.25%',
+            'PH Present wages for', 'Manpower Leaves', 'Manpower Overtime Charges', 'Site Exp ( Guest House )', 'Food Expense',
+            'Food Gst Amount', 'WC Policy for Workers', 'Manpower Bonus Charges', 'Leaves Encashment',
+            'P Tax- TOESL Gujarat for (Month) (No of Sites)', 'Professional fees for P Tax (Month)- TOESL Gujarat', 'PF Reimbursement for',
+            'Full and Final of (candidate Name)',
+        ],
+        'Guest House Rent' => [
+            'Guest House Rent for the month of',
+            'REIMBURSEMENT ROOM RENT CHARGES FOR SITE EMPLOYEES AT (Company Name), (Site Address) SITE FOR THE MONTH OF (Month)',
+        ],
+        'Vehicle Hiring' => [
+            'Vehicle Hiring Charges',
+            'VEHICLE HIRING CHARGES AT (Company Name), (Site Address) SITE FOR MONTH OF (Month)',
+        ],
+    ],
+
+    // SEZ customers: printed under the totals when the invoice is "SEZ / LUT".
+    'sez_declaration' => 'Supply meant for supply to SEZ unit or SEZ developer for authorized operation under letter of undertaking without payment of IGST.',
+
     'terms' => [
         'Any discrepancies should be brought to our notice within 7 days of receipt',
         'Payment within 7 days of Receipts of Invoice',

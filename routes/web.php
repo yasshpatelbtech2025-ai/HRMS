@@ -31,7 +31,6 @@ use App\Http\Controllers\EmployeeImportController;
 use App\Http\Controllers\CompanyImportController;
 use App\Http\Controllers\Attendance\AttendanceImportController;
 use App\Http\Controllers\IdCardController;
-use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\JoiningFormController;
 use App\Http\Controllers\NewJoinerController;
 use App\Http\Controllers\Payroll\BonusController;
@@ -424,17 +423,6 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::delete('rules/{rule}', 'destroyRule')->name('configs.payroll.rules.destroy');
     });
 
-    // Invoice (admin only, config/access.php).
-    Route::controller(InvoiceController::class)->prefix('invoice')->group(function () {
-        Route::get('/', 'index')->name('invoice.index');
-        Route::get('create', 'create')->name('invoice.create');
-        Route::post('/', 'store')->name('invoice.store');
-        Route::get('{invoice}', 'show')->name('invoice.show');
-        Route::get('{invoice}/pdf', 'pdf')->name('invoice.pdf');
-        Route::get('{invoice}/edit', 'edit')->name('invoice.edit');
-        Route::put('{invoice}', 'update')->name('invoice.update');
-        Route::delete('{invoice}', 'destroy')->name('invoice.destroy');
-    });
 
     // Finance › Bank Transfer: the salary bank file (it was Payroll › Bank Transfer).
     Route::controller(\App\Http\Controllers\Payroll\BankTransferController::class)->prefix('finance/bank')->group(function () {
@@ -446,12 +434,13 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::put('{payment}/cancel', 'cancel')->whereUuid('payment')->name('finance.bank.cancel');
     });
 
-    // Finance › Invoice: invoices on the clients' own formats (config/finance_invoices.php).
+    // Finance › Invoice: one invoice for every company (App\Services\Finance\MasterInvoice).
     Route::controller(FinanceInvoiceController::class)->prefix('finance')->group(function () {
         Route::get('/', 'index')->name('finance.index');
-        Route::get('new/{format}', 'create')->where('format', '[a-z0-9-]+')->name('finance.create');
-        Route::post('new/{format}', 'store')->where('format', '[a-z0-9-]+')->name('finance.store');
+        Route::get('new', 'create')->name('finance.create');
+        Route::post('/', 'store')->name('finance.store');
         Route::get('{invoice}', 'show')->whereNumber('invoice')->name('finance.show');
+        Route::get('{invoice}/print', 'print')->whereNumber('invoice')->name('finance.print');
         Route::get('{invoice}/edit', 'edit')->whereNumber('invoice')->name('finance.edit');
         Route::put('{invoice}', 'update')->whereNumber('invoice')->name('finance.update');
         Route::get('{invoice}/download', 'download')->whereNumber('invoice')->name('finance.download');
