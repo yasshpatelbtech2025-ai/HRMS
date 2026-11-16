@@ -23,7 +23,7 @@
     @php
         $sectionLabel = [
             'company' => 'Company', 'firm' => 'Firm', 'attendance' => 'Attendance', 'employees' => 'Employees', 'compliance' => 'Compliance',
-            'documents' => 'Documents', 'payroll' => 'Payroll', 'reports' => 'Reports', 'configs' => 'Settings',
+            'documents' => 'Documents', 'payroll' => 'Payroll', 'finance' => 'Finance', 'reports' => 'Reports', 'configs' => 'Settings',
         ][$section] ?? \Illuminate\Support\Str::headline($section);
         $current = $tabs[$activeTab] ?? null;
     @endphp

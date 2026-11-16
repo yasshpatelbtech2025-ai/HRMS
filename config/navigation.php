@@ -78,6 +78,10 @@ return [
         '' => 'Invoices',
     ],
 
+    'finance' => [
+        '' => 'Invoice',
+    ],
+
     'reports' => [
         '' => 'Attendance sheet',
         'attendance' => 'Attendance report',

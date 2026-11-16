@@ -15,6 +15,7 @@ use App\Http\Controllers\Attendance\SmartAttendanceController;
 use App\Http\Controllers\AttendanceSettingController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\FirmController;
+use App\Http\Controllers\FinanceInvoiceController;
 use App\Http\Controllers\FullAndFinalController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\RecentlyDeletedController;
@@ -439,6 +440,18 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::get('{invoice}/edit', 'edit')->name('invoice.edit');
         Route::put('{invoice}', 'update')->name('invoice.update');
         Route::delete('{invoice}', 'destroy')->name('invoice.destroy');
+    });
+
+    // Finance › Invoice: invoices on the clients' own formats (config/finance_invoices.php).
+    Route::controller(FinanceInvoiceController::class)->prefix('finance')->group(function () {
+        Route::get('/', 'index')->name('finance.index');
+        Route::get('new/{format}', 'create')->where('format', '[a-z0-9-]+')->name('finance.create');
+        Route::post('new/{format}', 'store')->where('format', '[a-z0-9-]+')->name('finance.store');
+        Route::get('{invoice}', 'show')->whereNumber('invoice')->name('finance.show');
+        Route::get('{invoice}/edit', 'edit')->whereNumber('invoice')->name('finance.edit');
+        Route::put('{invoice}', 'update')->whereNumber('invoice')->name('finance.update');
+        Route::get('{invoice}/download', 'download')->whereNumber('invoice')->name('finance.download');
+        Route::delete('{invoice}', 'destroy')->whereNumber('invoice')->name('finance.destroy');
     });
 
     // Every other section tab renders a placeholder page until its module is built.
