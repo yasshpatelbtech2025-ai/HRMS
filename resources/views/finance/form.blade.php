@@ -75,6 +75,14 @@
 
         <section class="rounded-lg bg-white p-5 shadow-sm ring-1 ring-gray-200">
             <h3 class="mb-3 font-semibold text-gray-900">{{ __('Invoice and customer') }}</h3>
+            <p class="mb-4 rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                {{ __('From Firm details:') }}
+                @foreach (['sac' => 'SAC', 'hsn' => 'HSN', 'lut' => 'LUT', 'msme' => 'MSME', 'category' => 'Service category'] as $key => $label)
+                    <span class="me-3"><span class="font-medium text-gray-700">{{ $label }}</span> {{ $firmDetails[$key] !== '' ? $firmDetails[$key] : '—' }}</span>
+                @endforeach
+                @if (\App\Support\CompanyAccess::canOpen('firm.index'))<a href="{{ route('firm.index') }}" class="text-primary hover:underline">{{ __('Change') }}</a>@endif
+                <br>{{ __('The customer’s GST and PO number come from the company (Company › Company › Edit).') }}
+            </p>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <label class="text-sm font-medium text-gray-700">{{ __('Invoice number') }}
                     <input name="invoice_no" value="{{ $old('invoice_no', $invoiceNo) }}" required class="{{ $input }}">
@@ -85,9 +93,6 @@
                 </label>
                 <label class="text-sm font-medium text-gray-700">{{ __('PO number') }}
                     <input name="v[po_no]" value="{{ $old('v.po_no', $values['po_no']) }}" class="{{ $input }}">
-                </label>
-                <label class="text-sm font-medium text-gray-700">{{ __('Period / duration') }}
-                    <input name="v[period]" value="{{ $old('v.period', $values['period']) }}" placeholder="{{ __('e.g. October 2026, or 23-Sep-26 to 22-Oct-26') }}" class="{{ $input }}">
                 </label>
                 <label class="text-sm font-medium text-gray-700 md:col-span-2">{{ __('Bill to (customer name)') }}
                     <input name="v[bill_name]" value="{{ $old('v.bill_name', $values['bill_name']) }}" required class="{{ $input }}">
@@ -104,9 +109,6 @@
                 </label>
                 <label class="text-sm font-medium text-gray-700 md:col-span-2">{{ __('Ship to (site, if different)') }}
                     <textarea name="v[ship_to]" rows="3" class="{{ $input }}">{{ $old('v.ship_to', $values['ship_to']) }}</textarea>
-                </label>
-                <label class="text-sm font-medium text-gray-700">{{ __('SAC code') }}
-                    <input name="v[sac]" value="{{ $old('v.sac', $values['sac']) }}" class="{{ $input }}">
                 </label>
             </div>
         </section>

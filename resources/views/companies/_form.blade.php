@@ -58,6 +58,15 @@
         </div>
 
         <div class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
+            <label for="{{ $modal }}-po_no" class="block pt-2 text-sm font-medium text-gray-700">{{ __('PO No') }}</label>
+            <div class="mt-1 lg:col-span-3 lg:mt-0">
+                <x-text-input id="{{ $modal }}-po_no" name="po_no" class="block w-full" maxlength="50"
+                              :value="$value('po_no')" :placeholder="__('Purchase order number, printed on invoices')" autocomplete="off" />
+                <x-input-error class="mt-2" :messages="$error('po_no')" />
+            </div>
+        </div>
+
+        <div class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
             <label for="{{ $modal }}-pt_no" class="block pt-2 text-sm font-medium text-gray-700">{{ __('PT No') }}</label>
             <div class="mt-1 lg:col-span-3 lg:mt-0">
                 <x-text-input id="{{ $modal }}-pt_no" name="pt_no" class="block w-full uppercase" maxlength="30"

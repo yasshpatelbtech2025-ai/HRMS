@@ -87,6 +87,16 @@
                     @endforeach
                 </div>
 
+                <h4 class="font-semibold text-gray-900">{{ __('Tax and invoice details') }}</h4>
+                <p class="text-sm text-gray-500">{{ __('Printed on every invoice (Finance › Invoice).') }}</p>
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach (['sac_code' => 'SAC Code', 'hsn_code' => 'HSN Code', 'lut_no' => 'LUT No', 'msme_no' => 'MSME No', 'service_category' => 'Service Category'] as $field => $text)
+                        <div><label class="{{ $label }}" for="{{ $field }}">{{ __($text) }}</label>
+                            <input id="{{ $field }}" name="{{ $field }}" value="{{ $val($field) }}" class="{{ $input }}" autocomplete="off"
+                                   @if ($field === 'service_category') placeholder="{{ __('e.g. Manpower Supplier') }}" @endif></div>
+                    @endforeach
+                </div>
+
                 <h4 class="font-semibold text-gray-900">{{ __('Logo, stamp and signature') }}</h4>
                 <p class="text-sm text-gray-500">{{ __('The logo and the stamp and signature are printed on employee ID cards.') }}</p>
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -25,6 +25,7 @@ class Company extends Model
     protected $fillable = [
         'establishment_name',
         'gst_no',
+        'po_no',
         'pt_no',
         'bank_narration_code',
         'contract',

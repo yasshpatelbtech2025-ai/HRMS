@@ -25,8 +25,9 @@ class FinanceInvoiceTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware(\App\Http\Middleware\RequireTwoFactor::class);
         Carbon::setTestNow('2026-11-16 10:00:00');
-        $this->company = Company::factory()->create(['establishment_name' => 'Thermax Onsite', 'gst_no' => '24AADCT2702L1ZI', 'address_line_1' => 'C/O Songwon', 'city' => 'Bharuch', 'state' => 'Gujarat']);
+        $this->company = Company::factory()->create(['establishment_name' => 'Thermax Onsite', 'gst_no' => '24AADCT2702L1ZI', 'po_no' => 'PO-77', 'address_line_1' => 'C/O Songwon', 'city' => 'Bharuch', 'state' => 'Gujarat']);
         $this->actingAs(User::factory()->create());
+        \App\Models\Firm::create(['establishment_name' => 'Srympex Staffing Pvt Ltd', 'sac_code' => '998519', 'hsn_code' => '9985', 'lut_no' => 'AD270326115647Y', 'msme_no' => 'MH180010372', 'service_category' => 'Manpower Supplier']);
     }
 
     /** The Songwon August 2026 invoice from the Excel. */
@@ -36,7 +37,7 @@ class FinanceInvoiceTest extends TestCase
             'company' => $this->company->uuid, 'invoice_no' => '26/27-400', 'invoice_date' => '2026-09-05',
             'v' => $v + [
                 'bill_name' => 'Thermax Onsite Energy Solutions Limited', 'bill_address' => "C/O Songwon\nBharuch, Gujarat -394116", 'bill_gst' => '24AADCT2702L1ZI', 'bill_state' => 'Gujarat (24)',
-                'po_no' => '4300024826', 'period' => 'August 2026', 'sac' => '998519',
+                'po_no' => '4300024826',
                 'items' => [
                     ['description' => 'Manpower Supply Charges Aug 26', 'amount' => '412505'], ['description' => 'PH for Aug 26', 'amount' => '33103'],
                     ['description' => 'Employers PF Contribution @ 13%', 'amount' => '31315'], ['description' => 'Employers ESIC @ 3.25%', 'amount' => '8270'],
@@ -64,7 +65,7 @@ class FinanceInvoiceTest extends TestCase
         $this->assertCount(4, $invoice->values['other_items']);
 
         $this->get(route('finance.show', $invoice))->assertOk()
-            ->assertSeeInOrder(['TAX INVOICE', 'Bill To', 'Thermax Onsite Energy Solutions Limited', '24AADCT2702L1ZI', 'Invoice No', '26/27-400', '05-09-2026', 'SAC Code', '998519'])
+            ->assertSeeInOrder(['TAX INVOICE', 'Bill To', 'Thermax Onsite Energy Solutions Limited', '24AADCT2702L1ZI', 'Invoice No', '26/27-400', '05-09-2026', 'SAC Code', '998519', 'HSN Code', '9985', 'MSME No', 'MH180010372', 'LUT No', 'AD270326115647Y', 'Service Category', 'Manpower Supplier'])
             ->assertSeeInOrder(['Sub Total', '4,85,193.00', 'Service Charges @ 8.5%', '41,241.41', 'Manpower Overtime Charges', 'Fitter', '75.37', '128.38', '9,676.00', 'Total', '5,46,196.41', 'IGST @ 18%', '98,315.35', 'Grand Total', '6,44,511.76'])
             ->assertSee('Rupees Six Lakh Forty Four Thousand Five Hundred Twelve Only');
         $this->get(route('finance.print', $invoice))->assertOk()->assertSee('<body class="lh">', false)->assertSee('images/srympex-letterhead.png');
@@ -127,7 +128,7 @@ class FinanceInvoiceTest extends TestCase
     public function test_a_company_and_month_fill_the_customer_and_the_charges(): void
     {
         $this->get(route('finance.create', ['company' => $this->company->uuid]))->assertOk()
-            ->assertSee('Thermax Onsite')->assertSee('24AADCT2702L1ZI')->assertSee('Gujarat (24)')->assertSee('C/O Songwon');
+            ->assertSee('Thermax Onsite')->assertSee('24AADCT2702L1ZI')->assertSee('Gujarat (24)')->assertSee('C/O Songwon')->assertSee('value="PO-77"', false)->assertSee('From Firm details:')->assertSee('AD270326115647Y')->assertDontSee('Period / duration');
 
         $sheet = SalarySheet::create(['company_id' => $this->company->id, 'month' => '2026-08-01', 'generated_at' => now()]);
         $payslip = fn (array $attributes) => Payslip::create($attributes + [
@@ -143,6 +144,24 @@ class FinanceInvoiceTest extends TestCase
             ->assertViewHas('values', fn (array $v) => array_column($v['items'], 'description') === ['Manpower Supply Charges Aug 26', 'PH for Aug 26', 'Employers PF Contribution @ 13%']
                 && $v['items'][0]['amount'] === '30000' && $v['other_items'][0]['amount'] === '500' && $v['service_rate'] === 8.5 && $v['tax_mode'] === 'igst');
         $this->get(route('finance.create', ['company' => $this->company->uuid, 'month' => '2026-07']))->assertOk()->assertSee('No salary sheet for July 2026 yet');
+    }
+
+    public function test_firm_and_company_details_are_set_once_and_used_on_invoices(): void
+    {
+        $this->put(route('firm.update'), ['establishment_name' => 'Srympex Staffing Pvt Ltd', 'mail_type' => 'html', 'sac_code' => '998511', 'hsn_code' => '', 'lut_no' => 'LUT-2', 'msme_no' => 'MSME-2', 'service_category' => 'Manpower Recruitment Agency'])
+            ->assertSessionHasNoErrors();
+        $this->get(route('firm.index'))->assertSee('Tax and invoice details')->assertSee('value="LUT-2"', false);
+        $this->put(route('company.update', $this->company), ['establishment_name' => 'Thermax Onsite', 'gst_no' => '24AAACT3910D1ZY', 'po_no' => '303636'])->assertSessionHasNoErrors();
+        $this->assertSame('303636', $this->company->fresh()->po_no);
+
+        $this->get(route('finance.create', ['company' => $this->company->uuid]))->assertSee('value="303636"', false)->assertSee('value="24AAACT3910D1ZY"', false);
+        $this->post(route('finance.store'), $this->songwon(['po_no' => '303636']))->assertSessionHasNoErrors();
+        $invoice = FinanceInvoice::sole();
+        $this->assertSame(['sac' => '998511', 'hsn' => '', 'lut' => 'LUT-2', 'msme' => 'MSME-2', 'category' => 'Manpower Recruitment Agency'], $invoice->values['issuer']);
+
+        // A later change at the firm leaves the invoice as it was issued.
+        \App\Models\Firm::current()->update(['lut_no' => 'LUT-3']);
+        $this->get(route('finance.show', $invoice))->assertSee('LUT-2')->assertDontSee('LUT-3')->assertSee('PO No : 303636')->assertDontSee('HSN Code');
     }
 
     public function test_users_need_the_director_to_give_them_finance(): void

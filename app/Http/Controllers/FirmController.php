@@ -62,6 +62,7 @@ class FirmController extends Controller
             'registration_no' => $text, 'is_factory_registered' => ['boolean'], 'pan' => ['nullable', 'regex:/^[A-Za-z]{5}\d{4}[A-Za-z]$/'],
             'address_line_1' => $text, 'address_line_2' => $text, 'village' => $text, 'state' => $text, 'district' => $text, 'taluka' => $text,
             'nearest_police_station' => $text,
+            'sac_code' => $text, 'hsn_code' => $text, 'lut_no' => $text, 'msme_no' => $text, 'service_category' => $text,
             'logo' => ['nullable', 'image', 'max:2048'], 'stamp' => ['nullable', 'image', 'max:2048'], 'signature' => ['nullable', 'image', 'max:2048'], 'stamp_signature' => ['nullable', 'image', 'max:2048'],
             'owners' => ['nullable', 'array', 'max:20'],
             'owners.*.is_primary' => ['boolean'], 'owners.*.is_factory_manager' => ['boolean'],

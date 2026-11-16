@@ -6,7 +6,7 @@
 @php
     $mi = \App\Services\Finance\MasterInvoice::class;
     $issuer = config('invoice.issuer');
-    $details = ['Invoice No' => $invoice->invoice_no, 'Date' => $invoice->invoice_date?->format('d-m-Y')] + array_replace($issuer['details'], ['SAC Code' => $v['sac']]);
+    $details = ['Invoice No' => $invoice->invoice_no, 'Date' => $invoice->invoice_date?->format('d-m-Y')] + $mi::issuerDetails($v);
     $money = fn ($n) => \App\Support\IndianNumber::format((float) $n);
     $qty = fn ($x) => $mi::number($x) !== null ? rtrim(rtrim(number_format($mi::number($x), 2, '.', ''), '0'), '.') : $x;
     $rate = fn ($x) => $mi::number($x) !== null ? $money($mi::number($x)) : $x;
@@ -27,7 +27,6 @@
                     <p>{!! nl2br(e($v['ship_to'])) !!}</p>
                 @endif
                 @if ($v['po_no'] !== '')<p style="margin-top:6px">PO No : {{ $v['po_no'] }}</p>@endif
-                @if ($v['period'] !== '')<p>Period : {{ $v['period'] }}</p>@endif
             </td>
             <td class="inv-issuer">
                 <table>

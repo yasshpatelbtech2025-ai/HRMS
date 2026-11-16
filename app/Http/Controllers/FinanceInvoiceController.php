@@ -54,6 +54,7 @@ class FinanceInvoiceController extends Controller
             'month' => $month,
             'from' => $start['from'],
             'payroll' => $start['payroll'],
+            'firmDetails' => MasterInvoice::firmDetails(),
             'companies' => Company::orderBy('establishment_name')->get(['id', 'uuid', 'establishment_name']),
         ]);
     }
@@ -87,7 +88,7 @@ class FinanceInvoiceController extends Controller
             'invoiceNo' => $invoice->invoice_no,
             'invoiceDate' => $invoice->invoice_date?->toDateString(),
             'company' => $invoice->company,
-            'month' => null, 'from' => null, 'payroll' => null,
+            'month' => null, 'from' => null, 'payroll' => null, 'firmDetails' => MasterInvoice::firmDetails(),
             'companies' => Company::orderBy('establishment_name')->get(['id', 'uuid', 'establishment_name']),
         ]);
     }
@@ -130,8 +131,6 @@ class FinanceInvoiceController extends Controller
             'v.bill_state' => ['nullable', 'string', 'max:100'],
             'v.ship_to' => ['nullable', 'string', 'max:1000'],
             'v.po_no' => ['nullable', 'string', 'max:100'],
-            'v.period' => ['nullable', 'string', 'max:100'],
-            'v.sac' => ['nullable', 'string', 'max:20'],
             'v.items' => ['array', 'max:200'], 'v.items.*' => ['array'], 'v.items.*.*' => $line,
             'v.other_items' => ['array', 'max:200'], 'v.other_items.*' => ['array'], 'v.other_items.*.*' => $line,
             'v.service_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -139,7 +138,8 @@ class FinanceInvoiceController extends Controller
             'v.tax_rate' => ['required', 'numeric', 'min:0', 'max:100'],
         ], [], ['invoice_no' => 'invoice number', 'v.bill_name' => 'customer name', 'v.tax_rate' => 'tax rate', 'v.service_rate' => 'service charge']);
 
-        $values = MasterInvoice::normalize($data['v']);
+        // Srympex's SAC, HSN, LUT, MSME and service category as set at Firm details now.
+        $values = MasterInvoice::normalize(['issuer' => MasterInvoice::firmDetails()] + $data['v']);
         $errors = [];
         foreach (['items' => 'Charges', 'other_items' => 'Other charges'] as $list => $title) {
             foreach ($values[$list] as $i => $l) {

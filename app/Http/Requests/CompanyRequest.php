@@ -11,6 +11,7 @@ class CompanyRequest extends FormRequest
         return [
             'establishment_name' => ['required', 'string', 'max:255'],
             'gst_no' => ['nullable', 'regex:/^[0-9A-Z]{15}$/'],
+            'po_no' => ['nullable', 'string', 'max:50'],
             'pt_no' => ['nullable', 'string', 'max:30', 'regex:~^[0-9A-Z/-]+$~'],
             'bank_narration_code' => ['nullable', 'string', 'max:12', 'regex:~^[A-Z0-9]+$~'],
             'contract' => ['nullable', 'string', 'max:100'],
@@ -41,7 +42,7 @@ class CompanyRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['establishment_name' => __('client name'), 'gst_no' => __('GST No'), 'pt_no' => __('PT No'), 'bank_narration_code' => __('Bank narration code')];
+        return ['establishment_name' => __('client name'), 'gst_no' => __('GST No'), 'po_no' => __('PO No'), 'pt_no' => __('PT No'), 'bank_narration_code' => __('Bank narration code')];
     }
 
     public function messages(): array

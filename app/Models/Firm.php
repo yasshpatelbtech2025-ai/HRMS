@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
     'establishment_name', 'sector', 'organization_type', 'establishment_category', 'premise_no', 'pin_code', 'registered_on', 'commenced_on',
     'registration_no', 'is_factory_registered', 'pan', 'address_line_1', 'address_line_2', 'village', 'state', 'district', 'taluka',
     'nearest_police_station', 'id_card_format', 'owners', 'factory_manager', 'mail_protocol', 'mail_host', 'mail_port', 'mail_username', 'mail_password', 'mail_type',
-    'mail_accounts',
+    'mail_accounts', 'sac_code', 'hsn_code', 'lut_no', 'msme_no', 'service_category',
 ])]
 class Firm extends Model
 {

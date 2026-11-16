@@ -29,7 +29,8 @@ use OpenSpout\Writer\XLSX\Writer;
  * charges (with the service charge on them, if any), other charges (no service charge), and the tax:
  * IGST, CGST + SGST, SEZ (IGST shown and taken off) or none.
  *
- * Values: bill_name, bill_address, bill_gst, bill_state, ship_to, po_no, period, sac,
+ * Values: bill_name, bill_address, bill_gst, bill_state, ship_to, po_no (the customer's GST and PO from the company),
+ * issuer (Srympex's SAC, HSN, LUT, MSME and service category from Firm details, kept as they were when saved),
  * items / other_items (lists of description, detail, qty, unit, rate, amount),
  * service_rate, tax_mode, tax_rate. A line's amount is qty × rate when both are given.
  */
@@ -52,8 +53,7 @@ class MasterInvoice
             'bill_state' => trim((string) ($v['bill_state'] ?? '')),
             'ship_to' => trim((string) ($v['ship_to'] ?? '')),
             'po_no' => trim((string) ($v['po_no'] ?? '')),
-            'period' => trim((string) ($v['period'] ?? '')),
-            'sac' => trim((string) ($v['sac'] ?? '')) ?: config('invoice.issuer.details.SAC Code'),
+            'issuer' => array_map(fn ($x) => trim((string) $x), array_intersect_key((array) ($v['issuer'] ?? []) + self::firmDetails(), self::firmDetails())),
             'items' => $lines($v['items'] ?? []),
             'other_items' => $lines($v['other_items'] ?? []),
             'service_rate' => (float) ($v['service_rate'] ?? 0),
@@ -133,6 +133,7 @@ class MasterInvoice
                 'bill_name' => $old?->customer_name ?? $company->establishment_name,
                 'bill_address' => $address,
                 'bill_gst' => $gst,
+                'po_no' => $company->po_no,
                 'bill_state' => $company->state ? $company->state.($gst ? ' ('.substr($gst, 0, 2).')' : '') : '',
                 'items' => collect($old?->lines ?? [])->map(fn ($l) => ['description' => $l['description'], 'amount' => $l['amount']])->all(),
                 'other_items' => collect($old?->extra_lines ?? [])->map(fn ($l) => ['description' => $l['description'], 'amount' => $l['amount']])->all(),
@@ -143,6 +144,14 @@ class MasterInvoice
             $from = $old?->invoice_no;
         }
 
+        // The customer's GST and PO number are kept on the company (Company › Company).
+        if ($company->gst_no) {
+            $values['bill_gst'] = $company->gst_no;
+        }
+        if ($company->po_no) {
+            $values['po_no'] = $company->po_no;
+        }
+
         $payroll = null;
         if ($month) {
             $prefill = PayrollInvoiceLines::for($company, $month);
@@ -150,7 +159,6 @@ class MasterInvoice
             if ($prefill) {
                 $values['items'] = array_map(fn ($l) => ['description' => $l['description'], 'amount' => (string) $l['amount']] + self::LINE, $prefill['lines']);
                 $values['other_items'] = array_map(fn ($l) => ['description' => $l['description'], 'amount' => (string) $l['amount']] + self::LINE, $prefill['extra_lines']);
-                $values['period'] = $month->format('F Y');
                 if (! $values['service_rate']) {
                     $values['service_rate'] = (float) config('invoice.service_charge_rate');
                 }
@@ -158,6 +166,30 @@ class MasterInvoice
         }
 
         return ['values' => self::normalize($values), 'from' => $from, 'payroll' => $payroll];
+    }
+
+    /** Srympex's invoice details as set at Firm details (Company › Firm). */
+    public static function firmDetails(): array
+    {
+        $firm = \App\Models\Firm::current();
+
+        return [
+            'sac' => (string) ($firm?->sac_code ?? ''), 'hsn' => (string) ($firm?->hsn_code ?? ''), 'lut' => (string) ($firm?->lut_no ?? ''),
+            'msme' => (string) ($firm?->msme_no ?? ''), 'category' => (string) ($firm?->service_category ?? ''),
+        ];
+    }
+
+    /** The right-hand block of the invoice: Srympex's GST and bank (config invoice.issuer), the firm's details, the state code. */
+    public static function issuerDetails(array $v): array
+    {
+        $base = config('invoice.issuer.details');
+        $i = $v['issuer'];
+
+        return array_filter([
+            'GST No' => $base['GST No'] ?? '', 'BANK' => $base['BANK'] ?? '', 'Bank A/C No' => $base['Bank A/C No'] ?? '', 'IFSC Code' => $base['IFSC Code'] ?? '',
+            'SAC Code' => $i['sac'], 'HSN Code' => $i['hsn'], 'MSME No' => $i['msme'], 'LUT No' => $i['lut'],
+            'Service Category' => $i['category'], 'State Code' => $base['State Code'] ?? '',
+        ], fn ($value) => $value !== '');
     }
 
     /** The next invoice number in the financial year of $date (e.g. 26/27-365), after every number in $taken. */
@@ -225,10 +257,8 @@ class MasterInvoice
             $v['bill_state'] ? ['State : '.$v['bill_state'], false] : null,
             ...($v['ship_to'] !== '' ? [['Ship To :', true], ...array_map(fn ($line) => [$line, false], array_filter(array_map('trim', preg_split('/\r?\n/', $v['ship_to']))))] : []),
             $v['po_no'] ? ['PO No : '.$v['po_no'], false] : null,
-            $v['period'] ? ['Period : '.$v['period'], false] : null,
         ]));
-        $details = $issuer['details'];
-        $details['SAC Code'] = $v['sac'];
+        $details = self::issuerDetails($v);
         $right = array_merge([['Invoice No :', (string) $invoice->invoice_no], ['Date :', $invoice->invoice_date?->format('d-m-Y') ?? '']],
             collect($details)->map(fn ($value, $label) => [$label.' :', (string) $value])->values()->all());
         for ($i = 0; $i < max(count($left), count($right)); $i++) {
