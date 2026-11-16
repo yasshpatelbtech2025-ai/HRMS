@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One salary bank file sent to HDFC (Payroll › Bank Transfer). Not tied to one company:
+ * One salary bank file sent to HDFC (Finance › Bank Transfer). Not tied to one company:
  * a file can pay several clients' workers. Cancelling it frees its salaries to be paid again.
  */
 #[Fillable(['reference', 'is_test', 'month', 'payment_date', 'line_count', 'total', 'made_by', 'cancelled_at', 'cancelled_by', 'cancel_reason'])]

@@ -18,7 +18,7 @@ use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Payroll › Bank Transfer (admins): choose the month, payment date and companies, check every
+ * Finance › Bank Transfer (admins): choose the month, payment date and companies, check every
  * worker, then make the HDFC salary file (Excel and upload text). History of files made, with
  * download and cancel.
  */
@@ -74,7 +74,7 @@ class BankTransferController extends Controller
             throw ValidationException::withMessages(['confirm' => __('Some of these salaries were put in another bank file a moment ago. Nothing was made: check again.')]);
         }
 
-        return redirect()->route('payroll.bank.show', $payment)
+        return redirect()->route('finance.bank.show', $payment)
             ->with('status', __($payment->is_test ? 'TEST bank file :ref made: :count payments, Rs. :total. Nothing was marked paid; do not upload it to pay salaries.' : 'Bank file :ref made: :count payments, Rs. :total. Download it below and upload the text file to HDFC.', ['ref' => $payment->reference, 'count' => $payment->line_count, 'total' => $payment->total]));
     }
 

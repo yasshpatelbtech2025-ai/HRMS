@@ -30,7 +30,7 @@ return [
     'restricted' => [
         'firm.index', 'company.id-card-formats', 'company.devices', 'invoice.index', 'finance.index',
         // The salary bank file is what actually sends the money.
-        'payroll.bank',
+        'finance.bank',
         'configs.recently-deleted', 'configs.activity-log', 'configs.menu',
     ],
 

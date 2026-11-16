@@ -113,7 +113,7 @@ class SalaryGenerateController extends Controller
     {
         abort_unless($sheet->isApproved(), 404);
         if ($reference = \App\Services\Payroll\BankTransfer::locks($sheet)) {
-            return back()->with('error', __('This salary is in bank file :ref, so its approval cannot be undone. Cancel the bank file first (Payroll › Bank Transfer).', ['ref' => $reference]));
+            return back()->with('error', __('This salary is in bank file :ref, so its approval cannot be undone. Cancel the bank file first (Finance › Bank Transfer).', ['ref' => $reference]));
         }
         $this->generator->unapprove($sheet);
 

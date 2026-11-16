@@ -70,7 +70,6 @@ return [
         'loans' => 'Loan',
         'tds' => 'TDS',
         'bonus' => 'Bonus',
-        'bank' => 'Bank Transfer',
     ],
 
     // Admin-only (config/access.php).
@@ -80,6 +79,7 @@ return [
 
     'finance' => [
         '' => 'Invoice',
+        'bank' => 'Bank Transfer',
     ],
 
     'reports' => [

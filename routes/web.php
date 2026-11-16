@@ -289,14 +289,8 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::delete('sheets/{sheet}', 'destroy')->name('payroll.destroy');
         });
 
-        Route::controller(\App\Http\Controllers\Payroll\BankTransferController::class)->prefix('bank')->group(function () {
-            Route::get('/', 'index')->name('payroll.bank');
-            Route::get('check', 'check')->name('payroll.bank.check');
-            Route::post('/', 'store')->name('payroll.bank.store');
-            Route::get('{payment}', 'show')->whereUuid('payment')->name('payroll.bank.show');
-            Route::get('{payment}/download/{format}', 'download')->whereUuid('payment')->whereIn('format', ['xlsx', 'txt'])->name('payroll.bank.download');
-            Route::put('{payment}/cancel', 'cancel')->whereUuid('payment')->name('payroll.bank.cancel');
-        });
+        // Bank Transfer moved to Finance.
+        Route::redirect('bank', '/finance/bank');
 
         Route::controller(PayslipController::class)->group(function () {
             Route::get('salaries', 'index')->name('payroll.salaries');
@@ -440,6 +434,16 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::get('{invoice}/edit', 'edit')->name('invoice.edit');
         Route::put('{invoice}', 'update')->name('invoice.update');
         Route::delete('{invoice}', 'destroy')->name('invoice.destroy');
+    });
+
+    // Finance › Bank Transfer: the salary bank file (it was Payroll › Bank Transfer).
+    Route::controller(\App\Http\Controllers\Payroll\BankTransferController::class)->prefix('finance/bank')->group(function () {
+        Route::get('/', 'index')->name('finance.bank');
+        Route::get('check', 'check')->name('finance.bank.check');
+        Route::post('/', 'store')->name('finance.bank.store');
+        Route::get('{payment}', 'show')->whereUuid('payment')->name('finance.bank.show');
+        Route::get('{payment}/download/{format}', 'download')->whereUuid('payment')->whereIn('format', ['xlsx', 'txt'])->name('finance.bank.download');
+        Route::put('{payment}/cancel', 'cancel')->whereUuid('payment')->name('finance.bank.cancel');
     });
 
     // Finance › Invoice: invoices on the clients' own formats (config/finance_invoices.php).

@@ -1,13 +1,13 @@
 {{-- Payroll › Bank Transfer › Check: every worker exactly as the file will have them; who is left out and why; confirm and make. --}}
 <x-app-layout>
-    <x-slot name="header">{{ __('Payroll') }}</x-slot>
+    <x-slot name="header">{{ __('Finance') }}</x-slot>
 
-    <x-section-tabs section="payroll" />
+    <x-section-tabs section="finance" />
 
     @php
         $money = fn ($n) => number_format((float) $n, 2);
         $types = ['N' => 'NEFT', 'I' => 'HDFC to HDFC', 'R' => 'RTGS'];
-        $back = route('payroll.bank', ['month' => $month->format('Y-m'), 'date' => $date->toDateString(), 'companies' => $companies->pluck('uuid')->all(), 'test' => $test ? 1 : null]);
+        $back = route('finance.bank', ['month' => $month->format('Y-m'), 'date' => $date->toDateString(), 'companies' => $companies->pluck('uuid')->all(), 'test' => $test ? 1 : null]);
     @endphp
 
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -105,7 +105,7 @@
         </div>
 
         @if ($check['count'])
-            <form method="POST" action="{{ route('payroll.bank.store') }}" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-4">
+            <form method="POST" action="{{ route('finance.bank.store') }}" class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-5 py-4">
                 @csrf
                 <input type="hidden" name="month" value="{{ $month->format('Y-m') }}">
                 <input type="hidden" name="date" value="{{ $date->toDateString() }}">

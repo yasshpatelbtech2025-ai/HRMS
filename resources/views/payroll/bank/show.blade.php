@@ -1,8 +1,8 @@
 {{-- One bank file: what was sent, downloads, cancel. --}}
 <x-app-layout>
-    <x-slot name="header">{{ __('Payroll') }}</x-slot>
+    <x-slot name="header">{{ __('Finance') }}</x-slot>
 
-    <x-section-tabs section="payroll" />
+    <x-section-tabs section="finance" />
 
     @php $money = fn ($n) => number_format((float) $n, 2); @endphp
 
@@ -18,10 +18,10 @@
             @endif
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="{{ route('payroll.bank') }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('All bank files') }}</a>
+            <a href="{{ route('finance.bank') }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('All bank files') }}</a>
             @unless ($payment->isCancelled())
-                <a href="{{ route('payroll.bank.download', [$payment, 'xlsx']) }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Download Excel') }}</a>
-                <a href="{{ route('payroll.bank.download', [$payment, 'txt']) }}" class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Download upload file (.txt)') }}</a>
+                <a href="{{ route('finance.bank.download', [$payment, 'xlsx']) }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Download Excel') }}</a>
+                <a href="{{ route('finance.bank.download', [$payment, 'txt']) }}" class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Download upload file (.txt)') }}</a>
             @endunless
         </div>
     </div>
@@ -66,7 +66,7 @@
     </div>
 
     @unless ($payment->isCancelled())
-        <form method="POST" action="{{ route('payroll.bank.cancel', $payment) }}" class="max-w-xl rounded-lg bg-white p-5 shadow-sm ring-1 ring-red-200">
+        <form method="POST" action="{{ route('finance.bank.cancel', $payment) }}" class="max-w-xl rounded-lg bg-white p-5 shadow-sm ring-1 ring-red-200">
             @csrf
             @method('PUT')
             <h3 class="font-semibold text-danger">{{ __('Cancel this bank file') }}</h3>

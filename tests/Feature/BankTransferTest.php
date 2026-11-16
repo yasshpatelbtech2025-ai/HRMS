@@ -54,14 +54,14 @@ class BankTransferTest extends TestCase
 
     private function check(array $companies, string $date = '2026-10-05')
     {
-        return $this->get(route('payroll.bank.check', ['month' => '2026-09', 'date' => $date, 'companies' => array_map(fn ($c) => $c->uuid, $companies)]));
+        return $this->get(route('finance.bank.check', ['month' => '2026-09', 'date' => $date, 'companies' => array_map(fn ($c) => $c->uuid, $companies)]));
     }
 
     private function make(array $companies, $response, string $date = '2026-10-05')
     {
         $lines = $response->viewData('check')['lines'];
 
-        return $this->post(route('payroll.bank.store'), [
+        return $this->post(route('finance.bank.store'), [
             'month' => '2026-09', 'date' => $date, 'companies' => array_map(fn ($c) => $c->uuid, $companies),
             'payslips' => array_column($lines, 'payslip_id'), 'total' => $response->viewData('check')['total'], 'confirm' => 1,
         ]);
@@ -76,7 +76,7 @@ class BankTransferTest extends TestCase
         $this->salary($this->agrwal, [[$satish, '26851.53']]);
         $this->salary($this->hindalco, [[$sandip, '27917.00'], [$big, '250000.10']]);
 
-        $this->get(route('payroll.bank', ['month' => '2026-09']))->assertOk()->assertSee('Agrwal Metal - WWSS')->assertSee('HINDALCO')->assertSee('Approved');
+        $this->get(route('finance.bank', ['month' => '2026-09']))->assertOk()->assertSee('Agrwal Metal - WWSS')->assertSee('HINDALCO')->assertSee('Approved');
 
         $check = $this->check([$this->hindalco, $this->agrwal])->assertOk()
             ->assertSee('Workers paid')->assertSeeText('304,768.63')->assertSee('admin@srympex.com');
@@ -84,11 +84,11 @@ class BankTransferTest extends TestCase
         $this->make([$this->hindalco, $this->agrwal], $check)->assertSessionHasNoErrors()->assertRedirect();
 
         $payment = BankPayment::sole();
-        $this->get(route('payroll.bank.show', $payment))->assertOk()->assertSee('BT-20261005-1')->assertSee('Cancel bank file')->assertSee('HINDALCOSALSEP26');
-        $this->get(route('payroll.bank'))->assertSee('BT-20261005-1')->assertSee('Upload file (.txt)');
+        $this->get(route('finance.bank.show', $payment))->assertOk()->assertSee('BT-20261005-1')->assertSee('Cancel bank file')->assertSee('HINDALCOSALSEP26');
+        $this->get(route('finance.bank'))->assertSee('BT-20261005-1')->assertSee('Upload file (.txt)');
         $this->assertSame('BT-20261005-1', $payment->reference);
         $this->assertSame('304768.63', (string) $payment->total);
-        $text = $this->get(route('payroll.bank.download', [$payment, 'txt']))->assertOk()->getContent();
+        $text = $this->get(route('finance.bank.download', [$payment, 'txt']))->assertOk()->getContent();
         $lines = explode("\r\n", trim($text));
 
         // Ordered by company, then employee code. Every line has 28 fields (27 commas).
@@ -109,7 +109,7 @@ class BankTransferTest extends TestCase
     {
         $this->salary($this->agrwal, [[$this->worker($this->agrwal, 'SS1767', ['account_number' => '03440100077703']), '19315.05']]);
         $this->make([$this->agrwal], $this->check([$this->agrwal]));
-        $response = $this->get(route('payroll.bank.download', [BankPayment::sole(), 'xlsx']))->assertOk();
+        $response = $this->get(route('finance.bank.download', [BankPayment::sole(), 'xlsx']))->assertOk();
         $path = $response->baseResponse->getFile()->getPathname();
 
         // Every part of the file is well-formed XML (Excel refuses a damaged file), and it is the firm's own layout.
@@ -193,8 +193,8 @@ class BankTransferTest extends TestCase
         $this->assertTrue($sheet->fresh()->isApproved());
 
         $payment = BankPayment::sole();
-        $this->put(route('payroll.bank.cancel', $payment), ['reason' => ''])->assertSessionHasErrors('reason');
-        $this->put(route('payroll.bank.cancel', $payment), ['reason' => 'Upload rejected'])->assertSessionHas('status');
+        $this->put(route('finance.bank.cancel', $payment), ['reason' => ''])->assertSessionHasErrors('reason');
+        $this->put(route('finance.bank.cancel', $payment), ['reason' => 'Upload rejected'])->assertSessionHas('status');
         $this->assertTrue($payment->fresh()->isCancelled());
         $this->assertNull($sheet->fresh()->paid_date);
 
@@ -210,9 +210,9 @@ class BankTransferTest extends TestCase
         $sheet->update(['paid_date' => '2026-10-01']); // a paid date typed in Salary Generate
 
         $this->check([$this->hindalco])->assertSee('not approved yet');
-        $check = $this->get(route('payroll.bank.check', ['month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid], 'test' => 1]))
+        $check = $this->get(route('finance.bank.check', ['month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid], 'test' => 1]))
             ->assertOk()->assertSee('TEST FILE')->assertSee('Make TEST file')->assertDontSee('not approved yet');
-        $this->post(route('payroll.bank.store'), [
+        $this->post(route('finance.bank.store'), [
             'month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid], 'test' => 1,
             'payslips' => array_column($check->viewData('check')['lines'], 'payslip_id'), 'total' => '1500.59', 'confirm' => 1,
         ])->assertSessionHasNoErrors()->assertSessionHas('status');
@@ -221,9 +221,9 @@ class BankTransferTest extends TestCase
         $this->assertTrue($payment->is_test);
         $this->assertSame('TEST-20261005-1', $payment->reference);
         $this->assertSame('2026-10-01', $sheet->fresh()->paid_date->toDateString()); // untouched
-        $this->assertStringContainsString('1500.59', $this->get(route('payroll.bank.download', [$payment, 'txt']))->getContent());
+        $this->assertStringContainsString('1500.59', $this->get(route('finance.bank.download', [$payment, 'txt']))->getContent());
         $this->assertStringStartsWith('TEST-HDFC-salary-SEP26-20261005-', $payment->fileName());
-        $this->get(route('payroll.bank'))->assertSee('TEST')->assertSee('nothing marked paid');
+        $this->get(route('finance.bank'))->assertSee('TEST')->assertSee('nothing marked paid');
 
         // Not "already paid": a real file can still pay the worker once approved.
         $sheet->update(['status' => 'approved']);
@@ -231,7 +231,7 @@ class BankTransferTest extends TestCase
         $this->assertSame(1, $real->viewData('check')['count']);
 
         // Cancelling the test file leaves the typed paid date alone.
-        $this->put(route('payroll.bank.cancel', $payment), ['reason' => 'test'])->assertSessionHas('status');
+        $this->put(route('finance.bank.cancel', $payment), ['reason' => 'test'])->assertSessionHas('status');
         $this->assertSame('2026-10-01', $sheet->fresh()->paid_date->toDateString());
     }
 
@@ -251,18 +251,26 @@ class BankTransferTest extends TestCase
     {
         $this->salary($this->hindalco, [[$this->worker($this->hindalco, 'SS1'), '1000.00']]);
         $check = $this->check([$this->hindalco]);
-        $this->post(route('payroll.bank.store'), [
+        $this->post(route('finance.bank.store'), [
             'month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid],
             'payslips' => array_column($check->viewData('check')['lines'], 'payslip_id'), 'total' => '1000.00',
         ])->assertSessionHasErrors('confirm');
         $this->assertSame(0, BankPayment::count());
     }
 
+    public function test_bank_transfer_is_under_finance_now(): void
+    {
+        $this->get('/payroll/bank')->assertRedirect('/finance/bank');
+        $this->get(route('finance.bank'))->assertOk()->assertSee(route('finance.bank'), false);
+        $this->assertSame('/finance/bank', parse_url(route('finance.bank'), PHP_URL_PATH));
+        $this->assertSame('finance.bank', \App\Support\PageAccess::tabFor('finance.bank.show'));
+    }
+
     public function test_only_admins_can_use_bank_transfer(): void
     {
         $this->actingAs(User::factory()->user([$this->hindalco])->create());
-        $this->get(route('payroll.bank'))->assertForbidden();
-        $this->get(route('payroll.bank.check', ['month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid]]))->assertForbidden();
+        $this->get(route('finance.bank'))->assertForbidden();
+        $this->get(route('finance.bank.check', ['month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid]]))->assertForbidden();
     }
 
     public function test_narration_code_is_saved_on_the_company(): void
