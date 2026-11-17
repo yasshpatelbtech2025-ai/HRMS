@@ -174,10 +174,12 @@ class SalaryGenerator
      */
     private function inputs(Company $company, CarbonImmutable $month, ?int $employeeId = null): array
     {
+        // Employed at some point in the pay cycle.
+        [$first, $last] = \App\Support\PayCycle::range($company->id, $month);
         $employees = Employee::where('company_id', $company->id)
             ->when($employeeId, fn ($q) => $q->whereKey($employeeId))
-            ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $month->endOfMonth()))
-            ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>', $month))
+            ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $last))
+            ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>', $first))
             ->with(['shift', 'salaryElements', 'position'])
             ->orderBy('employee_code')->get();
 

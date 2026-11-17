@@ -57,7 +57,8 @@ class PayrollSettingController extends Controller
             'pf_effect_on' => ['required', Rule::in(array_keys(config('attendance.effect_on')))],
             'esi_effect_on' => ['required', Rule::in(array_keys(config('attendance.effect_on')))],
             'holiday_work_pay' => ['sometimes', 'required', Rule::in(array_keys(self::HOLIDAY_WORK_PAY))],
-        ], [], ['probation_period_months' => 'probation period', 'notice_period_days' => 'notice period']);
+            'cycle_start_day' => ['sometimes', 'required', Rule::in(array_keys(\App\Support\PayCycle::STARTS))],
+        ], [], ['probation_period_months' => 'probation period', 'notice_period_days' => 'notice period', 'cycle_start_day' => 'pay cycle']);
 
         $setting = PayrollSetting::updateOrCreate(['company_id' => $company->id], $data);
 

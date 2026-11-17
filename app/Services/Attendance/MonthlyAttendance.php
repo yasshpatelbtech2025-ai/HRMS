@@ -43,10 +43,14 @@ class MonthlyAttendance
      */
     public function forMonth(Collection $employees, CarbonImmutable $month): array
     {
-        $first = $month->startOfMonth();
-        $last = $month->endOfMonth()->startOfDay();
+        // Each company's own cycle (Configs › Payroll › Pay cycle): the calendar month, 21st–20th or 26th–25th.
+        $result = [];
+        foreach ($employees->groupBy('company_id') as $companyId => $group) {
+            [$first, $last] = \App\Support\PayCycle::range((int) $companyId, $month);
+            $result += $this->forRange($group->values(), $first, $last);
+        }
 
-        return $this->forRange($employees, $first, $last);
+        return $result;
     }
 
     /**

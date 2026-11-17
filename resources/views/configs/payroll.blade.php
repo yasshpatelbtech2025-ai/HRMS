@@ -17,6 +17,7 @@
             'pf_effect_on' => ['Employee PF Deduction Effect On ?', config('attendance.effect_on')],
             'esi_effect_on' => ['Employee ESI Deduction Effect On ?', ['gross' => 'On Gross Salary', 'basic' => 'On Basic Salary']],
             'holiday_work_pay' => ['Public Holiday Worked Paid As ?', \App\Http\Controllers\PayrollSettingController::HOLIDAY_WORK_PAY],
+            'cycle_start_day' => ['Attendance & Pay Cycle ?', \App\Support\PayCycle::STARTS],
         ];
     @endphp
 
@@ -154,6 +155,9 @@
                             @endif
                             @if ($field === 'holiday_work_pay')
                                 <p class="mt-1 text-xs text-gray-500">{{ __('Present + 8 hrs OT: the day\'s wage and PH present wages of 2 × basic per day. Two presents: the day counts twice, so two days\' gross (PF and ESI on it). A half day worked on a holiday is one present and 4 hrs OT, or one and a half presents. Either way a holiday not worked is one paid day.') }}</p>
+                            @endif
+                            @if ($field === 'cycle_start_day')
+                                <p class="mt-1 text-xs text-gray-500">{{ __('The days a month\'s attendance and salary cover. A cycle belongs to the month it ends in: October on 26th to 25th is 26 Sep – 25 Oct, on 21st to 20th it is 21 Sep – 20 Oct. Statutory registers stay on the calendar month.') }}</p>
                             @endif
                             <x-input-error class="mt-1" :messages="$errors->get($field)" />
                         </div>

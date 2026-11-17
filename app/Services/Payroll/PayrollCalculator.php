@@ -142,8 +142,9 @@ class PayrollCalculator
         // otherwise per month. Bonus is a % either way.
         $perDay = $employee->pay_frequency === 'daily';
         $monthly = fn (string $e) => (float) ($perDay && EmployeeSalaryElement::hasDailyAmount($e) ? ($elements[$e]->daily ?? 0) : ($elements[$e]->monthly ?? 0));
-        $daysInMonth = $month->daysInMonth;
         $days = collect($attendance['days']);
+        // The days of the company's pay cycle (the calendar month, or 21st–20th / 26th–25th).
+        $daysInMonth = $days->count() ?: $month->daysInMonth;
 
         // Attendance counts for the month.
         $count = fn (string $status) => $days->where('status', $status)->count();

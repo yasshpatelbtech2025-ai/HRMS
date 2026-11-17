@@ -38,11 +38,11 @@
                             <th rowspan="2" class="border border-gray-200 px-2 py-1 text-left">{{ __('ID') }}</th>
                             <th rowspan="2" class="border border-gray-200 px-2 py-1 text-left">{{ __('Employee Name') }}</th>
                             <th rowspan="2" class="border border-gray-200 px-2 py-1">{{ __('Time') }}</th>
-                            <th colspan="{{ $month->daysInMonth }}" class="border border-gray-200 px-2 py-1">{{ __('Attendance') }}</th>
+                            <th colspan="{{ $dates->count() }}" class="border border-gray-200 px-2 py-1">{{ __('Attendance') }}</th>
                         </tr>
                         <tr>
-                            @foreach (range(1, $month->daysInMonth) as $day)
-                                <th class="border border-gray-200 px-1 py-1 {{ $month->setDay($day)->isSunday() ? 'text-warn' : '' }}">{{ sprintf('%02d', $day) }}</th>
+                            @foreach ($dates as $day)
+                                <th class="border border-gray-200 px-1 py-1 {{ $day->isSunday() ? 'text-warn' : '' }}">{{ $day->format('d') }}</th>
                             @endforeach
                         </tr>
                     </thead>

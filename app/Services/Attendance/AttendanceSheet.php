@@ -40,7 +40,7 @@ class AttendanceSheet
      * @return array{sheets: list<array{name: string, by: 'code'|'name', dates: list<string>, employees: array<string, array{row: int, days: array<string, string>, holidays: array<string, true>, ot: array<string, float>}>}>, errors: list<string>}
      *               employees by code as on the sheet (by their name on a sheet without codes); days: date => code (P, EL…), only the days filled in
      */
-    public static function read(string $path, string $extension, ?CarbonImmutable $fallbackMonth = null): array
+    public static function read(string $path, string $extension, ?CarbonImmutable $fallbackMonth = null, int $cycleStart = 1): array
     {
         $reader = $extension === 'csv' ? new CsvReader : SheetImport::reader();
         $reader->open($path);
@@ -71,13 +71,13 @@ class AttendanceSheet
                     }
                     $found = array_filter(array_map(self::date(...), $values));
                     // Or the dates as day numbers 1, 2, 3… of the month in the title ("Wages period from 01-10-2026") or the sheet name, or the one chosen on import.
-                    if (count($found) < 7 && ($month = self::monthIn([...$titles, $name]) ?? self::monthOfDateIn($titles) ?? $fallbackMonth)) {
-                        $found = self::dayNumbers($values, $month);
+                    if (count($found) < 7 && ($month = self::monthIn([...$titles, $name]) ?? self::monthOfDateIn($titles, $cycleStart) ?? $fallbackMonth)) {
+                        $found = self::dayNumbers($values, $month, $cycleStart);
                     }
                     if (($codeColumn !== false || $nameColumn !== false) && count($found) >= 7) {
-                        // The sheet is one month: a heading mistyped into another (01-12-2026 for 31-10-2026) is not a day of it.
-                        $month = collect($found)->countBy(fn ($date) => substr($date, 0, 7))->sortDesc()->keys()->first();
-                        $dates = array_filter($found, fn ($date) => str_starts_with($date, $month));
+                        // The sheet is one run of days (a month, or a pay cycle such as 26 Sep – 25 Oct): a heading
+                        // mistyped out of the run (01-12-2026 for 31-10-2026) is not a day of it.
+                        $dates = self::consecutive($found);
                         if ($codeColumn === false) {
                             [$codeColumn, $by] = [$nameColumn, 'name'];
                             $nameColumn = false;
@@ -224,30 +224,82 @@ class AttendanceSheet
         return null;
     }
 
-    /** The month of the first date written in the title ("Wages period from 01-10-2026 To 31-10-2026"), or null. */
-    private static function monthOfDateIn(array $texts): ?CarbonImmutable
+    /**
+     * The month of the first date written in the title ("Wages period from 01-10-2026 To 31-10-2026"), or null.
+     * On a pay cycle a period from the 26th (or 21st) is the next month's: from 26-09-2026 is October.
+     */
+    private static function monthOfDateIn(array $texts, int $cycleStart = 1): ?CarbonImmutable
     {
+        $month = function (int $year, int $month, int $day) use ($cycleStart) {
+            $date = CarbonImmutable::create($year, $month, 1);
+
+            return $cycleStart > 1 && $day >= $cycleStart ? $date->addMonthNoOverflow() : $date;
+        };
         foreach ($texts as $text) {
             if (preg_match('/(?<!\d)(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})(?!\d)/', $text, $m) && checkdate((int) $m[2], (int) $m[1], $year = strlen($m[3]) === 2 ? 2000 + (int) $m[3] : (int) $m[3])) {
-                return CarbonImmutable::create($year, (int) $m[2], 1);
+                return $month($year, (int) $m[2], (int) $m[1]);
             }
             // A date cell (read as 2026-10-01).
             if (preg_match('/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/', $text, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-                return CarbonImmutable::create((int) $m[1], (int) $m[2], 1);
+                return $month((int) $m[1], (int) $m[2], (int) $m[3]);
             }
         }
 
         return null;
     }
 
-    /** @return array<int, string> column => date, for headings 1, 2, 3… running from 1 */
-    private static function dayNumbers(array $values, CarbonImmutable $month): array
+    /**
+     * The dates that run on one after another across the headings (the most of them): a month,
+     * or a pay cycle such as 26 Sep – 25 Oct. Others are headings typed wrong.
+     *
+     * @param  array<int, string>  $found  column => date
+     * @return array<int, string>
+     */
+    private static function consecutive(array $found): array
     {
+        $offset = fn (string $date, int $i) => CarbonImmutable::parse($date)->subDays($i)->toDateString();
+        $keys = [];
+        foreach (array_values($found) as $i => $date) {
+            $keys[] = $offset($date, $i);
+        }
+        $run = collect($keys)->countBy()->sortDesc()->keys()->first();
+        $dates = [];
+        foreach (array_keys($found) as $i => $column) {
+            if ($keys[$i] === $run) {
+                $dates[$column] = $found[$column];
+            }
+        }
+        // A day left out of the headings (…14, 16…) breaks the run but not the sheet: the other dates count too,
+        // as long as the whole sheet stays within 31 days and no date is there twice.
+        foreach ($found as $column => $date) {
+            if (isset($dates[$column]) || in_array($date, $dates, true)) {
+                continue;
+            }
+            $span = [min([...$dates, $date]), max([...$dates, $date])];
+            if (CarbonImmutable::parse($span[0])->diffInDays(CarbonImmutable::parse($span[1])) <= 30) {
+                $dates[$column] = $date;
+            }
+        }
+        ksort($dates);
+
+        return $dates;
+    }
+
+    /**
+     * Headings that are day numbers: 1, 2, 3… for the calendar month, or on a pay cycle 26, 27… 30, 1… 25
+     * (21… 20) for the cycle ending in the month.
+     *
+     * @return array<int, string> column => date
+     */
+    private static function dayNumbers(array $values, CarbonImmutable $month, int $cycleStart = 1): array
+    {
+        [$next, $last] = \App\Support\PayCycle::rangeFor($cycleStart, $month);
         $dates = [];
         foreach ($values as $column => $value) {
             $day = is_numeric($value) && floor((float) $value) == $value ? (int) $value : null;
-            if ($day === count($dates) + 1 && $day <= $month->daysInMonth) {
-                $dates[$column] = $month->setDay($day)->format('Y-m-d');
+            if ($day !== null && $next->lte($last) && $day === $next->day) {
+                $dates[$column] = $next->format('Y-m-d');
+                $next = $next->addDay();
             }
         }
 

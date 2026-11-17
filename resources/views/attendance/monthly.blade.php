@@ -29,7 +29,9 @@
             'COFF' => 'bg-gray-200 text-gray-700 border-gray-300',
         ];
         $labels = ['A' => 'LOP'];
-        $days = collect(range(1, $month->daysInMonth))->map(fn ($d) => $month->setDay($d));
+        // The company's pay cycle: the calendar month, or 21st–20th / 26th–25th.
+        [$cycleFrom, $cycleTo] = $cycle;
+        $days = collect(range(0, (int) round($cycleFrom->diffInDays($cycleTo))))->map(fn ($d) => $cycleFrom->addDays($d));
         $employeeOptions = $allEmployees->when(request('sub_department'), fn ($c) => $c->where('sub_department_id', (int) request('sub_department')));
     @endphp
 
@@ -66,7 +68,7 @@
                      const [down, across] = arrows[event.key];
                      let target = null;
                      if (across) {
-                         for (let d = day + across; d >= 1 && d <= {{ $month->daysInMonth }} && ! target; d += across) {
+                         for (let d = day + across; d >= 1 && d <= {{ $days->count() }} && ! target; d += across) {
                              target = row.querySelector(`select[data-day='${d}']`);
                          }
                      } else {
@@ -96,7 +98,7 @@
         @if ($company && $employees->isNotEmpty())
             @php $sum = fn (string $key) => collect($grid)->sum(fn ($row) => $row['totals'][$key]) + 0; @endphp
             <x-stat-strip :items="[
-                ['label' => __('Employees'), 'value' => $employees->count(), 'hint' => $month->format('F Y')],
+                ['label' => __('Employees'), 'value' => $employees->count(), 'hint' => \App\Support\PayCycle::label($company?->id, $month)],
                 ['label' => __('Present days'), 'value' => $sum('P') + $sum('HD') / 2, 'tone' => 'success', 'hint' => $sum('HD') ? __(':n half days counted as half', ['n' => $sum('HD')]) : null],
                 ['label' => __('LOP days'), 'value' => $sum('A'), 'tone' => $sum('A') ? 'danger' : null],
                 ['label' => __('On leave'), 'value' => $sum('LEAVE'), 'hint' => __(':wo week offs · :ph holidays', ['wo' => $sum('WO'), 'ph' => $sum('PH')])],
@@ -211,7 +213,7 @@
                                                     'shift' => $employee->shift?->name, 'in' => $in->format('Y-m-d\TH:i'), 'out' => $out->format('Y-m-d\TH:i'),
                                                 ];
                                             @endphp
-                                            <select data-day="{{ (int) substr($date, 8, 2) }}" x-on:change="choose($event, @js($cell))" x-on:keydown="step($event, @js($cell))" title="{{ $title }}" aria-label="{{ $employee->full_name }} {{ $date }}"
+                                            <select data-day="{{ (int) round($cycleFrom->diffInDays(\Carbon\CarbonImmutable::parse($date))) + 1 }}" x-on:change="choose($event, @js($cell))" x-on:keydown="step($event, @js($cell))" title="{{ $title }}" aria-label="{{ $employee->full_name }} {{ $date }}"
                                                     class="w-16 cursor-pointer rounded border px-1 py-1 text-center text-xs font-semibold {{ $d['missing'] && $status === 'A' ? 'bg-warn-soft text-warn border-amber-300' : $styles[$d['workedHoliday'] ? 'PH' : $status] }} {{ $d['locked'] ? 'ring-1 ring-gray-500' : '' }}">
                                                 @foreach ($options as $value => $label)
                                                     <option value="{{ $value === 'P_EDIT' ? 'P' : $value }}" @selected($value === $status) class="bg-white text-gray-900">

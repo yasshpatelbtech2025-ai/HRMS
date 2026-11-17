@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'company_id', 'probation_period_months', 'notice_period_days', 'salary_structure', 'calculation_method', 'salary_basis', 'bonus_frequency',
-    'tax_deduction', 'lwf_paid_by_company', 'pf_effect_on', 'esi_effect_on', 'holiday_work_pay',
+    'tax_deduction', 'lwf_paid_by_company', 'pf_effect_on', 'esi_effect_on', 'holiday_work_pay', 'cycle_start_day',
 ])]
 class PayrollSetting extends Model
 {
@@ -35,6 +35,7 @@ class PayrollSetting extends Model
         return [
             'probation_period_months' => 'integer',
             'notice_period_days' => 'integer',
+            'cycle_start_day' => 'integer',
             'tax_deduction' => 'boolean',
             'lwf_paid_by_company' => 'boolean',
         ];

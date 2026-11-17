@@ -31,11 +31,14 @@ class ReportController extends Controller
     {
         [$companies, $company] = $this->company($request);
         $month = $this->month($request);
-        $employees = $company ? $this->employedIn($company, $month->startOfMonth(), $month->endOfMonth()) : collect();
+        // The company's pay cycle: the calendar month, or 21st–20th / 26th–25th.
+        [$first, $last] = \App\Support\PayCycle::range($company?->id, $month);
+        $dates = collect(range(0, (int) round($first->diffInDays($last))))->map(fn ($d) => $first->addDays($d));
+        $employees = $company ? $this->employedIn($company, $first, $last) : collect();
         $grid = $this->attendance->forMonth($employees, $month);
 
         if ($format = $request->query('format')) {
-            $headings = ['ID', 'Employee Name', 'Time', ...array_map(fn ($d) => sprintf('%02d', $d), range(1, $month->daysInMonth))];
+            $headings = ['ID', 'Employee Name', 'Time', ...$dates->map->format('d')->all()];
             $rows = $employees->flatMap(fn (Employee $e) => [
                 [$e->employee_code, $e->full_name, 'In Time', ...array_map(fn ($d) => $d['in']?->format('H:i') ?? ($d['status'] === 'A' ? '' : $d['status']), array_values($grid[$e->id]['days']))],
                 ['', '', 'Out Time', ...array_map(fn ($d) => $d['out']?->format('H:i') ?? '', array_values($grid[$e->id]['days']))],
@@ -44,7 +47,7 @@ class ReportController extends Controller
             return TableExport::download($format, 'attendance-sheet-'.$month->format('Y-m'), $headings, $rows, 'Monthly attendance sheet — '.$company?->establishment_name.' — '.$month->format('F Y'));
         }
 
-        return view('reports.sheet', compact('companies', 'company', 'month', 'employees', 'grid'));
+        return view('reports.sheet', compact('companies', 'company', 'month', 'employees', 'grid', 'dates'));
     }
 
     /**
@@ -101,7 +104,7 @@ class ReportController extends Controller
     {
         $month = $this->month($request);
         $buffer = $company ? (AttendanceSetting::where('company_id', $company->id)->value('punch_buffer_minutes') ?? 0) : 0;
-        $employees = $company ? $this->employedIn($company, $month->startOfMonth(), $month->endOfMonth()) : collect();
+        $employees = $company ? $this->employedIn($company, ...\App\Support\PayCycle::range($company->id, $month)) : collect();
         $data = $this->attendance->forMonth($employees, $month);
         $rows = [];
 

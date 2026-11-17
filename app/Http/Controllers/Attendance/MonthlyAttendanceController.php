@@ -59,6 +59,8 @@ class MonthlyAttendanceController extends Controller
             'grid' => $grid,
             'compOff' => $compOff,
             'leaveTypes' => $company ? $company->leaveTypes()->orderBy('name')->get() : collect(),
+            // The company's pay cycle: the calendar month, or 21st–20th / 26th–25th.
+            'cycle' => \App\Support\PayCycle::range($company?->id, $month),
         ]);
     }
 
@@ -181,9 +183,11 @@ class MonthlyAttendanceController extends Controller
      */
     private function employedIn(Company $company, CarbonImmutable $month): Builder
     {
+        [$first, $last] = \App\Support\PayCycle::range($company->id, $month);
+
         return Employee::where('company_id', $company->id)
-            ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $month->endOfMonth()))
-            ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', $month->startOfMonth()))
+            ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $last))
+            ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', $first))
             ->with(['shift', 'position', 'subDepartment'])
             ->orderBy('employee_code');
     }

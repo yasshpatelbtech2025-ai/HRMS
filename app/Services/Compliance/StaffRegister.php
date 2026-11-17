@@ -38,7 +38,8 @@ class StaffRegister
 
         $sheet = SalarySheet::where('company_id', $company->id)->whereDate('month', $month)->first();
         $payslips = $sheet ? $sheet->payslips()->get()->keyBy('employee_id') : collect();
-        $grid = $this->attendance->forMonth($employees, $month);
+        // Statutory registers are kept by calendar month, whatever the company's pay cycle.
+        $grid = $this->attendance->forRange($employees, $month->startOfMonth(), $month->endOfMonth()->startOfDay());
 
         $rows = $employees->values()->map(fn (Employee $e, int $i) => $this->row($e, $i + 1, $month, $payslips->get($e->id), $grid[$e->id] ?? null, $sheet));
 

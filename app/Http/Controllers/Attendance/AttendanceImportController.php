@@ -46,13 +46,15 @@ class AttendanceImportController extends Controller
         $company = $request->filled('company') ? Company::where('uuid', (string) $request->query('company'))->first() : null; // only the user's companies
         $employees = $company
             ? Employee::where('company_id', $company->id)->with('position')
-                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $month->endOfMonth()))
-                ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', $month))
+                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', \App\Support\PayCycle::range($company->id, $month)[1]))
+                ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', \App\Support\PayCycle::range($company->id, $month)[0]))
                 ->orderBy('employee_code')->get()
                 ->map(fn (Employee $e) => [$e->full_name, $e->position?->name, $e->employee_code, $e->date_of_joining, []])
             : collect([['Employee name', 'Operator', 'EMP0001', null, ['P', 'P', 'WO', 'EL', 'CO']]]);
 
-        $dates = collect(range(1, $month->daysInMonth))->map(fn ($day) => $month->setDay($day));
+        // The company's pay cycle: the calendar month, or 26th–25th / 21st–20th ending in the month.
+        [$cycleFrom, $cycleTo] = \App\Support\PayCycle::range($company?->id, $month);
+        $dates = collect(range(0, (int) round($cycleFrom->diffInDays($cycleTo))))->map(fn ($day) => $cycleFrom->addDays($day));
         $first = 6; // dates from column G
         $column = fn (int $i) => CellHelper::getColumnLettersFromColumnIndex($i);
         [$from, $to] = [$column($first), $column($first + $dates->count() - 1)];
@@ -137,7 +139,9 @@ class AttendanceImportController extends Controller
         $company = Company::findOrFail($request->integer('company_id'));
         $file = $request->file('file');
         ['sheets' => $sheets, 'errors' => $errors] = AttendanceSheet::read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx',
-            $request->filled('month') ? CarbonImmutable::createFromFormat('!Y-m', $request->input('month')) : null);
+            $request->filled('month') ? CarbonImmutable::createFromFormat('!Y-m', $request->input('month')) : null,
+            // The company's pay cycle (Configs › Payroll): sheets of 26th–25th or 21st–20th.
+            \App\Support\PayCycle::startDay($company->id));
 
         if ($sheets === [] && $errors === []) {
             return back()->withErrors(['file' => __('The file has no attendance. Each month\'s sheet needs a heading row with "EMP Code" (or "Name") and a column for each date, then a "Day" row per employee.')]);
@@ -228,11 +232,12 @@ class AttendanceImportController extends Controller
             }
         });
 
-        $months = collect($sheets)->map(fn ($sheet) => CarbonImmutable::parse(min($sheet['dates']))->format('F Y'))->unique()->implode(', ');
+        // The salary month of each sheet: the month its cycle ends in.
+        $months = collect($sheets)->map(fn ($sheet) => \App\Support\PayCycle::monthOf($company->id, CarbonImmutable::parse(max($sheet['dates'])))->format('F Y'))->unique()->implode(', ');
         Activity::record('bulk', description: __('Imported the attendance of :count employee(s) of :company for :months from :file', ['count' => count($people), 'company' => $company->establishment_name, 'months' => $months, 'file' => $file->getClientOriginalName()]), companyId: $company->id);
 
         // Show the latest month imported.
-        $latest = CarbonImmutable::parse(max(array_merge(...array_column($sheets, 'dates'))));
+        $latest = \App\Support\PayCycle::monthOf($company->id, CarbonImmutable::parse(max(array_merge(...array_column($sheets, 'dates')))));
 
         return redirect()->route('attendance.index', ['company' => $company->uuid, 'year' => $latest->year, 'month' => $latest->month])
             ->with('import_skipped', array_values($skipped))

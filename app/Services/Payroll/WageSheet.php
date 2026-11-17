@@ -198,7 +198,7 @@ class WageSheet
             $writer->addRow(new Row([$text(__('Form 17 Register of Wages'), (new Style)->withFontBold(true)->withFontSize(14)->withCellAlignment(CellAlignment::CENTER))]));
             $writer->addRow(new Row([$text(__('CONTRACTOR NAME :'), $bold), $text(''), $text($firm?->establishment_name ?? '')]));
             $writer->addRow(new Row([$text(__('ADDRESS :'), $bold), $text(''), $text($firm?->address() ?? '')]));
-            $writer->addRow(new Row([$text(__('WAGE MONTH :'), $bold), $text(''), $text($sheet->month->format('F Y'))]));
+            $writer->addRow(new Row([$text(__('WAGE MONTH :'), $bold), $text(''), $text(\App\Support\PayCycle::label($sheet->company_id, $sheet->month))]));
 
             // Site name on the left of the group row, the group names over their columns.
             $groupRow = [];

@@ -37,7 +37,7 @@ class WageSlip
             'issued' => ($payslip->sheet->paid_date ?? now())->format('d/m/Y'),
             'firm' => $firm?->establishment_name ?? $payslip->company->establishment_name,
             'address' => $firm?->address() ?? '',
-            'period' => $payslip->month->format('F Y'),
+            'period' => \App\Support\PayCycle::label($payslip->company_id, $payslip->month),
             'employee' => $employee->full_name,
             'relative' => $relative,
             'designation' => $employee->position?->name,
