@@ -179,7 +179,7 @@ class AttendanceImportTest extends TestCase
         $this->assertSame(['PH(P)', 'OT'], [$rows[11][5], $rows[12][5]]);
         $this->assertSame([2, 'SS1704', 'Day'], [$rows[13][0], $rows[13][3], $rows[13][5]]);
         $this->assertSame('=COUNTIF(G10:AK10,"P")+COUNTIF(G10:AK10,"H")/2+COUNTIF(G10:AK10,"SL")+COUNTIF(G10:AK10,"PL")', $rows[10][42]);
-        $this->assertSame('=AQ10+AO10+AR10', $rows[10][47], 'payable days: present + EL applied + PH');
+        $this->assertSame('=AQ10+AO10+AR10+COUNTIF(G10:AK10,"CO")', $rows[10][47], 'payable days: present + EL applied + PH + comp offs');
         $this->assertSame('=SUM(G12:AK12)', $rows[10][48]);
 
         // It reads back as the two employees, nothing marked yet.
@@ -240,7 +240,7 @@ class AttendanceImportTest extends TestCase
             ]],
             'Nov 26' => ['dates' => self::days('2026-11'), 'rows' => [['SS1704', 'Day', [0 => 'P', 20 => 'P']]]],
         ])])->assertSessionHas('import_errors', [
-            'Oct 26 row 5, 05 Oct: "XX" is not an attendance code. Use P, H, A, WO, PH, 2PH, EL, L, SL, PL.',
+            'Oct 26 row 5, 05 Oct: "XX" is not an attendance code. Use P, H, A, WO, PH, 2PH, EL, L, SL, PL, CO.',
             'Oct 26 row 6, 02 Oct: overtime "EIGHT" is not a number of hours.',
             'Oct 26 row 8: employee code SS1703 is in the sheet twice.',
             'Nov 26 row 5: attendance is marked for 21 Nov 2026, which is in the future.',

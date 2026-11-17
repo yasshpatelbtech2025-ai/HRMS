@@ -54,7 +54,7 @@
                  }
              },
              mark: '',
-             keys: { p: 'P', l: 'A', a: 'A', v: 'LEAVE', c: 'COFF', w: 'WO' },
+             keys: { p: 'P', l: 'A', a: 'A', v: 'LEAVE', c: 'COFF', o: 'COFF', w: 'WO' },
              step(event, cell) {
                  if (event.ctrlKey || event.metaKey || event.altKey) return;
                  const select = event.target;
@@ -180,12 +180,12 @@
                                                 $status = $d['status'];
                                                 $options = match ($status) {
                                                     // A holiday worked on the sheet shows as PH, as the sheet counts it.
-                                                    'P', 'HD' => [$status => $d['workedHoliday'] ? 'PH' : $status, 'P_EDIT' => __('Edit time'), 'A' => 'LOP', 'LEAVE' => 'LEAVE', 'WO' => 'WO'],
+                                                    'P', 'HD' => [$status => $d['workedHoliday'] ? 'PH' : $status, 'P_EDIT' => __('Edit time'), 'A' => 'LOP', 'LEAVE' => 'LEAVE', 'COFF' => 'CO', 'WO' => 'WO'],
                                                     'WO' => ['WO' => 'WO', 'P' => 'P'],
                                                     'PH' => ['PH' => 'PH', 'P' => 'P'],
                                                     'LEAVE' => ['LEAVE' => $d['mark'] ?? 'LEAVE', 'A' => __('Clear')],
-                                                    'COFF' => ['COFF' => 'COFF', 'P' => 'P', 'A' => __('Clear')],
-                                                    default => ['A' => 'LOP', 'P' => 'P', 'LEAVE' => 'LEAVE'] + ($compOff[$employee->id] > 0 ? ['COFF' => 'COFF'] : []) + ['WO' => 'WO'],
+                                                    'COFF' => ['COFF' => 'CO', 'P' => 'P', 'A' => __('Clear')],
+                                                    default => ['A' => 'LOP', 'P' => 'P', 'LEAVE' => 'LEAVE', 'COFF' => 'CO', 'WO' => 'WO'],
                                                 };
                                                 $title = collect([
                                                     $d['in'] ? __('In').' '.$d['in']->format('H:i') : null,
@@ -231,7 +231,7 @@
                 </table>
             </div>
             <p class="px-5 py-3 text-xs text-gray-500 print:hidden">
-                {{ __('P present · HD half day · LOP absent (MP: missing punch) · WO week off · PH holiday · LEAVE · COFF compensatory off. Hover a day for its times; click a name for the day-by-day report. Keyboard: arrow keys move between days, then press P, L, V or C to mark Present, LOP, Leave or Comp-off.') }}
+                {{ __('P present · HD half day · LOP absent (MP: missing punch) · WO week off · PH holiday · LEAVE · CO compensatory off (paid). Hover a day for its times; click a name for the day-by-day report. Keyboard: arrow keys move between days, then press P, L, V or C to mark Present, LOP, Leave or Comp-off.') }}
             </p>
         @endif
 

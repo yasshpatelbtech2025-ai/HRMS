@@ -50,7 +50,7 @@ class AttendanceImportController extends Controller
                 ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', $month))
                 ->orderBy('employee_code')->get()
                 ->map(fn (Employee $e) => [$e->full_name, $e->position?->name, $e->employee_code, $e->date_of_joining, []])
-            : collect([['Employee name', 'Operator', 'EMP0001', null, ['P', 'P', 'WO', 'EL']]]);
+            : collect([['Employee name', 'Operator', 'EMP0001', null, ['P', 'P', 'WO', 'EL', 'CO']]]);
 
         $dates = collect(range(1, $month->daysInMonth))->map(fn ($day) => $month->setDay($day));
         $first = 6; // dates from column G
@@ -112,7 +112,7 @@ class AttendanceImportController extends Controller
                     '='.$count('WO'),
                     '='.$count('A'),
                     "=COUNTA({$range})",
-                    '='.$cell('PRESENT DAY').'+'.$cell('EL Applied').'+'.$cell('PH'),
+                    '='.$cell('PRESENT DAY').'+'.$cell('EL Applied').'+'.$cell('PH').'+'.$count('CO'),
                     '=SUM('.$from.($row + 2).':'.$to.($row + 2).')',
                 ]));
                 $writer->addRow(Row::fromValues(['', '', '', '', '', 'PH(P)']));

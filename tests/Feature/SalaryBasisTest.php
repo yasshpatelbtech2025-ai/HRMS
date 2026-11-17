@@ -294,4 +294,33 @@ class SalaryBasisTest extends TestCase
         }
         $this->assertSame(['monthly', 'daily'], array_keys(config('salary_methods.bases')));
     }
+
+    public function test_a_comp_off_on_the_sheet_or_the_grid_is_a_paid_day(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $employee = $this->dailyEmployee(['basic' => 500]);
+        $employee->update(['shift_id' => null, 'daily_hour' => null, 'date_of_joining' => '2026-01-01', 'separation_date' => null]);
+        // October 2026 from a sheet: 20 present, 2 comp offs (CO), the rest blank (LOP).
+        foreach (range(1, 22) as $day) {
+            \App\Models\AttendanceDay::create(['company_id' => $this->company->id, 'employee_id' => $employee->id,
+                'work_date' => sprintf('2026-10-%02d', $day), 'code' => $day > 20 ? 'CO' : 'P', 'ot_hours' => 0]);
+        }
+        // One more comp off given on the grid, with no comp off earned.
+        $this->post(route('attendance.monthly.coff'), ['employee' => $employee->uuid, 'date' => '2026-10-23'])->assertSessionHas('status');
+
+        $employee = $employee->fresh(['shift', 'salaryElements', 'position']);
+        $attendance = app(\App\Services\Attendance\MonthlyAttendance::class)->forMonth(collect([$employee]), CarbonImmutable::parse('2026-10-01'))[$employee->id];
+        $this->assertSame(3.0, (float) $attendance['totals']['COFF']);
+
+        $result = app(PayrollCalculator::class)->calculate($employee, CarbonImmutable::parse('2026-10-01'), $attendance, $this->setting, 17);
+        $this->assertEquals(23, $result['attendance']['paid_days'], '20 present + 3 comp offs');
+        $this->assertEquals(3, $result['attendance']['comp_offs']);
+        $this->assertEquals(23 * 500, $this->amount($result['earnings'], 'basic'));
+    }
+
+    public function test_the_sheet_reads_co_as_a_comp_off(): void
+    {
+        $this->assertSame('COFF', (new \App\Models\AttendanceDay(['code' => 'CO']))->status());
+        $this->assertArrayHasKey('CO', \App\Http\Controllers\SiteAttendanceController::CODES);
+    }
 }

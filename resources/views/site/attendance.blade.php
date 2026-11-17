@@ -11,6 +11,7 @@
         'PH' => 'peer-checked:bg-info peer-checked:text-white peer-checked:border-info',
         'H' => 'peer-checked:bg-violet-600 peer-checked:text-white peer-checked:border-violet-600',
         'EL' => 'peer-checked:bg-teal-600 peer-checked:text-white peer-checked:border-teal-600',
+        'CO' => 'peer-checked:bg-sky-600 peer-checked:text-white peer-checked:border-sky-600',
     ];
     $today = \Carbon\CarbonImmutable::today();
     // Each employee's mark as saved, or old input after a failed save.
@@ -118,7 +119,7 @@
 
                                     {{-- The mark as it stands (a sheet's SL or 2PH too) unless a button below is picked; empty: cleared. --}}
                                     <input type="hidden" name="marks[{{ $key }}][code]" x-bind:value="marks['{{ $key }}'].code" @disabled($locked)>
-                                    <fieldset class="grid grid-cols-6 gap-1.5" @disabled($locked)>
+                                    <fieldset class="grid grid-cols-7 gap-1" @disabled($locked)>
                                         <legend class="sr-only">{{ __('Attendance of :name', ['name' => $employee->full_name]) }}</legend>
                                         @foreach ($codes as $code => $label)
                                             <label class="block">

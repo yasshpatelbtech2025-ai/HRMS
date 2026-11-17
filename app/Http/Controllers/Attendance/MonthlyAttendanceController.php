@@ -125,16 +125,15 @@ class MonthlyAttendanceController extends Controller
 
         $employee = Employee::where('uuid', $data['employee'])->with('shift')->firstOrFail();
 
-        if ($this->attendance->compOffBalance($employee, CarbonImmutable::parse($data['date'])->year) < 1) {
-            return back()->with('error', __(':name has no compensatory off left.', ['name' => $employee->full_name]));
-        }
-
+        // A comp off can be given whether or not punches earned it (sites keep their own count); it is a paid day.
         DB::transaction(function () use ($employee, $data) {
             $this->punches->clear($employee, $data['date']);
+            LeaveApplication::where('employee_id', $employee->id)->approvedBetween($data['date'], $data['date'])->get()
+                ->filter(fn (LeaveApplication $l) => $l->approved_start_date->equalTo($l->approved_end_date))->each->delete();
             CompOffUse::firstOrCreate(['employee_id' => $employee->id, 'work_date' => $data['date']]);
         });
 
-        return back()->with('status', __('COFF added for :name on :date.', ['name' => $employee->full_name, 'date' => $data['date']]));
+        return back()->with('status', __('Comp off (CO) added for :name on :date.', ['name' => $employee->full_name, 'date' => $data['date']]));
     }
 
     /**

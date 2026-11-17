@@ -164,9 +164,7 @@ class MonthlyAttendanceTest extends TestCase
         // A day inside a multi-day leave can't be reset from the grid.
         $this->post(route('attendance.monthly.reset'), ['employee' => $this->employee->uuid, 'date' => '2026-09-21'])->assertSessionHas('error');
 
-        // COFF needs a balance.
-        $this->post(route('attendance.monthly.coff'), ['employee' => $this->employee->uuid, 'date' => '2026-09-23'])->assertSessionHas('error');
-        $this->work('2026-09-13', '09:00', '18:00');
+        // A comp off (CO) can be given without an earned balance.
         $this->post(route('attendance.monthly.coff'), ['employee' => $this->employee->uuid, 'date' => '2026-09-23'])->assertSessionHas('status');
         $this->assertSame('COFF', $this->september()['days']['2026-09-23']['status']);
 

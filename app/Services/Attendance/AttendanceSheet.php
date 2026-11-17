@@ -28,7 +28,7 @@ class AttendanceSheet
     private const NAME_HEADINGS = ['name', 'names', 'employee name', 'emp name', 'name of employee', 'name of the employee'];
 
     /** Other ways sheets write a code: W/Off (TOESL) is a weekly off, HD a half day. */
-    private const ALIASES = ['WOFF' => 'WO', 'WEEKLYOFF' => 'WO', 'HD' => 'H', 'HALFDAY' => 'H'];
+    private const ALIASES = ['WOFF' => 'WO', 'WEEKLYOFF' => 'WO', 'HD' => 'H', 'HALFDAY' => 'H', 'COFF' => 'CO', 'COMPOFF' => 'CO'];
 
     /** Row labels as TOESL (SSCPL) writes them => the label they are: the day codes, the overtime, and the hours worked on holidays (read like the "PH OT" row). */
     private const LABELS = ['PRESENT' => 'DAY', 'OVERTIME' => 'OT', 'PHWORKINGOT' => 'PHOT'];

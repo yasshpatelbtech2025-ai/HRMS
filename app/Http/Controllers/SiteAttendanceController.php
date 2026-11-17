@@ -33,7 +33,7 @@ class SiteAttendanceController extends Controller
     public const DAYS_BACK = 3;
 
     /** The codes on the app, in order: the sheet's codes a site marks. */
-    public const CODES = ['P' => 'Present', 'A' => 'Absent', 'WO' => 'Week off', 'PH' => 'Holiday', 'H' => 'Half day', 'EL' => 'Leave'];
+    public const CODES = ['P' => 'Present', 'A' => 'Absent', 'WO' => 'Week off', 'PH' => 'Holiday', 'H' => 'Half day', 'EL' => 'Leave', 'CO' => 'Comp off'];
 
     public function index(Request $request, WorkCalendar $calendar): View
     {

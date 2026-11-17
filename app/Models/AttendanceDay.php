@@ -18,11 +18,12 @@ class AttendanceDay extends Model
 
     /**
      * Sheet code => the day's status. SL and PL count as present days on the
-     * sheet, so they are paid leave; 2PH is a holiday worked.
+     * sheet, so they are paid leave; 2PH is a holiday worked; CO is a paid
+     * compensatory off.
      */
     public const CODES = [
         'P' => 'P', 'H' => 'HD', 'A' => 'A', 'WO' => 'WO', 'PH' => 'PH', '2PH' => 'P',
-        'EL' => 'LEAVE', 'L' => 'LEAVE', 'SL' => 'LEAVE', 'PL' => 'LEAVE',
+        'EL' => 'LEAVE', 'L' => 'LEAVE', 'SL' => 'LEAVE', 'PL' => 'LEAVE', 'CO' => 'COFF',
     ];
 
     protected function casts(): array
