@@ -9,16 +9,20 @@
         $editing = $e->exists;
         $public ??= false;
         $joining ??= null;
+        // The joining form saved part-way on this browser (Save): the documents already attached.
+        $draftFiles ??= [];
+        $draftSavedAt ??= null;
         // A file already stored for this employee, or sent on their joining form.
         // Adding a new joiner: only what HR fills in shows, plus any of their sections that failed a check.
         $hasErrorIn = fn (array $fields) => collect($errors->keys())->contains(fn ($key) => collect($fields)->contains(fn ($field) => $key === $field || str_starts_with($key, $field.'.')));
         $shows = fn (array $fields) => ! $joining || $hasErrorIn($fields);
         $basicFields = ['first_name', 'middle_name', 'last_name', 'gender', 'email', 'phone', 'alternate_phone', 'date_of_birth', 'marital_status', 'country'];
         // A new employee's documents are mandatory, unless sent on their joining form.
-        $needsFile = fn (string $field) => ! $editing && ! isset($joining?->files[$field]);
+        $needsFile = fn (string $field) => ! $editing && ! isset($joining?->files[$field]) && ! isset($draftFiles[$field]);
         $fileUrl = fn (string $field) => match (true) {
             (bool) $e->{\App\Actions\SaveEmployee::FILES[$field]} => route('employees.file', [$e, $field]),
             isset($joining?->files[$field]) => route('employees.joiners.file', [$joining, $field]),
+            $public && isset($draftFiles[$field]) => route('joining.draft-file', [$token, $field]),
             default => null,
         };
         $addressTypes = config('employee.address_types');
@@ -216,7 +220,10 @@
                         @endif
                     </div>
                 @endforeach
-                @include('employees._file-field', ['field' => 'uan_document', 'label' => 'UAN Document (attachment)', 'required' => $needsFile('uan_document')])
+                {{-- Not asked for when adding an employee; one already on file stays and can be replaced. --}}
+                @if ($editing)
+                    @include('employees._file-field', ['field' => 'uan_document', 'label' => 'UAN Document (attachment)', 'required' => false])
+                @endif
                 @include('employees._file-field', ['field' => 'nominee_document', 'label' => 'Nominee Document (attachment)', 'required' => $needsFile('nominee_document')])
             </div>
 
@@ -455,8 +462,13 @@
                         <a href="{{ route('employees.index') }}" class="rounded-md px-3 py-2 text-sm font-medium text-ink-2 hover:bg-sunken hover:text-ink">{{ __('Cancel') }}</a>
                     @endunless
                     <span class="flex-1"></span>
+                    @if ($public)
+                        {{-- Save: what is filled in so far is kept for this browser; Next saves too. --}}
+                        <span class="text-xs text-ink-3" id="joining-save-status" role="status">@if ($draftSavedAt){{ __('Saved :time', ['time' => $draftSavedAt->timezone(config('app.timezone'))->format('d M, H:i')]) }}@endif</span>
+                        <x-secondary-button type="button" x-on:click="window.saveJoiningDraft($el.closest('form'))">{{ __('Save') }}</x-secondary-button>
+                    @endif
                     <x-secondary-button x-show="stepped && step > 0" x-on:click="back()"><x-icon name="chevron-left" class="size-4" />{{ __('Back') }}</x-secondary-button>
-                    <x-primary-button type="button" x-show="stepped && ! last" x-on:click="next()">{{ __('Next') }}<x-icon name="chevron-right" class="size-4" /></x-primary-button>
+                    <x-primary-button type="button" x-show="stepped && ! last" x-on:click="{{ $public ? 'window.saveJoiningDraft($el.closest(\'form\'), true); ' : '' }}next()">{{ __('Next') }}<x-icon name="chevron-right" class="size-4" /></x-primary-button>
                     <x-primary-button x-show="! stepped || last">{{ $editing ? __('Update') : __('Submit') }}</x-primary-button>
                 </div>
             </div>

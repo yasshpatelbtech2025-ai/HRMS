@@ -129,16 +129,18 @@ class MasterInvoice
         } else {
             $address = $old?->customer_address ?? collect([$company->address_line_1, $company->address_line_2, $company->village, $company->city, $company->taluka, $company->district, $company->state.($company->pincode ? ' - '.$company->pincode : '')])->filter()->implode(",\n");
             $gst = $old?->customer_gst ?? $company->gst_no;
+            $code = $company->gst_state_code ?: (preg_match('/^(\d{2})/', (string) $gst, $m) ? $m[1] : null);
             $values = self::normalize([
                 'bill_name' => $old?->customer_name ?? $company->establishment_name,
                 'bill_address' => $address,
                 'bill_gst' => $gst,
                 'po_no' => $company->po_no,
-                'bill_state' => $company->state ? $company->state.($gst ? ' ('.substr($gst, 0, 2).')' : '') : '',
+                'bill_state' => $company->state ? $company->state.($code ? " ({$code})" : '') : '',
                 'items' => collect($old?->lines ?? [])->map(fn ($l) => ['description' => $l['description'], 'amount' => $l['amount']])->all(),
                 'other_items' => collect($old?->extra_lines ?? [])->map(fn ($l) => ['description' => $l['description'], 'amount' => $l['amount']])->all(),
                 'service_rate' => $old ? $old->service_charge_rate : 0,
-                'tax_mode' => str_starts_with((string) $gst, config('invoice.issuer.state_code')) ? 'cgst_sgst' : 'igst',
+                // Same state as Srympex: CGST + SGST; another state: IGST.
+                'tax_mode' => $code === config('invoice.issuer.state_code') ? 'cgst_sgst' : 'igst',
                 'tax_rate' => $old?->gst_rate ?? config('invoice.gst_rate'),
             ]);
             $from = $old?->invoice_no;
@@ -150,6 +152,9 @@ class MasterInvoice
         }
         if ($company->po_no) {
             $values['po_no'] = $company->po_no;
+        }
+        if ($company->gst_state_code && $company->state) {
+            $values['bill_state'] = "{$company->state} ({$company->gst_state_code})";
         }
 
         $payroll = null;

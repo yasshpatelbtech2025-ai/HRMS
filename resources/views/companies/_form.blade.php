@@ -58,6 +58,16 @@
         </div>
 
         <div class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
+            <label for="{{ $modal }}-gst_state_code" class="block pt-2 text-sm font-medium text-gray-700">{{ __('GST State Code') }}</label>
+            <div class="mt-1 lg:col-span-3 lg:mt-0">
+                <x-text-input id="{{ $modal }}-gst_state_code" name="gst_state_code" class="block w-full" maxlength="2" inputmode="numeric"
+                              :value="$value('gst_state_code')" placeholder="24" autocomplete="off" />
+                <p class="mt-1 text-xs text-gray-500">{{ __('2 digits, e.g. 24 for Gujarat. Left blank, it is taken from the first two digits of the GST No.') }}</p>
+                <x-input-error class="mt-2" :messages="$error('gst_state_code')" />
+            </div>
+        </div>
+
+        <div class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
             <label for="{{ $modal }}-po_no" class="block pt-2 text-sm font-medium text-gray-700">{{ __('PO No') }}</label>
             <div class="mt-1 lg:col-span-3 lg:mt-0">
                 <x-text-input id="{{ $modal }}-po_no" name="po_no" class="block w-full" maxlength="50"

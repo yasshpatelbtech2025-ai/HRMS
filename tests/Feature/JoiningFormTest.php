@@ -139,10 +139,65 @@ class JoiningFormTest extends TestCase
     {
         $this->post(route('joining.store', $this->link()), $this->payload(['pan_card_no' => '123', 'ifsc_code' => 'X', 'company_id' => 99, 'uan_document' => null,
             'photo' => null, 'aadhar_attachment' => null, 'pan_attachment' => null, 'bank_passbook' => null]))
-            ->assertSessionHasErrors(['pan_card_no', 'ifsc_code', 'uan_document', 'photo', 'aadhar_attachment', 'pan_attachment', 'bank_passbook'])
-            ->assertSessionDoesntHaveErrors(['company_id', 'date_of_joining']);
+            ->assertSessionHasErrors(['pan_card_no', 'ifsc_code', 'photo', 'aadhar_attachment', 'pan_attachment', 'bank_passbook'])
+            // The UAN document is not asked for any more.
+            ->assertSessionDoesntHaveErrors(['company_id', 'date_of_joining', 'uan_document']);
 
         $this->assertSame(0, JoiningForm::count());
+    }
+
+    public function test_saving_part_way_keeps_the_details_and_documents_for_this_browser(): void
+    {
+        $token = $this->link();
+        $this->get(route('joining.create', $token))->assertOk()->assertSee('Press Save on any page')->assertDontSee('name="uan_document"', false);
+
+        // Page 1 and two documents saved; nothing is checked yet.
+        $response = $this->post(route('joining.draft', $token), [
+            'first_name' => 'Ravi', 'last_name' => 'Patel', 'phone' => '98765', 'aadhar_card_no' => '123412341234',
+            'addresses' => ['present' => ['city' => 'Bharuch']],
+            'aadhar_attachment' => UploadedFile::fake()->create('my-aadhar.pdf', 50, 'application/pdf'),
+            'photo' => UploadedFile::fake()->image('me.jpg', 120, 150),
+        ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('files.aadhar_attachment', 'my-aadhar.pdf');
+        $cookie = $response->getCookie(\App\Models\JoiningDraft::COOKIE, false);
+        $this->assertNotNull($cookie);
+        $draft = \App\Models\JoiningDraft::sole();
+        $this->assertStringNotContainsString('123412341234', DB::table('joining_drafts')->value('data'));
+        Storage::disk('local')->assertExists($draft->storedFiles()['aadhar_attachment']);
+
+        // A bad document is refused and nothing else changes.
+        $this->post(route('joining.draft', $token), ['pan_attachment' => UploadedFile::fake()->create('pan.exe', 10)], ['Accept' => 'application/json'])
+            ->assertUnprocessable();
+
+        // Opening the link again on this browser: filled in, the saved documents shown and not asked for again.
+        $this->withCookie(\App\Models\JoiningDraft::COOKIE, $draft->uuid);
+        $this->get(route('joining.create', $token))->assertOk()
+            ->assertSee('value="Ravi"', false)->assertSee('Bharuch')->assertSee('Saved ');
+        $this->get(route('joining.draft-file', [$token, 'aadhar_attachment']))->assertOk();
+        // Another browser (its own session) sees none of it.
+        $this->flushSession();
+        $this->withCookie(\App\Models\JoiningDraft::COOKIE, (string) \Illuminate\Support\Str::uuid());
+        $this->get(route('joining.create', $token))->assertOk()->assertDontSee('value="Ravi"', false);
+        $this->get(route('joining.draft-file', [$token, 'aadhar_attachment']))->assertNotFound();
+
+        // Sending the form: the saved photo and Aadhar are used, the draft is gone.
+        $this->withCookie(\App\Models\JoiningDraft::COOKIE, $draft->uuid);
+        $this->post(route('joining.store', $token), $this->payload(['photo' => null, 'aadhar_attachment' => null]))
+            ->assertSessionHasNoErrors()->assertRedirect(route('joining.done', $token));
+        $form = JoiningForm::sole();
+        Storage::disk('local')->assertExists($form->files['aadhar_attachment']);
+        Storage::disk('local')->assertExists($form->files['photo']);
+        $this->assertStringStartsWith($form->directory().'/', $form->files['aadhar_attachment']);
+        $this->assertSame(0, \App\Models\JoiningDraft::count());
+        Storage::disk('local')->assertMissing($draft->storedFiles()['aadhar_attachment']);
+    }
+
+    public function test_old_drafts_are_removed(): void
+    {
+        $old = \App\Models\JoiningDraft::create(['data' => [], 'files' => []]);
+        $old->forceFill(['updated_at' => now()->subDays(31)])->saveQuietly();
+        \App\Models\JoiningDraft::create(['data' => [], 'files' => []]);
+        $this->artisan('model:prune', ['--model' => [\App\Models\JoiningDraft::class]]);
+        $this->assertSame(1, \App\Models\JoiningDraft::count());
     }
 
     public function test_the_joining_form_needs_the_permanent_address(): void
@@ -249,7 +304,9 @@ class JoiningFormTest extends TestCase
     {
         $this->actingAs($this->hr);
 
-        $this->post(route('employees.store'), ['first_name' => 'X'])->assertSessionHasErrors(['uan_document', 'nominee_document', 'photo', 'aadhar_attachment', 'pan_attachment', 'bank_passbook']);
+        $this->post(route('employees.store'), ['first_name' => 'X'])->assertSessionHasErrors(['nominee_document', 'photo', 'aadhar_attachment', 'pan_attachment', 'bank_passbook'])
+            ->assertSessionDoesntHaveErrors('uan_document');
+        $this->get(route('employees.create'))->assertOk()->assertDontSee('name="uan_document"', false);
     }
 
     public function test_joining_forms_download_as_excel_and_csv(): void

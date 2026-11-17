@@ -50,7 +50,7 @@ class EmployeeRequest extends FormRequest
         $document = ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'];
         $statutory = $employee ? 'nullable' : 'required';
         // A new employee's documents are mandatory, unless already sent on their joining form.
-        $newFile = fn (string $field) => $employee || isset($this->joiningForm()?->storedFiles()[$field]) ? 'nullable' : 'required';
+        $newFile = fn (string $field) => $employee || isset($this->alreadyStored()[$field]) ? 'nullable' : 'required';
 
         $rules = [
             // Basic info
@@ -90,7 +90,8 @@ class EmployeeRequest extends FormRequest
             'aadhar_card_no' => [$statutory, 'digits:12'],
             'pan_card_no' => [$statutory, 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],
             'uan_code' => [$statutory, 'digits:12'],
-            'uan_document' => [$newFile('uan_document'), ...array_slice($document, 1)],
+            // Not asked for when adding an employee (Employee Docs); one already on file can still be replaced.
+            'uan_document' => $document,
             'ip_number' => [$statutory, 'digits:10'],
             'nominee_name' => [$statutory, ...array_slice($text, 1)],
             'nominee_relationship' => [$statutory, 'string', 'max:50'],
@@ -288,6 +289,16 @@ class EmployeeRequest extends FormRequest
         }
 
         return $files;
+    }
+
+    /**
+     * Documents already stored for this form (field => path): the joining form's, when adding a joiner.
+     *
+     * @return array<string, string>
+     */
+    protected function alreadyStored(): array
+    {
+        return $this->joiningForm()?->storedFiles() ?? [];
     }
 
     /**

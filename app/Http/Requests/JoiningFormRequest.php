@@ -54,6 +54,12 @@ class JoiningFormRequest extends EmployeeRequest
             ->mapWithKeys(fn ($label, $field) => ["addresses.{$type}.{$field}" => "{$type} address {$label}"]))->all();
     }
 
+    /** Documents saved earlier on this browser's draft (Save) are not asked for again. */
+    protected function alreadyStored(): array
+    {
+        return \App\Models\JoiningDraft::fromRequest($this)?->storedFiles() ?? [];
+    }
+
     public function after(): array
     {
         return [];

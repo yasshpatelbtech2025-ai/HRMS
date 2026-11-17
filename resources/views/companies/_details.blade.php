@@ -6,6 +6,7 @@
     $rows = [
         __('Client Name') => $company->establishment_name,
         __('GST No') => $company->gst_no,
+        __('GST State Code') => $company->gst_state_code,
         __('PO No') => $company->po_no,
         __('PT No') => $company->pt_no,
         __('Bank narration code') => $company->bank_narration_code,

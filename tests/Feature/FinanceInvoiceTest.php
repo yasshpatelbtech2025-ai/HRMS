@@ -164,6 +164,22 @@ class FinanceInvoiceTest extends TestCase
         $this->get(route('finance.show', $invoice))->assertSee('LUT-2')->assertDontSee('LUT-3')->assertSee('PO No : 303636')->assertDontSee('HSN Code');
     }
 
+    public function test_the_company_gst_state_code_is_kept_and_used_on_invoices(): void
+    {
+        // Left blank: taken from the GST No.
+        $this->put(route('company.update', $this->company), ['establishment_name' => 'Thermax Onsite', 'gst_no' => '24AAACT3910D1ZY', 'state' => 'Gujarat'])->assertSessionHasNoErrors();
+        $this->assertSame('24', $this->company->fresh()->gst_state_code);
+        $this->put(route('company.update', $this->company), ['establishment_name' => 'Thermax Onsite', 'gst_no' => '24AAACT3910D1ZY', 'gst_state_code' => 'Guj'])
+            ->assertSessionHasErrors(['gst_state_code' => 'The GST State Code is 2 digits, e.g. 24 for Gujarat.']);
+        $this->put(route('company.update', $this->company), ['establishment_name' => 'Thermax Onsite', 'gst_no' => '', 'gst_state_code' => '27', 'state' => 'Maharashtra'])->assertSessionHasNoErrors();
+        $this->assertSame('27', $this->company->fresh()->gst_state_code);
+        $this->get(route('company.index'))->assertSee('GST State Code');
+
+        // A new customer's invoice: the state with its code, and CGST + SGST within Srympex's state (27).
+        $this->get(route('finance.create', ['company' => $this->company->uuid]))->assertOk()
+            ->assertViewHas('values', fn (array $v) => $v['bill_state'] === 'Maharashtra (27)' && $v['tax_mode'] === 'cgst_sgst');
+    }
+
     public function test_users_need_the_director_to_give_them_finance(): void
     {
         $user = User::factory()->user([$this->company])->create();

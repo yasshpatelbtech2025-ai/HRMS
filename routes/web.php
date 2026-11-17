@@ -82,6 +82,9 @@ Route::controller(SiteAttendanceController::class)->prefix('site')->middleware([
 Route::controller(JoiningFormController::class)->prefix('join/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->group(function () {
     Route::get('/', 'create')->middleware('throttle:60,1')->name('joining.create');
     Route::post('/', 'store')->middleware('throttle:10,1')->name('joining.store');
+    // Save on each page of the form: what is filled in so far, for this browser.
+    Route::post('draft', 'saveDraft')->middleware('throttle:30,1')->name('joining.draft');
+    Route::get('draft/{field}', 'draftFile')->middleware('throttle:60,1')->where('field', '[a-z_]+')->name('joining.draft-file');
     Route::get('done', 'done')->middleware('throttle:60,1')->name('joining.done');
     Route::get('pf-form-11', 'pfDeclaration')->middleware('throttle:60,1')->name('joining.pf-form-11');
 });
