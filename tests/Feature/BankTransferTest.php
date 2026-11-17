@@ -236,6 +236,31 @@ class BankTransferTest extends TestCase
     }
 
 
+    public function test_a_salary_in_a_test_file_can_still_be_generated_again_and_deleted(): void
+    {
+        // Asian Paints, 17 Nov 2026: generating the salary again failed (500) because a test file held its payslips.
+        $worker = $this->worker($this->hindalco, 'SS1');
+        $sheet = $this->salary($this->hindalco, [[$worker, '1500.59']], approved: false);
+        $check = $this->get(route('finance.bank.check', ['month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid], 'test' => 1]));
+        $this->post(route('finance.bank.store'), [
+            'month' => '2026-09', 'date' => '2026-10-05', 'companies' => [$this->hindalco->uuid], 'test' => 1,
+            'payslips' => array_column($check->viewData('check')['lines'], 'payslip_id'), 'total' => '1500.59', 'confirm' => 1,
+        ])->assertSessionHas('status');
+        $line = \App\Models\BankPaymentLine::sole();
+
+        $worker->salaryElements()->create(['element' => 'basic', 'monthly' => 20000, 'yearly' => 240000]);
+        $this->post(route('payroll.generate'), ['company_id' => $this->hindalco->id, 'salary_month' => '2026-09'])->assertSessionHasNoErrors();
+        $this->assertSame(1, $sheet->payslips()->count());
+        // The test file keeps what it paid; only its link to the old payslip goes.
+        $this->assertNull($line->fresh()->payslip_id);
+        $this->assertSame('1500.59', number_format((float) $line->fresh()->amount, 2, '.', ''));
+        $this->assertStringContainsString('1500.59', $this->get(route('finance.bank.download', [BankPayment::sole(), 'txt']))->getContent());
+
+        // And the salary can be deleted.
+        $this->delete(route('payroll.destroy', $sheet))->assertSessionHas('status');
+        $this->assertNull($line->fresh()->salary_sheet_id);
+    }
+
     public function test_a_change_after_checking_stops_the_file(): void
     {
         $worker = $this->worker($this->hindalco, 'SS1');
