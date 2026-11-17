@@ -141,7 +141,9 @@ class LettersTest extends TestCase
     {
         $values = Letters::defaults($this->employee, 'offer');
         $this->post(route('employees.letters.print'), ['letter' => 'offer', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => $values])
-            ->assertOk()->assertSee('<body class="lh">', false)->assertSee('images/srympex-letterhead.png')->assertSee('Letterhead');
+            ->assertOk()->assertSee('<body class="lh">', false)->assertSee('images/srympex-letterhead.png')->assertSee('Letterhead')
+            // On screen as A4 sheets: nothing runs over the letterhead's footer.
+            ->assertSee('window.paginateLetter', false)->assertSee('size: A4 portrait', false);
         $this->post(route('employees.letters.print'), ['letter' => 'offer', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => $values, 'paper' => 'plain'])
             ->assertOk()->assertSee('<body class="">', false)->assertSee('class="plain-only"', false);
     }

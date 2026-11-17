@@ -75,14 +75,23 @@
         .lh-top, .lh-bottom, .lh-img { display: none; }
         body.lh .plain-only { display: none; }
         body.lh .page { font-size: 10.5pt; line-height: 1.36; background: url('{{ asset('images/srympex-letterhead.png') }}') top center / 210mm 297mm repeat-y; padding-top: 40mm; padding-bottom: 43mm; }
+        /* On screen the letter shows as A4 sheets, as it prints: a line where one sheet ends, and (paginateLetter) a block that would run over a page's edge starts on the next one. */
+        @media screen {
+            body:not(.lh) .page { background: repeating-linear-gradient(to bottom, #fff 0, #fff calc(297mm - 3px), #d1d5db calc(297mm - 3px), #d1d5db 297mm); }
+            [data-push] { margin-top: var(--push) !important; }
+            tr[data-push] > td, tr[data-push] > th { padding-top: var(--push) !important; }
+        }
         @page { size: A4 portrait; margin: 0; }
         @media print {
             body { background: #fff; }
             body.lh .lh-img { display: block; position: fixed; top: 0; left: 0; width: 210mm; height: 297mm; z-index: 0; }
             body.lh .lh-flow { position: relative; z-index: 1; }
-            body.lh .lh-top { display: block; height: 40mm; }
-            body.lh .lh-bottom { display: block; height: 43mm; }
-            body.lh .page { background: none; padding-top: 0; padding-bottom: 0; min-height: 0; }
+            .lh-top { display: block; height: 14mm; }
+            .lh-bottom { display: block; height: 18mm; }
+            body.lh .lh-top { height: 40mm; }
+            body.lh .lh-bottom { height: 43mm; }
+            .page { padding-top: 0; padding-bottom: 0; min-height: 0 !important; }
+            body.lh .page { background: none; }
             .bar { display: none; }
             .fill { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; }
             /* Places left empty print as lines to write on. */
@@ -97,7 +106,7 @@
     @unless ($pdf)
     <div class="bar">
         <span class="tip">{{ __('Click any highlighted text to change it, then print. The highlight does not print.') }}</span>
-        <label class="toggle"><input type="checkbox" @checked($letterhead) onchange="document.body.classList.toggle('lh', this.checked)"> {{ __('Letterhead') }}</label>
+        <label class="toggle"><input type="checkbox" @checked($letterhead) onchange="document.body.classList.toggle('lh', this.checked); window.paginateLetter && window.paginateLetter()"> {{ __('Letterhead') }}</label>
         <button type="button" onclick="window.close()">{{ __('Close') }}</button>
         @if ($emailRequest)
             <button type="button" onclick="document.getElementById('email-letter').showModal()">{{ __('Email') }}</button>
@@ -184,7 +193,7 @@
         // A filled-in value the user can change on the page before printing; the same key changes together.
         $fill = fn ($text, ?string $key = null) => new \Illuminate\Support\HtmlString('<span class="fill" contenteditable="true" spellcheck="false"'.($key ? ' data-key="'.e($key).'"' : '').'>'.e((string) $text).'</span>');
         // The heading without the letterhead (hidden while the letterhead is on; switched on the page).
-        $head = '<div class="plain-only">'.view('employees.letters._head', ['letterhead' => true, 'logo' => $images['logo'], 'firmName' => $firmName, 'address' => $address]).'</div>';
+        $head = '<div class="plain-only">'.view('employees.letters._head', ['letterhead' => true, 'logo' => null, 'firmName' => $firmName, 'address' => $address]).'</div>';
     @endphp
 
     <img class="lh-img" src="{{ $letterheadSrc ?? asset('images/srympex-letterhead.png') }}" alt="">
@@ -203,5 +212,41 @@
         // Enter ends the edit instead of adding a line break inside a sentence.
         document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('span.fill')) { e.preventDefault(); e.target.blur(); } });
     </script>
+    @unless ($pdf)
+    <script>
+        // On screen, A4 sheets as they print: a paragraph, list item or table row that would run over a page's
+        // bottom margin (the letterhead's footer) starts on the next page, below its top margin.
+        window.paginateLetter = () => {
+            const mm = 96 / 25.4;
+            const lh = document.body.classList.contains('lh');
+            const top = (lh ? 40 : 14) * mm, bottom = (lh ? 43 : 18) * mm, sheet = 297 * mm;
+            document.querySelectorAll('[data-push]').forEach((el) => { el.removeAttribute('data-push'); el.style.removeProperty('--push'); });
+            document.querySelectorAll('.lh-flow .page').forEach((page) => {
+                page.style.minHeight = '';
+                for (const el of page.querySelectorAll('p, li, h1, h2, h3, tr, .sign, .subject, .head')) {
+                    const r = el.getBoundingClientRect();
+                    if (! r.height) continue; // hidden
+                    // A block holding others (a numbered point with its own list) is not moved whole: its parts are.
+                    if (el.querySelector('p, li, tr, ul, ol, table') && el.tagName !== 'TR') continue;
+                    const y = r.top - page.getBoundingClientRect().top;
+                    const k = Math.floor(y / sheet), start = k * sheet + top, end = (k + 1) * sheet - bottom;
+                    let push = 0;
+                    if (y < start - 1) push = start - y; // in a page's top margin
+                    else if (y + r.height > end + 1 && r.height <= end - start) push = (k + 1) * sheet + top - y; // over the bottom margin: next page
+                    if (push > 0) {
+                        const own = parseFloat(getComputedStyle(el.tagName === 'TR' ? el.cells[0] : el)[el.tagName === 'TR' ? 'paddingTop' : 'marginTop']) || 0;
+                        el.style.setProperty('--push', (own + push) + 'px');
+                        el.dataset.push = '';
+                    }
+                }
+                page.style.minHeight = Math.max(1, Math.ceil((page.scrollHeight - 2) / sheet)) * 297 + 'mm';
+            });
+        };
+        let paginateTimer;
+        document.addEventListener('input', () => { clearTimeout(paginateTimer); paginateTimer = setTimeout(window.paginateLetter, 300); });
+        (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => window.paginateLetter());
+        window.addEventListener('load', () => window.paginateLetter());
+    </script>
+    @endunless
 </body>
 </html>
