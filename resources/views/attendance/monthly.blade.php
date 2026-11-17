@@ -49,10 +49,12 @@
                  } else if (value === 'COFF') {
                      this.$nextTick(() => this.$refs.coff.submit());
                  } else {
+                     this.mark = value === 'WO' ? 'WO' : '';
                      this.$nextTick(() => this.$refs.reset.submit());
                  }
              },
-             keys: { p: 'P', l: 'A', a: 'A', v: 'LEAVE', c: 'COFF' },
+             mark: '',
+             keys: { p: 'P', l: 'A', a: 'A', v: 'LEAVE', c: 'COFF', w: 'WO' },
              step(event, cell) {
                  if (event.ctrlKey || event.metaKey || event.altKey) return;
                  const select = event.target;
@@ -178,12 +180,12 @@
                                                 $status = $d['status'];
                                                 $options = match ($status) {
                                                     // A holiday worked on the sheet shows as PH, as the sheet counts it.
-                                                    'P', 'HD' => [$status => $d['workedHoliday'] ? 'PH' : $status, 'P_EDIT' => __('Edit time'), 'A' => 'LOP', 'LEAVE' => 'LEAVE'],
+                                                    'P', 'HD' => [$status => $d['workedHoliday'] ? 'PH' : $status, 'P_EDIT' => __('Edit time'), 'A' => 'LOP', 'LEAVE' => 'LEAVE', 'WO' => 'WO'],
                                                     'WO' => ['WO' => 'WO', 'P' => 'P'],
                                                     'PH' => ['PH' => 'PH', 'P' => 'P'],
                                                     'LEAVE' => ['LEAVE' => $d['mark'] ?? 'LEAVE', 'A' => __('Clear')],
                                                     'COFF' => ['COFF' => 'COFF', 'P' => 'P', 'A' => __('Clear')],
-                                                    default => ['A' => 'LOP', 'P' => 'P', 'LEAVE' => 'LEAVE'] + ($compOff[$employee->id] > 0 ? ['COFF' => 'COFF'] : []),
+                                                    default => ['A' => 'LOP', 'P' => 'P', 'LEAVE' => 'LEAVE'] + ($compOff[$employee->id] > 0 ? ['COFF' => 'COFF'] : []) + ['WO' => 'WO'],
                                                 };
                                                 $title = collect([
                                                     $d['in'] ? __('In').' '.$d['in']->format('H:i') : null,
@@ -308,6 +310,7 @@
             @csrf
             <input type="hidden" name="employee" :value="cell.employee">
             <input type="hidden" name="date" :value="cell.date">
+            <input type="hidden" name="mark" :value="mark">
         </form>
     </div>
     </div>

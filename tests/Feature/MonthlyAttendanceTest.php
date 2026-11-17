@@ -180,6 +180,28 @@ class MonthlyAttendanceTest extends TestCase
         $this->post(route('attendance.monthly.reset'), ['employee' => $this->employee->uuid, 'date' => '2026-09-24'])->assertSessionHasErrors('date');
     }
 
+    public function test_a_working_day_can_be_marked_a_week_off_from_the_grid(): void
+    {
+        $this->work('2026-09-15', '09:00', '18:00');
+        $this->assertSame('P', $this->september()['days']['2026-09-15']['status']);
+        $this->get(route('attendance.index', ['company' => $this->company->uuid, 'year' => 2026, 'month' => 9]))->assertOk()->assertSee('<option value="WO"', false);
+
+        // A present day and an absent day become week offs.
+        $this->post(route('attendance.monthly.reset'), ['employee' => $this->employee->uuid, 'date' => '2026-09-15', 'mark' => 'WO'])->assertSessionHas('status');
+        $this->post(route('attendance.monthly.reset'), ['employee' => $this->employee->uuid, 'date' => '2026-09-16', 'mark' => 'WO'])->assertSessionHas('status');
+        $days = $this->september();
+        $this->assertSame(['WO', 'WO'], [$days['days']['2026-09-15']['status'], $days['days']['2026-09-16']['status']]);
+        $this->assertSame(0, Attendance::whereDate('work_date', '2026-09-15')->count());
+
+        // Entering times makes it a present day again; LOP clears the week off.
+        $this->post(route('attendance.monthly.time'), ['employee' => $this->employee->uuid, 'date' => '2026-09-15', 'in_time' => '2026-09-15 09:00', 'out_time' => '2026-09-15 18:00'])->assertSessionHas('status');
+        $this->post(route('attendance.monthly.reset'), ['employee' => $this->employee->uuid, 'date' => '2026-09-16'])->assertSessionHas('status');
+        $days = $this->september();
+        $this->assertSame(['P', 'A'], [$days['days']['2026-09-15']['status'], $days['days']['2026-09-16']['status']]);
+
+        $this->post(route('attendance.monthly.reset'), ['employee' => $this->employee->uuid, 'date' => '2026-09-17', 'mark' => 'PH'])->assertSessionHasErrors('mark');
+    }
+
     public function test_missing_punch_and_employee_report(): void
     {
         $this->work('2026-09-05', '09:00');

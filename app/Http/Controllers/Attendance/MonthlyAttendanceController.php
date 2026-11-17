@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Attendance;
 
 use App\Rules\AccessibleEmployee;
 use App\Http\Controllers\Controller;
+use App\Models\AttendanceDay;
 use App\Models\Company;
 use App\Models\CompOffUse;
 use App\Models\Employee;
@@ -138,29 +139,42 @@ class MonthlyAttendanceController extends Controller
 
     /**
      * Clear a day's punches, leave and COFF so it falls back to absent,
-     * week-off or holiday.
+     * week-off or holiday; with mark=WO the day is then marked a week off
+     * (for sites whose week off moves, like Kohler).
      */
     public function reset(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'employee' => ['required', 'uuid', new AccessibleEmployee('uuid'), Rule::exists('employees', 'uuid')],
             'date' => ['required', 'date'],
+            'mark' => ['nullable', Rule::in(['WO'])],
         ]);
 
         $employee = Employee::where('uuid', $data['employee'])->firstOrFail();
+        $weekOff = ($data['mark'] ?? null) === 'WO';
 
         $leave = LeaveApplication::where('employee_id', $employee->id)->approvedBetween($data['date'], $data['date'])->first();
         if ($leave && ! $leave->approved_start_date->equalTo($leave->approved_end_date)) {
             return back()->with('error', __('This day is part of a :days-day leave. Change it in Attendance › Leave.', ['days' => rtrim(rtrim($leave->approved_days, '0'), '.')]));
         }
 
-        DB::transaction(function () use ($employee, $data, $leave) {
+        DB::transaction(function () use ($employee, $data, $leave, $weekOff, $request) {
             $this->punches->clear($employee, $data['date']);
             $leave?->delete();
             CompOffUse::where('employee_id', $employee->id)->whereDate('work_date', $data['date'])->delete();
+            if ($weekOff) {
+                AttendanceDay::create([
+                    'company_id' => $employee->company_id, 'employee_id' => $employee->id,
+                    'work_date' => CarbonImmutable::parse($data['date'])->toDateString(),
+                    'code' => 'WO', 'holiday_worked' => false, 'ot_hours' => 0,
+                    'marked_by' => $request->user()->id, 'file_name' => null,
+                ]);
+            }
         });
 
-        return back()->with('status', __('Attendance for :name on :date cleared.', ['name' => $employee->full_name, 'date' => $data['date']]));
+        return back()->with('status', $weekOff
+            ? __(':name marked week off on :date.', ['name' => $employee->full_name, 'date' => $data['date']])
+            : __('Attendance for :name on :date cleared.', ['name' => $employee->full_name, 'date' => $data['date']]));
     }
 
     /**
