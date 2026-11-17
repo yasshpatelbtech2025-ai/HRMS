@@ -18,7 +18,7 @@ class ActivityLogController extends Controller
     {
         $filters = $request->validate([
             'user' => ['nullable', 'integer'],
-            'company' => ['nullable', 'integer'],
+            'company_id' => ['nullable', 'integer'],
             'event' => ['nullable', 'string', 'in:'.implode(',', array_keys(ActivityLog::EVENTS))],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
@@ -27,7 +27,7 @@ class ActivityLogController extends Controller
 
         $entries = ActivityLog::with(['user:id,name', 'company:id,establishment_name'])
             ->when($filters['user'] ?? null, fn ($q, $id) => $q->where('user_id', $id))
-            ->when($filters['company'] ?? null, fn ($q, $id) => $q->where('company_id', $id))
+            ->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))
             ->when($filters['event'] ?? null, fn ($q, $event) => $q->where('event', $event))
             ->when($filters['from'] ?? null, fn ($q, $date) => $q->whereDate('created_at', '>=', $date))
             ->when($filters['to'] ?? null, fn ($q, $date) => $q->whereDate('created_at', '<=', $date))

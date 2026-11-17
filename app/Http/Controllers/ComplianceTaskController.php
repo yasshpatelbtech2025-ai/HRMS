@@ -30,7 +30,8 @@ class ComplianceTaskController extends Controller
             $this->tasks->refresh($c, $request->boolean('refresh'));
         }
 
-        $all = ComplianceTask::query()
+        // Tasks of a deleted company stay for its restore but are not listed.
+        $all = ComplianceTask::query()->whereHas('company')
             ->when($company, fn ($q) => $q->where('company_id', $company->id))
             ->with(['company.parent', 'employee', 'assignee', 'completer'])
             ->orderBy('due_on')->orderBy('id')->get();

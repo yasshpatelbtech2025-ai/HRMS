@@ -159,6 +159,9 @@ class ComplianceTasks
     {
         $company = $task->company;
         $employee = $task->employee?->uuid;
+        if (! $company) {
+            return null;
+        }
 
         return match ($task->type) {
             'form-33' => route('compliance.forms.show', [$company, 'form-27a-fitness'] + array_filter(['employee' => $employee])),
@@ -166,7 +169,7 @@ class ComplianceTasks
             'police-verification' => route('compliance.forms.show', [$company, 'police-verification'] + array_filter(['employee' => $employee])),
             'salary' => route('payroll.index'),
             'pf-return' => route('compliance.forms.show', [$company, 'pf-act', 'month' => $task->period]),
-            'pt-return' => route('compliance.forms.show', [$company, 'form-5-pt', 'month' => $task->period]),
+            'pt-return' => route('compliance.forms.show', [$company, 'gj-form-5-pt', 'month' => $task->period]),
             'esic' => route('payroll.salaries'),
             'health-register' => route('compliance.forms.show', [$company, 'form-32-health-register']),
             default => null,

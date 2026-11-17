@@ -28,9 +28,9 @@
                 </select>
             </label>
             <label class="text-xs font-medium text-gray-600">{{ __('Company') }}
-                <select name="company" class="mt-1 block {{ $select }}">
+                <select name="company_id" class="mt-1 block {{ $select }}">
                     <option value="">{{ __('All companies') }}</option>
-                    @foreach ($companies as $company)<option value="{{ $company->id }}" @selected(($filters['company'] ?? null) == $company->id)>{{ $company->establishment_name }}</option>@endforeach
+                    @foreach ($companies as $company)<option value="{{ $company->id }}" @selected(($filters['company_id'] ?? null) == $company->id)>{{ $company->establishment_name }}</option>@endforeach
                 </select>
             </label>
             <label class="text-xs font-medium text-gray-600">{{ __('Activity') }}

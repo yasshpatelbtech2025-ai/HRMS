@@ -29,7 +29,7 @@ class DashboardController extends Controller
         $scope = fn ($query) => $query->when($company, fn ($q) => $q->where('company_id', $company->id));
 
         ($company ? collect([$company]) : Company::all())->each(fn (Company $c) => $compliance->refresh($c));
-        $tasks = $scope(ComplianceTask::with(['company', 'employee']))->orderBy('due_on')->get();
+        $tasks = $scope(ComplianceTask::whereHas('company')->with(['company', 'employee']))->orderBy('due_on')->get();
         $due = $tasks->filter(fn (ComplianceTask $t) => $t->due_on->lt(today())); // past their due date (due today is not late yet)
 
         $today = CarbonImmutable::today();
