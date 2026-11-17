@@ -201,6 +201,8 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::put('separation', 'separate')->name('employees.separation');
             Route::get('files/{file}', 'file')->name('employees.file');
             Route::get('letters/{letter}', 'letter')->name('employees.letter');
+            Route::get('transfer', [\App\Http\Controllers\EmployeeTransferController::class, 'create'])->name('employees.transfer');
+            Route::post('transfer', [\App\Http\Controllers\EmployeeTransferController::class, 'store'])->name('employees.transfer.store');
             Route::get('pf-form-11', 'pfDeclaration')->name('employees.pf-form-11');
         });
     });

@@ -158,11 +158,24 @@
                                 :options="array_combine(config('employee.countries'), config('employee.countries'))" />
                 @endif
                 @unless ($public)
+                @if ($editing)
+                    {{-- Another company: Transfer, which ends this record and starts one there, so each company keeps its history. --}}
+                    <div>
+                        <span class="block text-sm font-medium text-gray-700">{{ __('Company') }}</span>
+                        <input type="hidden" name="company_id" value="{{ $e->company_id }}">
+                        <p class="mt-2 text-sm text-gray-900">{{ $e->company?->establishment_name }}</p>
+                        @unless ($e->transferred_to_id)
+                            <a href="{{ route('employees.transfer', $e) }}" class="text-xs text-brand-600 hover:underline">{{ __('Transfer to another company') }}</a>
+                        @endunless
+                        <x-input-error class="mt-1" :messages="$errors->get('company_id')" />
+                    </div>
+                @else
                 <x-select-field name="company_id" :label="__('Company')" required :placeholder="__('Select company')" x-model="company" x-on:change="companyChanged()">
                     @foreach ($companies as $company)
                         <option value="{{ $company->id }}">{{ $company->label }}</option>
                     @endforeach
                 </x-select-field>
+                @endif
                 <x-field name="date_of_joining" type="date" :label="__('Joining Date')" required :value="$e->date_of_joining" />
                 @endunless
             </div>

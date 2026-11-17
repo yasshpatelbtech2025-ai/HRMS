@@ -28,6 +28,10 @@
         .btn:hover { border-color: #d1d5db; } .btn.primary:hover { background: var(--brand-dark); }
         .btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
         .ref { margin-top: 18px; font-size: 12px; color: var(--muted); }
+        .why { margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: #fbf6ea; color: var(--ink); text-align: left; }
+        .why b { display: block; margin-bottom: 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #8a6d1a; }
+        details.tech { margin-top: 12px; text-align: left; font-size: 12px; color: var(--muted); }
+        details.tech code { display: block; margin-top: 6px; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, monospace; color: var(--ink); }
     </style>
 </head>
 <body>
@@ -36,6 +40,9 @@
         <p class="code">@yield('code')</p>
         <h1>@yield('title')</h1>
         <p>@yield('message')</p>
+        @hasSection('why')<div class="why"><b>{{ __('Why') }}</b>@yield('why')</div>@endif
+        @hasSection('where')<p class="ref">@yield('where')</p>@endif
+        @hasSection('technical')<details class="tech"><summary>{{ __('Technical details (for admins)') }}</summary><code>@yield('technical')</code></details>@endif
         <div class="actions">
             @section('action')
                 <a href="{{ url('/dashboard') }}" class="btn primary">{{ __('Go to dashboard') }}</a>

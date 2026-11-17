@@ -59,13 +59,16 @@ class EmployeeRequest extends FormRequest
             'last_name' => ['required', 'string', 'max:255'],
             'gender' => ['required', Rule::enum(Gender::class)],
             // Required when adding; an imported employee may have none yet (see EmployeeImport).
-            'email' => [$employee ? 'nullable' : 'required', 'email', 'max:255', Rule::unique('employees', 'email')->ignore($employee)],
+            // Unique among current employees: someone transferred or rejoining has an earlier, separated record with it.
+            'email' => [$employee ? 'nullable' : 'required', 'email', 'max:255', Rule::unique('employees', 'email')->ignore($employee)
+                ->whereNull('deleted_at')->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>', today()))],
             'phone' => ['required', 'string', 'max:20'],
             'alternate_phone' => ['nullable', 'string', 'max:20'],
             'date_of_birth' => ['required', 'date', 'before:today'],
             'marital_status' => ['nullable', Rule::in(array_keys(config('employee.marital_statuses')))],
             'country' => ['required', Rule::in(config('employee.countries'))],
-            'company_id' => ['required', 'integer', new AccessibleCompany('id'), Rule::exists('companies', 'id')->whereNull('deleted_at')],
+            // An employee changes company only by Transfer, which keeps each company's history.
+            'company_id' => ['required', 'integer', new AccessibleCompany('id'), Rule::exists('companies', 'id')->whereNull('deleted_at'), ...($employee ? [Rule::in([$employee->company_id])] : [])],
             'date_of_joining' => ['required', 'date'],
 
             // Addresses
@@ -244,6 +247,7 @@ class EmployeeRequest extends FormRequest
         $file = 'must be a PDF, JPG or PNG file of 5 MB or less. Photos of the document from a phone camera work.';
 
         return [
+            'company_id.in' => 'To move an employee to another company, use Transfer on their page: it keeps the history of both companies.',
             'email.unique' => 'This email address is already used for another employee. Each employee needs their own email address.',
             'phone.max' => 'The mobile number is too long. Type the 10-digit mobile number only.',
             'date_of_birth.before' => 'The date of birth must be before today. Please check the year.',

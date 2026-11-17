@@ -100,6 +100,18 @@ class Employee extends Model
         return $this->belongsTo(Employee::class, 'reporting_officer_id');
     }
 
+    /** The record at the new company, after a transfer. */
+    public function transferredTo(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'transferred_to_id');
+    }
+
+    /** The record at the old company, before a transfer. */
+    public function transferredFrom(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'transferred_from_id');
+    }
+
     public function addresses(): HasMany
     {
         return $this->hasMany(EmployeeAddress::class);

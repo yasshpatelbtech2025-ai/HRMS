@@ -23,6 +23,8 @@
                     <h2 class="text-2xl font-semibold text-ink">{{ $e->full_name }}</h2>
                     <x-status-badge :active="$e->status === \App\Enums\EmployeeStatus::Active" />
                     @if ($e->separation_date)<span class="text-xs text-warn">{{ __('Separation date: :date', ['date' => $date($e->separation_date)]) }}</span>@endif
+                    @if ($e->transferredTo)<a href="{{ route('employees.show', $e->transferredTo) }}" class="text-xs text-brand-600 hover:underline">{{ __('Transferred to :company', ['company' => $e->transferredTo->company?->establishment_name]) }}</a>@endif
+                    @if ($e->transferredFrom)<a href="{{ route('employees.show', $e->transferredFrom) }}" class="text-xs text-brand-600 hover:underline">{{ __('Transferred from :company', ['company' => $e->transferredFrom->company?->establishment_name]) }}</a>@endif
                 </div>
                 <p class="mt-0.5 text-sm text-ink-2">
                     {{ collect([$e->position?->name, $e->subDepartment?->name ?? $e->department?->name, $e->company?->establishment_name])->filter()->implode(' · ') }}
@@ -34,6 +36,9 @@
                 <button type="button" onclick="window.print()" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Print') }}</button>
                 <a href="{{ route('employees.pf-form-11', $e) }}" target="_blank" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('PF Form 11') }}</a>
                 <a href="{{ route('employees.letters', ['employee' => $e->uuid]) }}" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Letters') }}</a>
+                @unless ($e->transferred_to_id)
+                    <a href="{{ route('employees.transfer', $e) }}" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Transfer') }}</a>
+                @endunless
             </div>
         </div>
 

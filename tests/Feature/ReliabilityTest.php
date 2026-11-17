@@ -120,7 +120,11 @@ class ReliabilityTest extends TestCase
         Route::middleware('web')->get('/__boom', fn () => throw new \RuntimeException('secret internals'));
         $this->actingAs(User::factory()->create());
 
-        $this->get('/__boom')->assertStatus(500)->assertSee('Something went wrong')->assertSee('SRYMPEX')->assertDontSee('secret internals');
+        // Admins and the director get the technical message folded away; users never see it, and no stack trace shows.
+        $this->get('/__boom')->assertStatus(500)->assertSee('Something went wrong')->assertSee('SRYMPEX')
+            ->assertSee('Technical details (for admins)')->assertDontSee('ReliabilityTest.php')->assertDontSee('#0 ');
+        $this->actingAs(User::factory()->user([])->create())->get('/__boom')->assertStatus(500)->assertDontSee('secret internals');
+        $this->actingAs(User::factory()->create());
         $this->get('/no-such-page')->assertNotFound()->assertSee('Page not found')->assertSee('Go to dashboard');
 
         $user = User::factory()->user([Company::factory()->create()])->create();

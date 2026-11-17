@@ -216,6 +216,12 @@
                                         <span class="sr-only">{{ __('Salary Revision') }}</span>
                                         <span aria-hidden="true" class="block h-4 w-4 text-center text-sm font-semibold leading-4">₹</span>
                                     </a>
+                                    @unless ($employee->transferred_to_id)
+                                        <a href="{{ route('employees.transfer', $employee) }}" title="{{ __('Transfer to another company') }}" class="rounded-md p-2 text-gray-600 hover:bg-gray-100">
+                                            <span class="sr-only">{{ __('Transfer to another company') }}</span>
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" /></svg>
+                                        </a>
+                                    @endunless
                                     <button type="button" title="{{ __('Separation') }}" class="rounded-md p-2 text-warn hover:bg-warn-soft"
                                             x-on:click="$dispatch('separate-employee', @js(['action' => route('employees.separation', $employee), 'name' => $employee->full_name, 'date' => $employee->separation_date?->toDateString()]))">
                                         <span class="sr-only">{{ __('Separation') }}</span>
