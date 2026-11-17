@@ -62,7 +62,7 @@ class EmployeeTransferTest extends TestCase
             ->assertSessionHasErrors('position_id');
 
         $this->post(route('employees.transfer.store', $this->vedant), ['company_id' => $this->wtp->id, 'transfer_date' => '2026-11-01', 'department_id' => $department->id, 'position_id' => $operator->id])
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_starts_with($s, 'Makvana Vedant transferred to Abbott - WWSS - WTP from 01 Nov 2026'));
 
         $old = $this->vedant->fresh();
         $new = Employee::where('company_id', $this->wtp->id)->sole();

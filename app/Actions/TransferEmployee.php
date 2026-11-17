@@ -45,6 +45,8 @@ class TransferEmployee
         $new = DB::transaction(function () use ($employee, $to, $date, $placement) {
             $new = $employee->replicate(['uuid', 'employee_code', 'transferred_from_id', 'transferred_to_id', 'separation_date', 'nfc_card_no', 'id_card_assigned_on',
                 ...array_values(SaveEmployee::FILES)]);
+            // Not the old record's loaded company, addresses…: the copy loads its own.
+            $new->setRelations([]);
             $new->forceFill([
                 'company_id' => $to->id,
                 'date_of_joining' => $date->toDateString(),
