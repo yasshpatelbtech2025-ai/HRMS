@@ -8,7 +8,6 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Payslip;
 use App\Models\SalarySheet;
-use App\Services\Payroll\SalaryChart;
 use App\Services\Payroll\SalaryGenerator;
 use App\Services\Payroll\WageSheet;
 use App\Support\TableExport;
@@ -16,7 +15,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -145,19 +143,8 @@ class SalaryGenerateController extends Controller
 
     public function export(Request $request, SalarySheet $sheet): StreamedResponse
     {
-        $chart = $this->chart($sheet);
-        $headings = ['Sl', 'Employee id', 'Employee name', 'Paid days', 'LOP', 'OT hrs', ...$chart['earnings'], 'Gross', ...$chart['deductions'], 'Total deductions', 'Net pay', ...$chart['employer']];
-        $line = fn (array $row) => [
-            $row['paid_days'], $row['lop'], $row['ot'],
-            ...array_map(fn ($l) => $row['earnings'][$l] ?? 0, $chart['earnings']), $row['gross'],
-            ...array_map(fn ($l) => $row['deductions'][$l] ?? 0, $chart['deductions']), $row['total_deductions'], $row['net'],
-            ...array_map(fn ($l) => $row['employer'][$l] ?? 0, $chart['employer']),
-        ];
-
-        return TableExport::download($request->query('format') === 'csv' ? 'csv' : 'xlsx', 'salary-'.$sheet->month->format('Y-m').'-'.Str::slug($sheet->company->establishment_name), $headings,
-            $chart['rows']->values()->map(fn ($row, $i) => [$i + 1, $row['code'], $row['name'], ...$line($row)])
-                ->push(['', '', __('Total'), ...$line($chart['totals'])]),
-        );
+        // Srympex's "Salary Generate" format.
+        return \App\Services\Payroll\SalaryStatement::download($sheet, $request->query('format') === 'csv' ? 'csv' : 'xlsx');
     }
 
     /**
@@ -169,10 +156,12 @@ class SalaryGenerateController extends Controller
     }
 
     /**
-     * @return array{earnings: list<string>, deductions: list<string>, employer: list<string>, rows: Collection<int, array>, totals: array}
+     * The month in the "Salary Generate" format, as on the download.
+     *
+     * @return array{columns: array<string, array>, rows: Collection<int, array>, totals: array<string, float>}
      */
     private function chart(SalarySheet $sheet): array
     {
-        return SalaryChart::for($sheet);
+        return \App\Services\Payroll\SalaryStatement::for($sheet);
     }
 }

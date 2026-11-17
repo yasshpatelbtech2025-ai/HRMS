@@ -90,13 +90,29 @@ class PayrollExportTest extends TestCase
             ]);
         }
 
+        // The "Salary Generate" format: fixed columns, overtime and PH wages each in one column.
         $this->get(route('payroll.chart', $sheet))->assertOk()
-            ->assertSeeInOrder(['BASIC', 'PH PRESENT WAGES', 'OVERTIME', 'Gross', 'PF'])
+            ->assertSeeInOrder(['Sl No', 'Employee Name', 'Emp ID', 'Payable Days', 'LOP', 'OT hours', 'PH Present', 'Earnings', 'Deductions', 'Net Salary', 'Employer Contribution',
+                'Basic', 'HRA', 'Conveyance', 'Gross(H+I+J)', 'Bonus', 'Leave', 'Overtime wages', 'PH Present Wages', 'Total Earnings(K+L+M+N+O)', 'PF Ded', 'ESIC Ded', 'PT Ded', 'Tot Deduction'])
             ->assertDontSee('OVERTIME (16 hrs)')
-            ->assertSeeInOrder(['Total', '52', '0', '80', '26,000.00', '3,000.00', '10,545.36', '39,545.36', '3,382.00', '3,382.00', '36,163.36']);
+            ->assertSeeInOrder(['Total', '52', '0', '80', '0', '26,000.00', '26,000.00', '10,545.36', '3,000.00', '39,545.36', '3,382.00', '3,382.00', '36,163.36']);
 
         $csv = $this->get(route('payroll.chart.export', [$sheet, 'format' => 'csv']))->streamedContent();
-        $this->assertStringContainsString('OVERTIME,Gross', $csv);
-        $this->assertStringContainsString('Total,52,0,80,26000,3000,10545.36,39545.36,3382,3382,36163.36', $csv);
+        $this->assertSame(['Sl No', 'Employee Name', 'Emp ID', 'Payable Days', 'LOP', 'OT hours', 'PH Present', 'Basic', 'HRA', 'Conveyance', 'Gross(H+I+J)', 'Bonus', 'Leave', 'Overtime wages', 'PH Present Wages',
+            'Total Earnings(K+L+M+N+O)', 'PF Ded', 'ESIC Ded', 'PT Ded', 'Tot Deduction', 'Net Salary', 'Employer EPS (8.33%)', 'Employer EPF (3.67%)', 'Employer PF admin & EDLI (1%)', 'Employer ESI (3.25%)'],
+            str_getcsv(strtok($csv, "\n")));
+        $this->assertStringContainsString(',Total,,52,0,80,0,26000,0,0,26000,0,0,10545.36,3000,39545.36,3382,0,0,3382,36163.36,0,0,0,0', $csv);
+
+        // The Excel sheet has the format's group headings and its formulas.
+        $path = tempnam(sys_get_temp_dir(), 'xlsx');
+        file_put_contents($path, $this->get(route('payroll.chart.export', $sheet))->assertOk()->streamedContent());
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        unlink($path);
+        foreach (['<mergeCell ref="H1:P1"/>', '<mergeCell ref="Q1:T1"/>', '<mergeCell ref="V1:Y1"/>', '<f>H3+I3+J3</f>', '<f>K3+L3+M3+N3+O3</f>', '<f>Q3+R3+S3</f>', '<f>P3-T3</f>', '<f>SUM(U3:U4)</f>'] as $part) {
+            $this->assertStringContainsString($part, $xml);
+        }
     }
 }

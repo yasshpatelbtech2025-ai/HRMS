@@ -45,62 +45,56 @@
         @if ($chart['rows']->isEmpty())
             <p class="px-5 py-10 text-center text-sm text-gray-500">{{ __('No payslips on this sheet.') }}</p>
         @else
+            @php
+                // The "Salary Generate" format: the same columns as the Excel download.
+                $columns = $chart['columns'];
+                $groups = collect($columns)->map(fn ($c) => $c[1])->chunkWhile(fn ($g, $k, $chunk) => $g === $chunk->last());
+                $tone = ['Earnings' => 'bg-success-soft', 'Deductions' => 'bg-danger-soft', 'Employer Contribution' => 'bg-gray-100'];
+                $strong = ['gross', 'total_earnings', 'total_deductions', 'net'];
+                $show = fn ($key, $value) => match ($columns[$key][2]) {
+                    'sl', 'text' => $value,
+                    'days' => $value + 0,
+                    default => $value ? $money($value) : '-',
+                };
+            @endphp
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200 text-xs">
                     <thead class="bg-gray-50 text-center font-semibold text-gray-700">
                         <tr>
-                            <th rowspan="2" class="px-2 py-2 text-left">{{ __('Sl') }}</th>
-                            <th rowspan="2" class="px-2 py-2 text-left">{{ __('Employee') }}</th>
-                            <th rowspan="2" class="px-2 py-2">{{ __('Paid days') }}</th>
-                            <th rowspan="2" class="px-2 py-2">{{ __('LOP') }}</th>
-                            <th rowspan="2" class="px-2 py-2">{{ __('OT hrs') }}</th>
-                            <th colspan="{{ count($chart['earnings']) + 1 }}" class="border-l border-gray-200 bg-success-soft px-2 py-1">{{ __('Earnings') }}</th>
-                            <th colspan="{{ count($chart['deductions']) + 1 }}" class="border-l border-gray-200 bg-danger-soft px-2 py-1">{{ __('Deductions') }}</th>
-                            <th rowspan="2" class="border-l border-gray-200 bg-gray-100 px-2 py-2">{{ __('Net pay') }}</th>
-                            @if ($chart['employer'])
-                                <th colspan="{{ count($chart['employer']) }}" class="border-l border-gray-200 px-2 py-1">{{ __('Employer contribution') }}</th>
-                            @endif
+                            @foreach ($groups as $group)
+                                @if ($group->first() === '')
+                                    @foreach ($group as $key => $g)<th rowspan="2" class="{{ in_array($key, ['name', 'sl', 'code'], true) ? 'text-left' : '' }} {{ $key === 'net' ? 'border-l border-gray-200 bg-gray-100' : '' }} px-2 py-2 align-bottom">{{ __($columns[$key][0]) }}</th>@endforeach
+                                @else
+                                    <th colspan="{{ $group->count() }}" class="border-l border-gray-200 {{ $tone[$group->first()] }} px-2 py-1">{{ __($group->first()) }}</th>
+                                @endif
+                            @endforeach
                             <th rowspan="2" class="px-2 py-2 print:hidden"><span class="sr-only">{{ __('Payslip') }}</span></th>
                         </tr>
                         <tr>
-                            @foreach ($chart['earnings'] as $label)<th class="border-l border-gray-100 bg-success-soft px-2 py-1 font-medium">{{ $label }}</th>@endforeach
-                            <th class="bg-success-soft px-2 py-1">{{ __('Gross') }}</th>
-                            @foreach ($chart['deductions'] as $label)<th class="border-l border-gray-100 bg-danger-soft px-2 py-1 font-medium">{{ $label }}</th>@endforeach
-                            <th class="bg-danger-soft px-2 py-1">{{ __('Total') }}</th>
-                            @foreach ($chart['employer'] as $label)<th class="border-l border-gray-100 px-2 py-1 font-medium">{{ $label }}</th>@endforeach
+                            @foreach ($columns as $key => [$heading, $group])
+                                @if ($group !== '')<th class="border-l border-gray-100 {{ $tone[$group] }} px-2 py-1 {{ in_array($key, $strong, true) ? 'font-semibold' : 'font-medium' }}">{{ __($heading) }}</th>@endif
+                            @endforeach
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100 text-right">
                         @foreach ($chart['rows'] as $row)
                             <tr class="hover:bg-gray-50">
-                                <td class="px-2 py-2 text-left text-gray-500">{{ $loop->iteration }}</td>
-                                <td class="whitespace-nowrap px-2 py-2 text-left"><span class="font-medium text-gray-900">{{ $row['name'] }}</span> <span class="text-gray-500">{{ $row['code'] }}</span></td>
-                                <td class="px-2 py-2">{{ $row['paid_days'] + 0 }}</td>
-                                <td class="px-2 py-2">{{ $row['lop'] + 0 }}</td>
-                                <td class="px-2 py-2">{{ $row['ot'] + 0 }}</td>
-                                @foreach ($chart['earnings'] as $label)<td class="px-2 py-2">{{ isset($row['earnings'][$label]) ? $money($row['earnings'][$label]) : '-' }}</td>@endforeach
-                                <td class="bg-success-soft px-2 py-2 font-semibold">{{ $money($row['gross']) }}</td>
-                                @foreach ($chart['deductions'] as $label)<td class="px-2 py-2">{{ isset($row['deductions'][$label]) ? $money($row['deductions'][$label]) : '-' }}</td>@endforeach
-                                <td class="bg-danger-soft px-2 py-2 font-semibold">{{ $money($row['total_deductions']) }}</td>
-                                <td class="bg-gray-50 px-2 py-2 font-bold text-gray-900">{{ $money($row['net']) }}</td>
-                                @foreach ($chart['employer'] as $label)<td class="px-2 py-2">{{ isset($row['employer'][$label]) ? $money($row['employer'][$label]) : '-' }}</td>@endforeach
+                                @foreach ($columns as $key => $c)
+                                    <td class="{{ in_array($key, ['sl', 'name', 'code'], true) ? 'text-left' : '' }} {{ $key === 'name' ? 'whitespace-nowrap font-medium text-gray-900' : '' }} {{ $key === 'sl' ? 'text-gray-500' : '' }} {{ in_array($key, $strong, true) ? 'font-semibold '.($key === 'net' ? 'bg-gray-50 font-bold text-gray-900' : $tone[$c[1]]) : '' }} px-2 py-2">{{ $show($key, $row[$key] ?? 0) }}</td>
+                                @endforeach
                                 <td class="px-2 py-2 print:hidden"><a href="{{ route('payroll.payslips.show', $row['uuid']) }}" class="text-brand-600 hover:underline">{{ __('Payslip') }}</a></td>
                             </tr>
                         @endforeach
                     </tbody>
                     <tfoot class="bg-gray-50 text-right font-semibold">
-                        @php $totals = $chart['totals']; @endphp
                         <tr>
-                            <td colspan="2" class="px-2 py-2 text-left">{{ __('Total') }}</td>
-                            <td class="px-2 py-2">{{ $totals['paid_days'] + 0 }}</td>
-                            <td class="px-2 py-2">{{ $totals['lop'] + 0 }}</td>
-                            <td class="px-2 py-2">{{ $totals['ot'] + 0 }}</td>
-                            @foreach ($chart['earnings'] as $label)<td class="px-2 py-2">{{ $money($totals['earnings'][$label]) }}</td>@endforeach
-                            <td class="bg-success-soft px-2 py-2">{{ $money($totals['gross']) }}</td>
-                            @foreach ($chart['deductions'] as $label)<td class="px-2 py-2">{{ $money($totals['deductions'][$label]) }}</td>@endforeach
-                            <td class="bg-danger-soft px-2 py-2">{{ $money($totals['total_deductions']) }}</td>
-                            <td class="bg-gray-100 px-2 py-2 font-bold text-gray-900">{{ $money($totals['net']) }}</td>
-                            @foreach ($chart['employer'] as $label)<td class="px-2 py-2">{{ $money($totals['employer'][$label]) }}</td>@endforeach
+                            @foreach ($columns as $key => $c)
+                                @if ($key === 'sl')
+                                    <td colspan="3" class="px-2 py-2 text-left">{{ __('Total') }}</td>
+                                @elseif (! in_array($key, ['name', 'code'], true))
+                                    <td class="{{ $key === 'net' ? 'bg-gray-100 font-bold text-gray-900' : '' }} px-2 py-2">{{ $show($key, $chart['totals'][$key]) }}</td>
+                                @endif
+                            @endforeach
                             <td class="print:hidden"></td>
                         </tr>
                     </tfoot>

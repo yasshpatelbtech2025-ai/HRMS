@@ -110,7 +110,8 @@ class SalaryGenerationTest extends TestCase
 
         $this->get(route('payroll.approval', $sheet))->assertOk()
             ->assertSeeInOrder(['Approve salary', 'Salary Approval', 'PI Industry', 'September 2026'])
-            ->assertSeeInOrder(['Gopal Bhat', '28', '2', '11,200.00', '2,800.00', '932.96', '300.00', '15,232.96', '1,344.00', '105.00', '200.00', '1,000.00', '500.00', '150.00', '3,299.00', '11,933.96']);
+            ->assertSeeInOrder(['Net Salary', 'Other earnings', 'Total Earnings(K+L+M+N+O+P)', 'PF Ded', 'ESIC Ded', 'PT Ded', 'Other deductions', 'Tot Deduction'])
+            ->assertSeeInOrder(['Gopal Bhat', '28', '2', '11,200.00', '15,232.96', '1,344.00', '105.00', '200.00', '1,650.00', '3,299.00', '11,933.96']);
 
         $this->put(route('payroll.approve', $sheet))->assertSessionHas('status');
         $this->assertTrue($sheet->fresh()->isApproved());
