@@ -27,7 +27,7 @@ class EmployeeTransferController extends Controller
 
         return view('employees.transfer', [
             'employee' => $employee->load('company'),
-            'companies' => Company::whereKeyNot($employee->company_id)->orderBy('establishment_name')->get(['id', 'establishment_name', 'parent_id']),
+            'companies' => Company::whereKeyNot($employee->company_id)->orderBy('establishment_name')->get(['id', 'establishment_name']),
             'departments' => Department::orderBy('name')->get(['id', 'company_id', 'name']),
             'subDepartments' => SubDepartment::where('is_active', true)->orderBy('name')->get(['id', 'department_id', 'name']),
             'positions' => Position::where('is_active', true)->orderBy('name')->get(['id', 'company_id', 'name']),
