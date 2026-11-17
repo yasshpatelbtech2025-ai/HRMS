@@ -312,7 +312,8 @@ class PayrollCalculator
             $pfWages = $pfOnGross ? $earnedGross : $earnedBasic;
             $pfBase = min($daily ? $pfWages : round($pfWages), $ceiling);
         } else {
-            $pfBase = $organisationSize > 20 && ($pfOnGross ? $fullGross : $fullBasic) <= 15000 ? ($pfOnGross ? $earnedGross : $earnedBasic) : 0;
+            // Everyone's PF, on wages up to the PF ceiling (₹15,000; ₹25,000 from October 2026).
+            $pfBase = $organisationSize > 20 ? min($pfOnGross ? $earnedGross : $earnedBasic, $ceiling) : 0;
         }
         if ($pfBase > 0) {
             $pf = $daily ? ceil($pfBase * 0.12) : round($pfBase * 0.12);

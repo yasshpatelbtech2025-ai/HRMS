@@ -186,7 +186,8 @@ class SalaryGenerator
         return [
             $employees,
             PayrollSetting::firstOrNew(['company_id' => $company->id]),
-            Employee::current()->where('company_id', $company->id)->count(),
+            // The employer's size for PF, ESI, PT and LWF: Srympex, every client's current staff (not one client's).
+            \App\Support\CompanyAccess::asSystem(fn () => Employee::current()->count()),
         ];
     }
 
