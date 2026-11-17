@@ -144,6 +144,23 @@ class RoleAccessTest extends TestCase
         ])->assertSessionHasErrors('companies');
     }
 
+    public function test_a_user_can_have_no_company(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->get(route('company.user-access'))->assertOk()->assertSee('No company');
+
+        // "No company" wins over any company ticked with it.
+        $this->post(route('company.user-access.store'), [
+            'name' => 'Office', 'email' => 'office@example.com', 'password' => 'secret-pass-123', 'password_confirmation' => 'secret-pass-123',
+            'role' => 'user', 'is_active' => '1', 'no_company' => '1', 'companies' => [$this->mine->id],
+        ])->assertSessionHasNoErrors();
+
+        $user = User::where('email', 'office@example.com')->first();
+        $this->assertSame([], $user->companies->modelKeys());
+        $this->actingAs($user);
+        $this->assertSame([], \App\Support\CompanyAccess::restrictedTo(), 'a login with no company sees no company');
+    }
+
     public function test_seat_caps_are_enforced_for_active_accounts(): void
     {
         $admin = User::factory()->create();

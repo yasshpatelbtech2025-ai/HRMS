@@ -181,6 +181,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::controller(LetterController::class)->prefix('letters')->group(function () {
             Route::get('/', 'index')->name('employees.letters');
             Route::post('print', 'print')->name('employees.letters.print');
+            Route::post('email', 'email')->name('employees.letters.email');
         });
 
         Route::controller(FullAndFinalController::class)->prefix('full-final')->group(function () {

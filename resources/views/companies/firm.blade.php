@@ -202,7 +202,7 @@
                                 <p class="text-sm font-medium text-gray-800 sm:pb-2">{{ __($title) }}</p>
                                 <div><label class="{{ $label }}" for="mail_accounts_{{ $purpose }}_username">{{ __('Email') }}</label>
                                     <input id="mail_accounts_{{ $purpose }}_username" name="mail_accounts[{{ $purpose }}][username]" type="email" autocomplete="off"
-                                           value="{{ old('mail_accounts.'.$purpose.'.username', $account['username'] ?? '') }}" placeholder="{{ $purpose === 'payslips' ? 'payslip@example.com' : 'newjoinee@example.com' }}" class="{{ $input }}">
+                                           value="{{ old('mail_accounts.'.$purpose.'.username', $account['username'] ?? '') }}" placeholder="{{ ['payslips' => 'payslip@example.com', 'letters' => 'hr@example.com'][$purpose] ?? 'newjoinee@example.com' }}" class="{{ $input }}">
                                     <x-input-error :messages="$errors->get('mail_accounts.'.$purpose.'.username')" class="mt-1" /></div>
                                 <div><label class="{{ $label }}" for="mail_accounts_{{ $purpose }}_password">{{ __('Password') }}</label>
                                     <input id="mail_accounts_{{ $purpose }}_password" name="mail_accounts[{{ $purpose }}][password]" type="password" autocomplete="new-password"

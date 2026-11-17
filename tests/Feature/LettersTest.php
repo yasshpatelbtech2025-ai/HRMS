@@ -146,6 +146,68 @@ class LettersTest extends TestCase
             ->assertOk()->assertSee('<body class="">', false)->assertSee('class="plain-only"', false);
     }
 
+    public function test_a_letter_is_emailed_as_a_pdf_with_what_was_changed_on_the_page(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->employee->update(['email' => 'himanshu@example.com']);
+        $values = Letters::defaults($this->employee, 'offer');
+        $request = ['letter' => 'offer', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => $values];
+
+        // The letter's page has the Email button, with the employee's email and another address to choose from.
+        $this->post(route('employees.letters.print'), $request)->assertOk()
+            ->assertSee('Email this letter')->assertSee('himanshu@example.com')->assertSee('Another email');
+
+        $this->postJson(route('employees.letters.email'), $request + ['to' => 'not-an-email'])->assertUnprocessable()->assertJsonValidationErrors('to');
+        $this->postJson(route('employees.letters.email'), $request + ['to' => 'hr@client.example', 'paper' => 'plain', 'edits' => ['A', 'B']])
+            ->assertOk()->assertJsonFragment(['message' => 'The letter is being emailed to hr@client.example as a PDF. It goes out within a minute.']);
+
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SendLetter::class, fn ($job) => $job->to === 'hr@client.example'
+            && $job->letter['letter'] === 'offer' && $job->letter['employee_id'] === $this->employee->id
+            && $job->letter['letterhead'] === false && $job->letter['edits'] === ['A', 'B']);
+    }
+
+    public function test_the_pdf_page_has_the_letter_with_its_edits_and_nothing_else(): void
+    {
+        $pdf = app(\App\Services\LetterPdf::class);
+        $letter = ['letter' => 'offer', 'language' => 'en', 'values' => Letters::defaults($this->employee, 'offer'), 'employee_id' => $this->employee->id,
+            'blank' => false, 'letterhead' => true, 'stamp' => false, 'edits' => []];
+        $html = $pdf->html($letter);
+        $this->assertStringNotContainsString('class="bar"', $html);
+        $this->assertStringNotContainsString('Email this letter', $html);
+        $this->assertStringContainsString('<img class="lh-img" src="data:image/png;base64,', $html);
+        $this->assertStringContainsString('Himanshu Mistry', $html);
+
+        // The text typed on the page replaces each value in order, as text only.
+        $count = preg_match_all('#class="fill\b#', $html);
+        $edits = array_fill(0, $count, 'same');
+        $edits[0] = "Line 1\nLine 2";
+        $edits[1] = '<img src="file:///C:/inetpub/hrms/.env"> Ravi';
+        $edited = \App\Services\LetterPdf::withEdits($html, $edits);
+        $this->assertStringNotContainsString('<img src="file:', $edited);
+        $this->assertStringContainsString('&lt;img src=&quot;file:///C:/inetpub/hrms/.env&quot;&gt; Ravi', $edited);
+        $this->assertSame($count - 2, substr_count($edited, '>same</'), 'every other value is the edited text');
+        $this->assertTrue(str_contains($edited, '>Line 1<br>Line 2</p>') || str_contains($edited, '>Line 1 Line 2</span>'), 'lines kept in the address, one line in a value');
+
+        // A different number of values (the letter changed): nothing is replaced.
+        $this->assertSame($html, \App\Services\LetterPdf::withEdits($html, ['only one']));
+    }
+
+    public function test_the_letter_goes_from_the_letters_mail_account_with_the_pdf(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->mock(\App\Services\LetterPdf::class, fn ($mock) => $mock->shouldReceive('render')->once()->andReturn('%PDF-1.4 test'));
+
+        (new \App\Jobs\SendLetter(['letter' => 'offer', 'language' => 'en', 'values' => [], 'employee_id' => $this->employee->id,
+            'blank' => false, 'letterhead' => true, 'stamp' => false, 'edits' => []], 'hr@client.example', null, 'Hello', auth()->id()))
+            ->handle(app(\App\Services\LetterPdf::class));
+
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\LetterMail::class, fn ($mail) => $mail->hasTo('hr@client.example')
+            && $mail->title === 'Offer letter (one page) — Himanshu Mistry' && $mail->pdf === '%PDF-1.4 test'
+            && $mail->filename === 'offer-letter-one-page-'.\Illuminate\Support\Str::slug($this->employee->employee_code).'-himanshu-mistry.pdf');
+        $this->assertTrue(\App\Models\ActivityLog::where('event', 'emailed')->where('description', 'Emailed the Offer letter (one page) to hr@client.example')->exists());
+        $this->assertArrayHasKey('letters', \App\Models\Firm::MAIL_PURPOSES);
+    }
+
     public function test_transfer_letters_and_the_hindi_one_page_letter(): void
     {
         $this->employee->update(['phone' => '9408069439']);

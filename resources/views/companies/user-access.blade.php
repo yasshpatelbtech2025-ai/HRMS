@@ -46,7 +46,7 @@
                                 @if ($user->isAdmin())
                                     <span class="text-gray-500">{{ __('All companies') }}</span>
                                 @else
-                                    {{ $user->companies->pluck('establishment_name')->join(', ') ?: '—' }}
+                                    {{ $user->companies->pluck('establishment_name')->join(', ') ?: __('No company') }}
                                 @endif
                             </td>
                             <td class="px-5 py-3"><x-status-badge :active="$user->is_active" /></td>

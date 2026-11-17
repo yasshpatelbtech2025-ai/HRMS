@@ -74,7 +74,7 @@ class FirmController extends Controller
             'mail_accounts.*.username' => ['nullable', 'email', 'max:255'], 'mail_accounts.*.password' => ['nullable', 'string', 'max:255'],
         ] + $person->mapWithKeys(fn ($rules, $f) => ["owners.*.{$f}" => $rules, "factory_manager.{$f}" => $rules])->all(), [], [
             'pan' => 'PAN', 'pin_code' => 'PIN code', 'owners.*.pan' => 'owner PAN', 'owners.*.email' => 'owner email',
-            'mail_accounts.joiners.username' => 'new joiners email', 'mail_accounts.payslips.username' => 'payslips email',
+            'mail_accounts.joiners.username' => 'new joiners email', 'mail_accounts.payslips.username' => 'payslips email', 'mail_accounts.letters.username' => 'letters email',
         ]);
 
         $firm = Firm::current();

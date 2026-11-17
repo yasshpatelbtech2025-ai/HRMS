@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Firm;
+use App\Jobs\SendLetter;
 use App\Rules\AccessibleEmployee;
 use App\Support\Letters;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -50,6 +52,46 @@ class LetterController extends Controller
 
     public function print(Request $request): View
     {
+        $data = $this->letterData($request);
+
+        return view('employees.letters.print', [
+            // What the Email button sends back, to make the same letter as a PDF.
+            'emailRequest' => ['letter' => $data['letter'], 'language' => $data['language'], 'employee' => $data['employee']?->uuid,
+                'others' => $data['blank'] ? 1 : 0, 'v' => $request->input('v', []), 'stamp' => $data['stamp'] ? 1 : 0],
+        ] + self::viewData($data));
+    }
+
+    /**
+     * Email the letter as a PDF (made on the queue, sent from the firm's Letters mail account),
+     * with what was changed on the page: the edited text of each highlighted value, in order.
+     */
+    public function email(Request $request): JsonResponse
+    {
+        $data = $this->letterData($request);
+        $mail = $request->validate([
+            'to' => ['required', 'email:rfc', 'max:255'],
+            'subject' => ['nullable', 'string', 'max:200'],
+            'message' => ['nullable', 'string', 'max:2000'],
+            'edits' => ['nullable', 'array', 'max:300'],
+            'edits.*' => ['nullable', 'string', 'max:2000'],
+        ], [], ['to' => 'email']);
+
+        SendLetter::dispatch([
+            'letter' => $data['letter'], 'language' => $data['language'], 'values' => $data['values'],
+            'employee_id' => $data['employee']?->id, 'blank' => $data['blank'], 'letterhead' => $data['letterhead'], 'stamp' => $data['stamp'],
+            'edits' => array_map(fn ($text) => (string) $text, $mail['edits'] ?? []),
+        ], $mail['to'], $mail['subject'] ?? null, $mail['message'] ?? null, $request->user()->id);
+
+        return response()->json(['message' => __('The letter is being emailed to :email as a PDF. It goes out within a minute.', ['email' => $mail['to']])]);
+    }
+
+    /**
+     * The letter asked for, checked: which letter and language, its values, the employee (or a blank letter), letterhead and stamp.
+     *
+     * @return array{letter: string, language: string, values: array, employee: ?Employee, blank: bool, letterhead: bool, stamp: bool}
+     */
+    private function letterData(Request $request): array
+    {
         $letter = (string) $request->input('letter');
         // Others: typed in for someone not in the HRMS; what is left empty prints as a line to write on.
         $blank = $request->boolean('others');
@@ -84,26 +126,38 @@ class LetterController extends Controller
             $values += Letters::blank($letter);
         }
 
-        return $this->render($request, $letter, $values, $blank ? null : Employee::where('uuid', $request->input('employee'))->firstOrFail(), $blank);
+        return [
+            'letter' => $letter, 'language' => $language, 'values' => $values, 'blank' => $blank,
+            'employee' => $blank ? null : Employee::where('uuid', $request->input('employee'))->firstOrFail(),
+            // On the Srympex letterhead (public/images/srympex-letterhead.png), or as before: logo and address at the top.
+            'letterhead' => $request->input('paper', 'letterhead') !== 'plain',
+            'stamp' => $request->boolean('stamp'),
+        ];
     }
 
-    private function render(Request $request, string $letter, array $values, ?Employee $employee, bool $blank = false): View
+    /**
+     * What the letter's page needs (also used to make the emailed PDF).
+     *
+     * @param  array{letter: string, language: string, values: array, employee: ?Employee, blank: bool, letterhead: bool, stamp: bool}  $data
+     */
+    public static function viewData(array $data): array
     {
         $firm = Firm::first();
 
-        return view('employees.letters.print', [
-            'letter' => $letter,
-            'language' => $request->input('language'),
-            'title' => Letters::LETTERS[$letter]['title'],
-            'employee' => $employee,
-            'blank' => $blank,
-            'v' => $values,
+        return [
+            'letter' => $data['letter'],
+            'language' => $data['language'],
+            'title' => Letters::LETTERS[$data['letter']]['title'],
+            'employee' => $data['employee'],
+            'blank' => $data['blank'],
+            'v' => $data['values'],
             'firm' => $firm,
             'firmName' => $firm?->establishment_name ?: 'Srympex Staffing Pvt Ltd',
             'images' => Letters::images($firm),
-            // On the Srympex letterhead (resources: public/images/srympex-letterhead.png), or as before: logo and address at the top.
-            'letterhead' => $request->input('paper', 'letterhead') !== 'plain',
-            'stamp' => $request->boolean('stamp'),
-        ]);
+            'letterhead' => $data['letterhead'],
+            'stamp' => $data['stamp'],
+            'pdf' => false,
+            'emailRequest' => null,
+        ];
     }
 }

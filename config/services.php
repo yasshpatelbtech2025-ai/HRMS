@@ -28,6 +28,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Headless Chrome, which makes the emailed letters into PDFs (Hindi and Gujarati included).
+    'chrome' => [
+        'path' => env('CHROME_PATH', 'C:\Program Files\Google\Chrome\Application\chrome.exe'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

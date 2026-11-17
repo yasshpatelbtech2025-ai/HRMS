@@ -92,10 +92,12 @@ class UserAccessController extends Controller
             'pin' => $site ? [$newPin ? 'required' : 'nullable', 'digits:4', 'confirmed'] : ['exclude'],
             'role' => ['required', Rule::in(array_keys(User::ROLES))],
             'is_active' => ['boolean'],
-            'companies' => ['array', Rule::requiredIf(! self::allCompanies((string) $request->input('role')))],
+            // "No company": a login that works on no client company's data.
+            'no_company' => ['boolean'],
+            'companies' => ['array', Rule::requiredIf(! self::allCompanies((string) $request->input('role')) && ! $request->boolean('no_company'))],
             'companies.*' => ['integer', Rule::exists('companies', 'id')->whereNull('deleted_at')],
         ], [
-            'companies.required' => __('Pick at least one company for this user.'),
+            'companies.required' => __('Pick at least one company for this user, or tick No company.'),
             'mobile.digits' => __('Enter a 10-digit mobile number.'),
             'mobile.unique' => __('Another login already has this mobile number.'),
             'pin.digits' => __('The PIN is 4 digits.'),
@@ -107,7 +109,7 @@ class UserAccessController extends Controller
             $data['password'] = $data['pin'] ?? null;
         }
 
-        return ['is_active' => $request->boolean('is_active'), 'companies' => $data['companies'] ?? [], 'password' => $data['password'] ?? null, 'mobile' => $site ? $data['mobile'] : null] + $data;
+        return ['is_active' => $request->boolean('is_active'), 'companies' => $request->boolean('no_company') ? [] : ($data['companies'] ?? []), 'password' => $data['password'] ?? null, 'mobile' => $site ? $data['mobile'] : null] + $data;
     }
 
     /**

@@ -2,6 +2,8 @@
 @php
     use App\Support\Letters;
     $address = collect([$firm?->premise_no, $firm?->address_line_1, $firm?->address_line_2, $firm?->village, $firm?->taluka, $firm?->district, $firm?->state, $firm?->pin_code])->filter()->implode(', ');
+    $pdf ??= false;
+    $emailRequest ??= null;
     $fonts = ['en' => "Calibri, Carlito, Arial, sans-serif", 'gu' => "'Noto Sans Gujarati', 'Nirmala UI', Shruti, sans-serif", 'hi' => "'Noto Sans Devanagari', 'Nirmala UI', Mangal, sans-serif"];
 @endphp
 <!DOCTYPE html>
@@ -52,6 +54,20 @@
         .blank span.fill:empty { min-width: 45mm; }
         p.blank-lines { min-height: 4.4em; margin: 0; }
         .bar .tip { margin-right: auto; align-self: center; font-size: 13px; color: #555; }
+        dialog.email { border: 0; border-radius: 10px; padding: 0; width: min(460px, calc(100vw - 32px)); box-shadow: 0 10px 40px rgba(0,0,0,.25); font-family: system-ui, sans-serif; font-size: 14px; }
+        dialog.email::backdrop { background: rgba(17,24,39,.45); }
+        dialog.email form { padding: 20px; display: grid; gap: 12px; }
+        dialog.email h2 { margin: 0; font-size: 17px; }
+        dialog.email label.field { display: grid; gap: 4px; font-weight: 600; color: #374151; }
+        dialog.email input[type=email], dialog.email input[type=text], dialog.email textarea { font: inherit; font-weight: 400; padding: 8px 10px; border: 1px solid #c7c7c7; border-radius: 6px; width: 100%; }
+        dialog.email .choice { display: flex; gap: 8px; align-items: center; font-weight: 400; color: #111; }
+        dialog.email .actions { display: flex; justify-content: flex-end; gap: 8px; }
+        dialog.email .actions button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #c7c7c7; background: #fff; cursor: pointer; }
+        dialog.email .actions button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+        dialog.email .actions button:disabled { opacity: .6; cursor: default; }
+        dialog.email .status { margin: 0; font-size: 13px; }
+        dialog.email .status.ok { color: #047857; }
+        dialog.email .status.error { color: #b91c1c; }
         .bar label.toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; background: #fff; border: 1px solid #c7c7c7; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
         /* The Srympex letterhead: logo at the top, addresses at the foot, on every page. Off: the logo and address heading instead. */
         .lh-flow { border-collapse: collapse; margin: 0 auto; }
@@ -78,12 +94,88 @@
     </style>
 </head>
 <body @class(['blank' => $blank, 'lh' => $letterhead])>
+    @unless ($pdf)
     <div class="bar">
         <span class="tip">{{ __('Click any highlighted text to change it, then print. The highlight does not print.') }}</span>
         <label class="toggle"><input type="checkbox" @checked($letterhead) onchange="document.body.classList.toggle('lh', this.checked)"> {{ __('Letterhead') }}</label>
         <button type="button" onclick="window.close()">{{ __('Close') }}</button>
+        @if ($emailRequest)
+            <button type="button" onclick="document.getElementById('email-letter').showModal()">{{ __('Email') }}</button>
+        @endif
         <button type="button" class="primary" onclick="window.print()">{{ __('Print') }}</button>
     </div>
+
+    @if ($emailRequest)
+        @php $employeeEmail = trim((string) $employee?->email); @endphp
+        {{-- Email the letter as a PDF, as it is on the page (edits and letterhead choice included). --}}
+        <dialog class="email" id="email-letter">
+            <form id="email-letter-form" onsubmit="return sendLetter(event)">
+                <h2>{{ __('Email this letter') }}</h2>
+                <div class="field" style="display:grid;gap:6px">
+                    <span style="font-weight:600;color:#374151">{{ __('Send to') }}</span>
+                    @if ($employeeEmail !== '')
+                        <label class="choice"><input type="radio" name="to_choice" value="employee" checked onchange="emailChoice()"> {{ $employee->full_name }} — {{ $employeeEmail }}</label>
+                    @endif
+                    <label class="choice"><input type="radio" name="to_choice" value="other" @checked($employeeEmail === '') onchange="emailChoice()"> {{ __('Another email') }}</label>
+                    <input type="email" id="email-other" placeholder="name@example.com" autocomplete="email" @if ($employeeEmail !== '') hidden @endif>
+                </div>
+                <label class="field">{{ __('Subject') }}
+                    <input type="text" id="email-subject" maxlength="200" value="{{ __($title) }}{{ $employee ? ' — '.$employee->full_name : '' }}"></label>
+                <label class="field">{{ __('Message') }}
+                    <textarea id="email-message" rows="4" maxlength="2000">{{ __('Dear :name,', ['name' => $employee?->full_name ?? __('Sir / Madam')]) }}
+
+{{ __('Please find your :letter attached.', ['letter' => mb_strtolower(__($title))]) }}</textarea></label>
+                <p class="status" id="email-status" role="status"></p>
+                <div class="actions">
+                    <button type="button" onclick="document.getElementById('email-letter').close()">{{ __('Close') }}</button>
+                    <button type="submit" class="primary" id="email-send">{{ __('Send') }}</button>
+                </div>
+            </form>
+        </dialog>
+        <script>
+            const letterRequest = @js($emailRequest);
+            const employeeEmail = @js($employeeEmail);
+            function emailChoice() {
+                const other = document.querySelector('input[name="to_choice"]:checked').value === 'other';
+                const input = document.getElementById('email-other');
+                input.hidden = ! other;
+                if (other) input.focus();
+            }
+            async function sendLetter(event) {
+                event.preventDefault();
+                const status = document.getElementById('email-status');
+                const button = document.getElementById('email-send');
+                const other = document.querySelector('input[name="to_choice"]:checked').value === 'other';
+                const to = other ? document.getElementById('email-other').value.trim() : employeeEmail;
+                if (! to) { status.className = 'status error'; status.textContent = @js(__('Enter the email address to send to.')); return false; }
+                // The text of every highlighted value, in page order, as it is now (with any changes typed in).
+                const edits = [...document.querySelectorAll('.lh-flow .fill')].map((el) => el.tagName === 'P' ? el.innerText : el.textContent);
+                button.disabled = true;
+                status.className = 'status'; status.textContent = @js(__('Sending…'));
+                try {
+                    const response = await fetch(@js(route('employees.letters.email')), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
+                        body: JSON.stringify({ ...letterRequest, paper: document.body.classList.contains('lh') ? 'letterhead' : 'plain', to,
+                            subject: document.getElementById('email-subject').value, message: document.getElementById('email-message').value, edits }),
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (response.ok) {
+                        status.className = 'status ok'; status.textContent = data.message;
+                    } else {
+                        status.className = 'status error';
+                        status.textContent = data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || @js(__('The letter could not be sent.')));
+                        button.disabled = false;
+                    }
+                } catch (e) {
+                    status.className = 'status error'; status.textContent = @js(__('The letter could not be sent. Check the connection and try again.'));
+                    button.disabled = false;
+                }
+                return false;
+            }
+        </script>
+    @endif
+    @endunless
 
     @php
         $sign = function (string $for, string $role, ?string $closing = null) use ($stamp, $images) {
@@ -95,7 +187,7 @@
         $head = '<div class="plain-only">'.view('employees.letters._head', ['letterhead' => true, 'logo' => $images['logo'], 'firmName' => $firmName, 'address' => $address]).'</div>';
     @endphp
 
-    <img class="lh-img" src="{{ asset('images/srympex-letterhead.png') }}" alt="">
+    <img class="lh-img" src="{{ $letterheadSrc ?? asset('images/srympex-letterhead.png') }}" alt="">
     <table class="lh-flow">
         <thead><tr><td><div class="lh-top"></div></td></tr></thead>
         <tbody><tr><td>@include("employees.letters.{$letter}-{$language}")</td></tr></tbody>

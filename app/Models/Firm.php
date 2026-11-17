@@ -21,7 +21,7 @@ class Firm extends Model
     use Auditable;
 
     /** Mail that can go out from its own account instead of the main one: mailer name => label. */
-    public const MAIL_PURPOSES = ['joiners' => 'New joiners', 'payslips' => 'Payslips'];
+    public const MAIL_PURPOSES = ['joiners' => 'New joiners', 'payslips' => 'Payslips', 'letters' => 'Letters'];
 
     public const SECTORS = [
         'Central Govt. Controlled', 'Central Govt. Department', 'Central Public Sector Undertaking', 'Co-operative Society', 'Firms Run By Trust', 'HUF',

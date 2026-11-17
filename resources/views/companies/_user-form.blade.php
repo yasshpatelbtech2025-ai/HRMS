@@ -104,10 +104,18 @@
         </x-form-row>
 
         <x-form-row :label="__('Companies')" x-show="role !== 'admin' && role !== 'director'" required :messages="array_merge($error('companies'), $error('companies.*'))">
-            <div class="max-h-60 space-y-1 overflow-y-auto rounded-md border border-gray-200 p-2">
+            <div class="max-h-60 space-y-1 overflow-y-auto rounded-md border border-gray-200 p-2"
+                 x-data="{ none: @js($mine ? (bool) old('no_company') : $editing && ! in_array($user->role, ['admin', 'director'], true) && $assigned === []) }">
+                {{-- No company: a login that works on no client company's data (e.g. office staff). --}}
+                <label class="flex items-center gap-2 rounded border-b border-gray-100 px-2 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50">
+                    <input type="checkbox" name="no_company" value="1" x-model="none"
+                           x-on:change="if (none) $el.closest('div').querySelectorAll('input[name=\'companies[]\']').forEach((box) => box.checked = false)"
+                           class="rounded border-gray-300 text-brand-600 focus:ring-brand-500">
+                    {{ __('No company') }}
+                </label>
                 @forelse ($companies as $company)
-                    <label class="flex items-center gap-2 rounded px-2 py-1 text-sm text-gray-700 hover:bg-gray-50">
-                        <input type="checkbox" name="companies[]" value="{{ $company->id }}" @checked(in_array($company->id, $assigned, true))
+                    <label class="flex items-center gap-2 rounded px-2 py-1 text-sm text-gray-700 hover:bg-gray-50" x-bind:class="none && 'opacity-50'">
+                        <input type="checkbox" name="companies[]" value="{{ $company->id }}" @checked(in_array($company->id, $assigned, true)) x-bind:disabled="none"
                                class="rounded border-gray-300 text-brand-600 focus:ring-brand-500">
                         {{ $company->establishment_name }}
                     </label>
