@@ -157,13 +157,13 @@ class LettersTest extends TestCase
 
         // The letter's page has the Email button, with the employee's email and another address to choose from.
         $this->post(route('employees.letters.print'), $request)->assertOk()
-            ->assertSee('Email this letter')->assertSee('himanshu@example.com')->assertSee('Another email');
+            ->assertSee('Email this letter')->assertSee('himanshu@example.com')->assertSee('Other emails (one or more, separated by commas)');
 
-        $this->postJson(route('employees.letters.email'), $request + ['to' => 'not-an-email'])->assertUnprocessable()->assertJsonValidationErrors('to');
-        $this->postJson(route('employees.letters.email'), $request + ['to' => 'hr@client.example', 'paper' => 'plain', 'edits' => ['A', 'B']])
-            ->assertOk()->assertJsonFragment(['message' => 'The letter is being emailed to hr@client.example as a PDF. It goes out within a minute.']);
+        $this->postJson(route('employees.letters.email'), $request + ['to' => ['hr@client.example', 'not-an-email']])->assertUnprocessable()->assertJsonValidationErrors('to.1');
+        $this->postJson(route('employees.letters.email'), $request + ['to' => ['hr@client.example', 'himanshu@example.com'], 'paper' => 'plain', 'edits' => ['A', 'B']])
+            ->assertOk()->assertJsonFragment(['message' => 'The letter is being emailed to hr@client.example, himanshu@example.com as a PDF. It goes out within a minute.']);
 
-        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SendLetter::class, fn ($job) => $job->to === 'hr@client.example'
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SendLetter::class, fn ($job) => $job->to === ['hr@client.example', 'himanshu@example.com']
             && $job->letter['letter'] === 'offer' && $job->letter['employee_id'] === $this->employee->id
             && $job->letter['letterhead'] === false && $job->letter['edits'] === ['A', 'B']);
     }

@@ -30,7 +30,7 @@ class SendLetter implements ShouldQueue
     /**
      * @param  array{letter: string, language: string, values: array, employee_id: ?int, blank: bool, letterhead: bool, stamp: bool, edits: list<string>}  $letter
      */
-    public function __construct(public array $letter, public string $to, public ?string $subject, public ?string $note, public ?int $userId) {}
+    public function __construct(public array $letter, public array|string $to, public ?string $subject, public ?string $note, public ?int $userId) {}
 
     public function handle(LetterPdf $pdf): void
     {
@@ -42,6 +42,6 @@ class SendLetter implements ShouldQueue
             $subject, $this->note, $pdf->render($this->letter), LetterPdf::filename($this->letter['letter'], $employee),
         ));
 
-        Activity::record('emailed', $employee, "Emailed the {$title} to {$this->to}", userId: $this->userId);
+        Activity::record('emailed', $employee, "Emailed the {$title} to ".implode(', ', (array) $this->to), userId: $this->userId);
     }
 }

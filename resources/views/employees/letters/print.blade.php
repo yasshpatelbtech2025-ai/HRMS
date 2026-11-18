@@ -90,7 +90,8 @@
             .lh-bottom { display: block; height: 18mm; }
             body.lh .lh-top { height: 40mm; }
             body.lh .lh-bottom { height: 43mm; }
-            .page { padding-top: 0; padding-bottom: 0; min-height: 0 !important; }
+            /* Stronger than the screen rule body.lh .page (40mm padding), or page 1 gets both that and the 40mm spacer. */
+            .page, body.lh .page { padding-top: 0; padding-bottom: 0; min-height: 0 !important; }
             body.lh .page { background: none; }
             .bar { display: none; }
             .fill { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; }
@@ -123,10 +124,10 @@
                 <div class="field" style="display:grid;gap:6px">
                     <span style="font-weight:600;color:#374151">{{ __('Send to') }}</span>
                     @if ($employeeEmail !== '')
-                        <label class="choice"><input type="radio" name="to_choice" value="employee" checked onchange="emailChoice()"> {{ $employee->full_name }} — {{ $employeeEmail }}</label>
+                        <label class="choice"><input type="checkbox" id="email-employee" checked> {{ $employee->full_name }} — {{ $employeeEmail }}</label>
                     @endif
-                    <label class="choice"><input type="radio" name="to_choice" value="other" @checked($employeeEmail === '') onchange="emailChoice()"> {{ __('Another email') }}</label>
-                    <input type="email" id="email-other" placeholder="name@example.com" autocomplete="email" @if ($employeeEmail !== '') hidden @endif>
+                    <label class="field" style="font-weight:400">{{ __('Other emails (one or more, separated by commas)') }}
+                        <input type="text" id="email-other" placeholder="hr@client.com, manager@client.com" autocomplete="off" inputmode="email"></label>
                 </div>
                 <label class="field">{{ __('Subject') }}
                     <input type="text" id="email-subject" maxlength="200" value="{{ __($title) }}{{ $employee ? ' — '.$employee->full_name : '' }}"></label>
@@ -144,19 +145,15 @@
         <script>
             const letterRequest = @js($emailRequest);
             const employeeEmail = @js($employeeEmail);
-            function emailChoice() {
-                const other = document.querySelector('input[name="to_choice"]:checked').value === 'other';
-                const input = document.getElementById('email-other');
-                input.hidden = ! other;
-                if (other) input.focus();
-            }
             async function sendLetter(event) {
                 event.preventDefault();
                 const status = document.getElementById('email-status');
                 const button = document.getElementById('email-send');
-                const other = document.querySelector('input[name="to_choice"]:checked').value === 'other';
-                const to = other ? document.getElementById('email-other').value.trim() : employeeEmail;
-                if (! to) { status.className = 'status error'; status.textContent = @js(__('Enter the email address to send to.')); return false; }
+                // The employee's email (when ticked) and every address typed in, once each.
+                const ticked = document.getElementById('email-employee');
+                const to = [...new Set([...(ticked && ticked.checked ? [employeeEmail] : []),
+                    ...document.getElementById('email-other').value.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)])];
+                if (! to.length) { status.className = 'status error'; status.textContent = @js(__('Enter the email address to send to.')); return false; }
                 // The text of every highlighted value, in page order, as it is now (with any changes typed in).
                 const edits = [...document.querySelectorAll('.lh-flow .fill')].map((el) => el.tagName === 'P' ? el.innerText : el.textContent);
                 button.disabled = true;

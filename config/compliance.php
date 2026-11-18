@@ -168,13 +168,16 @@ return [
                 'abstract-maternity-benefit' => ['title' => 'Abstract of the Maternity Benefit Act, 1961', 'document' => 'abstract-maternity-benefit-act-1961.pdf'],
                 'abstract-inter-state-migrant' => ['title' => 'The Inter-State Migrant Workmen Act, 1979', 'document' => 'inter-state-migrant-workmen-act-1979.pdf'],
                 'abstract-sexual-harassment' => ['title' => 'The Sexual Harassment of Women at Workplace Act, 2013', 'document' => 'sexual-harassment-of-women-act-2013.pdf'],
+                'abstract-minimum-wages' => ['title' => 'Abstract of the Minimum Wages Act, 1948', 'document' => 'abstract-minimum-wages-act-1948.pdf'],
             ],
         ],
         'maternity' => [
             'label' => 'MATERNITY ACT 1961',
             'title' => 'MATERNITY ACT 1961',
             'forms' => [
+                'maternity-form-a' => ['title' => 'Form A - Muster Roll (Maternity Benefit)', 'view' => 'maternity-a', 'period' => 'month'],
                 'maternity-form-10' => ['title' => 'Form 10 - Maternity Benefit Register', 'view' => 'maternity-10', 'period' => 'month', 'landscape' => true, 'size' => 'xwide'],
+                'maternity-form-10-nil' => ['title' => 'Form 10 - Maternity Benefit Register (Nil list)', 'view' => 'maternity-10-nil', 'period' => 'month'],
                 'maternity-form-k' => ['title' => 'Form K - Abstract of Maternity Act', 'view' => 'maternity-k'],
                 'maternity-form-l' => ['title' => 'Form L - Annual Return (Maternity)', 'view' => 'maternity-l'],
                 'maternity-form-m' => ['title' => 'Form M - Maternity Benefit Details', 'view' => 'maternity-m'],

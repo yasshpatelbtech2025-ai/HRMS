@@ -257,6 +257,18 @@ class AttendanceSheet
      */
     private static function consecutive(array $found): array
     {
+        // Headings dragged in Excel as dd/mm/yyyy text run the year on too (23/09/2026, 24/09/2027, 25/09/2028…, Laxmi):
+        // when the days and months run on day by day from the first date, the year is the first one's.
+        $values = array_values($found);
+        $first = CarbonImmutable::parse($values[0]);
+        $dragged = count($values) >= 7 && collect($values)->every(fn ($date, $i) => substr($date, 5) === $first->addDays($i)->format('m-d'))
+            && collect($values)->contains(fn ($date, $i) => $date !== $first->addDays($i)->toDateString());
+        if ($dragged) {
+            $i = 0;
+            foreach ($found as $column => $date) {
+                $found[$column] = $first->addDays($i++)->toDateString();
+            }
+        }
         $offset = fn (string $date, int $i) => CarbonImmutable::parse($date)->subDays($i)->toDateString();
         $keys = [];
         foreach (array_values($found) as $i => $date) {

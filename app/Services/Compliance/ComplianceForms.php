@@ -68,6 +68,7 @@ class ComplianceForms
             'pf-statement' => $this->providentFund($company, $this->month($request)),
             'maternity-k', 'maternity-l', 'maternity-m', 'maternity-n' => $this->maternity($company, $request, $view),
             'maternity-10' => $this->maternityRegister($company, $this->month($request)),
+            'maternity-a', 'maternity-10-nil' => ['month' => $this->month($request)],
             'form-25' => $this->halfYearly($company, $request),
             'bonus-form-d' => $this->bonus($company, $request),
             'id-card-register' => ['employees' => $this->employees($company)->current()->get()],

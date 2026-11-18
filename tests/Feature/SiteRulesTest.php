@@ -1,0 +1,103 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AttendanceDay;
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\PayrollSetting;
+use App\Models\Payslip;
+use App\Models\User;
+use App\Support\ProfessionalTax;
+use App\Support\SheetImport;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use OpenSpout\Common\Entity\Row;
+use Tests\TestCase;
+
+/**
+ * Site rules from 18 Nov 2026: PT by state (Madhya Pradesh slabs, none in Rajasthan), Grasim's overtime on
+ * per-day gross with PH present wages on basic, the 23–22 cycle, and Laxmi's sheet with dragged dates.
+ */
+class SiteRulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_professional_tax_follows_the_state(): void
+    {
+        $oct = CarbonImmutable::parse('2026-10-01');
+        $march = CarbonImmutable::parse('2027-03-01');
+        $this->assertEquals([0, 0, 125, 166, 174, 208, 212], [
+            ProfessionalTax::for('Madhya Pradesh', 15000, $oct), ProfessionalTax::for('Madhya Pradesh', 18750, $oct), ProfessionalTax::for('Madhya Pradesh', 25000, $oct),
+            ProfessionalTax::for('Madhya Pradesh', 30000, $oct), ProfessionalTax::for('Madhya Pradesh', 30000, $march),
+            ProfessionalTax::for('Madhya Pradesh', 40000, $oct), ProfessionalTax::for('Madhya Pradesh', 40000, $march),
+        ]);
+        $this->assertEquals(0, ProfessionalTax::for('Rajasthan', 50000, $oct));
+        $this->assertEquals([200, 0], [ProfessionalTax::for('Gujarat', 12000, $oct), ProfessionalTax::for('Gujarat', 11999, $oct)]);
+    }
+
+    public function test_salary_uses_the_state_pt_and_the_overtime_basis(): void
+    {
+        Carbon::setTestNow('2026-11-18 12:00:00');
+        $this->actingAs(User::factory()->create());
+        Employee::factory()->count(25)->create(['company_id' => Company::factory()->create()->id]);
+        $make = function (string $state, array $setting) {
+            $company = Company::factory()->create(['state' => $state]);
+            PayrollSetting::create(['company_id' => $company->id, 'calculation_method' => 'standard', 'salary_basis' => 'monthly'] + $setting);
+            $e = Employee::factory()->create(['company_id' => $company->id, 'date_of_joining' => '2026-01-01', 'pay_frequency' => 'monthly', 'shift_id' => null]);
+            $e->salaryElements()->create(['element' => 'basic', 'monthly' => 15500, 'yearly' => 0]);
+            $e->salaryElements()->create(['element' => 'hra', 'monthly' => 15500, 'yearly' => 0]);
+            foreach (range(1, 31) as $day) {
+                AttendanceDay::create(['company_id' => $company->id, 'employee_id' => $e->id, 'work_date' => sprintf('2026-10-%02d', $day), 'code' => 'P', 'ot_hours' => $day === 5 ? 8 : 0]);
+            }
+            $this->post(route('payroll.generate'), ['company_id' => $company->id, 'salary_month' => '2026-10'])->assertSessionHasNoErrors();
+
+            return Payslip::where('employee_id', $e->id)->sole();
+        };
+        $line = fn (Payslip $p, string $list, string $key) => collect($p->{$list})->firstWhere('key', $key)['amount'] ?? null;
+
+        $mp = $make('Madhya Pradesh', []);
+        $this->assertEquals(166, $line($mp, 'deductions', 'pt'), 'gross 31,000: ₹166 in MP');
+        $this->assertNull($line($make('Rajasthan', []), 'deductions', 'pt'));
+        // Grasim: overtime on gross (31,000 ÷ 31 days ÷ 8 hrs × 2 × 8 hrs = 2,000) instead of basic (1,000).
+        $this->assertEquals(1000, round($line($mp, 'earnings', 'overtime')));
+        $this->assertEquals(2000, round($line($make('Gujarat', ['ot_effect_on' => 'gross', 'ph_effect_on' => 'basic']), 'earnings', 'overtime')));
+    }
+
+    public function test_laxmis_sheet_with_dragged_dates_imports_on_the_23_to_22_cycle(): void
+    {
+        Carbon::setTestNow('2026-11-18 12:00:00');
+        $this->actingAs(User::factory()->create());
+        $laxmi = Company::factory()->create(['establishment_name' => 'Laxmi Organic Industries Ltd']);
+        PayrollSetting::create(['company_id' => $laxmi->id, 'cycle_start_day' => 23, 'salary_basis' => 'monthly']);
+        Employee::factory()->create(['company_id' => $laxmi->id, 'employee_code' => 'SS1614', 'date_of_joining' => '2026-01-01']);
+        $this->get(route('configs.payroll', ['company' => $laxmi->uuid]))->assertSee('23rd to 22nd');
+
+        // 23/09/2026, 24/09/2027, 25/09/2028…: Excel ran the year on with the day.
+        $headings = collect(range(0, 29))->map(fn ($i) => CarbonImmutable::parse('2026-09-23')->addDays($i)->addYears($i)->format('d/m/Y'))->all();
+        $path = tempnam(sys_get_temp_dir(), 'laxmi').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        $writer->addRow(Row::fromValues(['Form 16 Attendence Sheet']));
+        $writer->addRow(Row::fromValues(['For the month of - November 2026']));
+        $writer->addRow(Row::fromValues(['Sr. No.', 'Employee Name', 'Designation', 'Emp code', 'DOJ', '', ...$headings]));
+        $writer->addRow(Row::fromValues([1, 'Zafar Mashhadi', 'Technician', 'SS1614', '', 'Day', 'P', 'P', 'P', 'P', 'w/o', ...array_fill(0, 24, 'P'), 'A']));
+        $writer->close();
+
+        $this->post(route('attendance.import'), ['company_id' => $laxmi->id, 'file' => new UploadedFile($path, 'laxmi.xlsx', null, null, true)])
+            ->assertSessionHas('status', 'Attendance imported for 1 employee (30 days) for October 2026.');
+        $this->assertSame(['2026-09-23', '2026-10-22'], [substr(AttendanceDay::min('work_date'), 0, 10), substr(AttendanceDay::max('work_date'), 0, 10)]);
+        $this->assertSame('WO', AttendanceDay::whereDate('work_date', '2026-09-27')->value('code'));
+    }
+
+    public function test_the_maternity_and_minimum_wages_forms_are_there(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        $this->get(route('compliance.forms.show', [$company, 'maternity-form-a', 'month' => '2026-10']))->assertOk()->assertSee('Muster Roll ( Maternity Benefit Act 1961)')->assertSee('NO CASE INVOLVED')->assertSee('Oct-26');
+        $this->get(route('compliance.forms.show', [$company, 'maternity-form-10-nil', 'month' => '2026-10']))->assertOk()->assertSee('Maternity Benefit Register')->assertSee('Month - October-2026');
+        $this->get(route('compliance.forms.show', [$company, 'abstract-minimum-wages']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+}

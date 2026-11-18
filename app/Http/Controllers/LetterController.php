@@ -68,13 +68,18 @@ class LetterController extends Controller
     public function email(Request $request): JsonResponse
     {
         $data = $this->letterData($request);
+        if (is_string($request->input('to'))) {
+            $request->merge(['to' => array_values(array_filter(preg_split('/[\s,;]+/', $request->input('to'))))]);
+        }
         $mail = $request->validate([
-            'to' => ['required', 'email:rfc', 'max:255'],
+            // One or more addresses (a single one is still accepted as text).
+            'to' => ['required', 'array', 'min:1', 'max:10'],
+            'to.*' => ['required', 'email:rfc', 'max:255', 'distinct:ignore_case'],
             'subject' => ['nullable', 'string', 'max:200'],
             'message' => ['nullable', 'string', 'max:2000'],
             'edits' => ['nullable', 'array', 'max:300'],
             'edits.*' => ['nullable', 'string', 'max:2000'],
-        ], [], ['to' => 'email']);
+        ], ['to.*.email' => __(':input is not an email address.')], ['to' => 'email', 'to.*' => 'email']);
 
         SendLetter::dispatch([
             'letter' => $data['letter'], 'language' => $data['language'], 'values' => $data['values'],
@@ -82,7 +87,7 @@ class LetterController extends Controller
             'edits' => array_map(fn ($text) => (string) $text, $mail['edits'] ?? []),
         ], $mail['to'], $mail['subject'] ?? null, $mail['message'] ?? null, $request->user()->id);
 
-        return response()->json(['message' => __('The letter is being emailed to :email as a PDF. It goes out within a minute.', ['email' => $mail['to']])]);
+        return response()->json(['message' => __('The letter is being emailed to :email as a PDF. It goes out within a minute.', ['email' => implode(', ', $mail['to'])])]);
     }
 
     /**

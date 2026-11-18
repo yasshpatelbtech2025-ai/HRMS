@@ -250,12 +250,12 @@ class PayrollCalculator
             // overtime is basic per day ÷ daily hours × 2, with or without a shift.
             if ($holidayDaysWorked > 0 && ! $twoPresents) {
                 $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayDaysWorked} days)",
-                    $holidayDaysWorked * $basis($shift->ph_ot_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
+                    $holidayDaysWorked * $basis($shift->ph_ot_effect_on ?? $setting->ph_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
             }
             $otHours = round($otHours - $holidayOtHours, 2);
             if ($otHours > 0) {
                 $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)",
-                    $otHours * $this->hourlyRate($employee, $basis($shift->ot_effect_on ?? 'basic'), self::WORKING_DAYS) * $multiplier($shift->ot_rate ?? 'double'));
+                    $otHours * $this->hourlyRate($employee, $basis($shift->ot_effect_on ?? $setting->ot_effect_on ?? 'basic'), self::WORKING_DAYS) * $multiplier($shift->ot_rate ?? 'double'));
             }
         } elseif ($otHours > 0) {
             $regular = $otHours - $holidayOtHours;
@@ -266,16 +266,16 @@ class PayrollCalculator
                 $perHour = fn (string $on, string $rate) => $whole($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
                 // Paid as two present days, the hours on a holiday are its work.
                 if ($holidayOtHours > 0 && ! $twoPresents) {
-                    $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", $whole($holidayOtHours * $perHour($shift->ph_ot_effect_on ?? 'basic', $shift->ph_ot_rate ?? 'double')));
+                    $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", $whole($holidayOtHours * $perHour($shift->ph_ot_effect_on ?? $setting->ph_effect_on ?? 'basic', $shift->ph_ot_rate ?? 'double')));
                 }
                 if ($regular > 0) {
-                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", $whole($regular * $perHour($shift->ot_effect_on ?? 'basic', $shift->ot_rate ?? 'double')));
+                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", $whole($regular * $perHour($shift->ot_effect_on ?? $setting->ot_effect_on ?? 'basic', $shift->ot_rate ?? 'double')));
                 }
                 $otHours = $regular;
             } else {
                 $perHour = fn (string $on) => $this->hourlyRate($employee, $basis($on), $daysInMonth);
-                $otPay = $regular * $perHour($shift->ot_effect_on ?? 'basic') * $multiplier($shift->ot_rate ?? 'double')
-                    + ($twoPresents ? 0 : $holidayOtHours * $perHour($shift->ph_ot_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
+                $otPay = $regular * $perHour($shift->ot_effect_on ?? $setting->ot_effect_on ?? 'basic') * $multiplier($shift->ot_rate ?? 'double')
+                    + ($twoPresents ? 0 : $holidayOtHours * $perHour($shift->ph_ot_effect_on ?? $setting->ph_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
                 $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)", $otPay);
             }
         }
@@ -344,8 +344,10 @@ class PayrollCalculator
             }
         }
 
-        if ($register ? $wages >= 12000 : $organisationSize > 20 && $gross >= 12000) {
-            $deductions[] = $this->line('pt', 'PROF TAX', 200);
+        // By the state the site is in: Gujarat ₹200 at 12,000+, Madhya Pradesh by slab, none in Rajasthan.
+        $pt = $register || $organisationSize > 20 ? \App\Support\ProfessionalTax::for($employee->relationLoaded('company') ? $employee->company?->state : \App\Models\Company::whereKey($employee->company_id)->value('state'), $register ? $wages : $gross, $month) : 0;
+        if ($pt > 0) {
+            $deductions[] = $this->line('pt', 'PROF TAX', $pt);
         }
 
         if ($organisationSize > 10 && in_array($month->month, [6, 12], true)) {

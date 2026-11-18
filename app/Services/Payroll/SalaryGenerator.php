@@ -180,7 +180,7 @@ class SalaryGenerator
             ->when($employeeId, fn ($q) => $q->whereKey($employeeId))
             ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $last))
             ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>', $first))
-            ->with(['shift', 'salaryElements', 'position'])
+            ->with(['shift', 'salaryElements', 'position', 'company:id,state'])
             ->orderBy('employee_code')->get();
 
         return [

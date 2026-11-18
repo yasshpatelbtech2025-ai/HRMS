@@ -13,7 +13,7 @@ use Carbon\CarbonInterface;
  */
 class PayCycle
 {
-    public const STARTS = [1 => '1st to month end (calendar month)', 21 => '21st to 20th', 26 => '26th to 25th'];
+    public const STARTS = [1 => '1st to month end (calendar month)', 21 => '21st to 20th', 23 => '23rd to 22nd', 26 => '26th to 25th'];
 
     /** The day the company's cycle starts (one small query; read fresh, so a change shows at once, also to the queue). */
     public static function startDay(?int $companyId): int
