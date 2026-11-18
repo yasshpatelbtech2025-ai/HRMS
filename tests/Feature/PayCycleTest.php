@@ -57,6 +57,24 @@ class PayCycleTest extends TestCase
         $this->get(route('configs.payroll', ['company' => $this->company->uuid]))->assertOk()->assertSee('Attendance &amp; Pay Cycle ?', false)->assertSee('26th to 25th');
     }
 
+    public function test_any_start_day_up_to_the_28th_can_be_chosen(): void
+    {
+        $this->assertSame(['1st to month end (calendar month)', '2nd to 1st', '15th to 14th', '22nd to 21st', '23rd to 22nd', '28th to 27th'],
+            array_values(array_intersect_key(PayCycle::options(), array_flip([1, 2, 15, 22, 23, 28]))));
+        $this->assertCount(28, PayCycle::options());
+        $this->get(route('configs.payroll', ['company' => $this->company->uuid]))->assertSee('15th to 14th')->assertSee('Pick the day the cycle starts');
+
+        $save = fn (int $day) => $this->put(route('configs.payroll.update', $this->company), [
+            'salary_structure' => 'old', 'bonus_frequency' => 'yearly', 'tax_deduction' => '0', 'lwf_paid_by_company' => '0',
+            'pf_effect_on' => 'basic', 'esi_effect_on' => 'basic', 'cycle_start_day' => $day,
+        ]);
+        $save(15)->assertSessionHasNoErrors();
+        $this->assertSame(['2026-09-15', '2026-10-14'], array_map(fn ($d) => $d->toDateString(), PayCycle::range($this->company->id, CarbonImmutable::parse('2026-10-01'))));
+        // February has a 28th but not always a 29th.
+        $this->assertSame(['2027-01-28', '2027-02-27'], array_map(fn ($d) => $d->toDateString(), PayCycle::rangeFor(28, CarbonImmutable::parse('2027-02-01'))));
+        $save(29)->assertSessionHasErrors('cycle_start_day');
+    }
+
     public function test_a_sheet_of_the_cycle_imports_with_dates_or_day_numbers(): void
     {
         // Dates in the headings, 26 Sep – 25 Oct: every day is kept (not only October's).
