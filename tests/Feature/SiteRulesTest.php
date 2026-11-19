@@ -29,8 +29,10 @@ class SiteRulesTest extends TestCase
     {
         $oct = CarbonImmutable::parse('2026-10-01');
         $march = CarbonImmutable::parse('2027-03-01');
-        $this->assertEquals([0, 0, 125, 166, 174, 208, 212], [
-            ProfessionalTax::for('Madhya Pradesh', 15000, $oct), ProfessionalTax::for('Madhya Pradesh', 18750, $oct), ProfessionalTax::for('Madhya Pradesh', 25000, $oct),
+        // As on the RPSPL / PepsiCo sheets: =IF(R<18750,0,IF(R<25000,125,IF(R<33334,166,208))).
+        $this->assertEquals([0, 0, 125, 125, 166, 166, 174, 208, 212], [
+            ProfessionalTax::for('Madhya Pradesh', 15000, $oct), ProfessionalTax::for('Madhya Pradesh', 18749, $oct), ProfessionalTax::for('Madhya Pradesh', 18750, $oct),
+            ProfessionalTax::for('Madhya Pradesh', 24999, $oct), ProfessionalTax::for('Madhya Pradesh', 25000, $oct),
             ProfessionalTax::for('Madhya Pradesh', 30000, $oct), ProfessionalTax::for('Madhya Pradesh', 30000, $march),
             ProfessionalTax::for('Madhya Pradesh', 40000, $oct), ProfessionalTax::for('Madhya Pradesh', 40000, $march),
         ]);
@@ -43,12 +45,13 @@ class SiteRulesTest extends TestCase
         Carbon::setTestNow('2026-11-18 12:00:00');
         $this->actingAs(User::factory()->create());
         Employee::factory()->count(25)->create(['company_id' => Company::factory()->create()->id]);
-        $make = function (string $state, array $setting) {
+        $make = function (string $state, array $setting, array $pay = ['basic' => 15500, 'hra' => 15500]) {
             $company = Company::factory()->create(['state' => $state]);
             PayrollSetting::create(['company_id' => $company->id, 'calculation_method' => 'standard', 'salary_basis' => 'monthly'] + $setting);
             $e = Employee::factory()->create(['company_id' => $company->id, 'date_of_joining' => '2026-01-01', 'pay_frequency' => 'monthly', 'shift_id' => null]);
-            $e->salaryElements()->create(['element' => 'basic', 'monthly' => 15500, 'yearly' => 0]);
-            $e->salaryElements()->create(['element' => 'hra', 'monthly' => 15500, 'yearly' => 0]);
+            foreach ($pay as $element => $amount) {
+                $e->salaryElements()->create(['element' => $element, 'monthly' => $amount, 'yearly' => 0]);
+            }
             foreach (range(1, 31) as $day) {
                 AttendanceDay::create(['company_id' => $company->id, 'employee_id' => $e->id, 'work_date' => sprintf('2026-10-%02d', $day), 'code' => 'P', 'ot_hours' => $day === 5 ? 8 : 0]);
             }
@@ -60,6 +63,9 @@ class SiteRulesTest extends TestCase
 
         $mp = $make('Madhya Pradesh', []);
         $this->assertEquals(166, $line($mp, 'deductions', 'pt'), 'gross 31,000: ₹166 in MP');
+        // In MP the bonus is left out: 22,057 + 1,303 bonus is still the ₹125 slab (RPSPL, SS1770).
+        $bonus = $make('Madhya Pradesh', [], ['basic' => 15644, 'hra' => 6413, 'bonus_amount' => 1303]);
+        $this->assertEquals(125, $line($bonus, 'deductions', 'pt'));
         $this->assertNull($line($make('Rajasthan', []), 'deductions', 'pt'));
         // Grasim: overtime on gross (31,000 ÷ 31 days ÷ 8 hrs × 2 × 8 hrs = 2,000) instead of basic (1,000).
         $this->assertEquals(1000, round($line($mp, 'earnings', 'overtime')));

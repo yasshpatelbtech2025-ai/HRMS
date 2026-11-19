@@ -6,8 +6,9 @@ use Carbon\CarbonInterface;
 
 /**
  * Professional tax for a month by the state the company's site is in (Company › State):
- *  - Madhya Pradesh (Vritti Kar Adhiniyam, 1995), on monthly gross: up to 18,750 nil; 18,751–25,000 ₹125;
- *    25,001–33,333 ₹166 (₹174 in March, ₹2,000 a year); above 33,333 ₹208 (₹212 in March, ₹2,500 a year)
+ *  - Madhya Pradesh (Vritti Kar Adhiniyam, 1995), as on the RPSPL and PepsiCo sheets: on the month's gross salary
+ *    (earned Basic + HRA + Conveyance, without bonus, overtime or PH wages): below 18,750 nil; below 25,000 ₹125;
+ *    below 33,334 ₹166 (₹174 in March, ₹2,000 a year); from 33,334 ₹208 (₹212 in March, ₹2,500 a year)
  *  - Rajasthan: no professional tax
  *  - Gujarat, and anywhere else: ₹200 at 12,000 and above
  */
@@ -20,13 +21,19 @@ class ProfessionalTax
 
         return match (true) {
             $state === 'rajasthan' => 0,
-            in_array($state, ['madhya pradesh', 'mp'], true) => match (true) {
-                $gross <= 18750 => 0,
-                $gross <= 25000 => 125,
-                $gross <= 33333 => $march ? 174 : 166,
+            self::isMadhyaPradesh($state) => match (true) {
+                $gross < 18750 => 0,
+                $gross < 25000 => 125,
+                $gross < 33334 => $march ? 174 : 166,
                 default => $march ? 212 : 208,
             },
             default => $gross >= 12000 ? 200 : 0,
         };
+    }
+
+    /** Madhya Pradesh's slabs are on gross salary without bonus; elsewhere bonus counts. */
+    public static function isMadhyaPradesh(?string $state): bool
+    {
+        return in_array(strtolower(trim((string) $state)), ['madhya pradesh', 'mp', 'm.p.'], true);
     }
 }

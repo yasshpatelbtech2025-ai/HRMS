@@ -345,7 +345,10 @@ class PayrollCalculator
         }
 
         // By the state the site is in: Gujarat ₹200 at 12,000+, Madhya Pradesh by slab, none in Rajasthan.
-        $pt = $register || $organisationSize > 20 ? \App\Support\ProfessionalTax::for($employee->relationLoaded('company') ? $employee->company?->state : \App\Models\Company::whereKey($employee->company_id)->value('state'), $register ? $wages : $gross, $month) : 0;
+        $state = $employee->relationLoaded('company') ? $employee->company?->state : \App\Models\Company::whereKey($employee->company_id)->value('state');
+        // Madhya Pradesh: on earned Basic + HRA + Conveyance (no bonus), as on the MP sheets.
+        $ptBase = \App\Support\ProfessionalTax::isMadhyaPradesh($state) ? $earnedGross : ($register ? $wages : $gross);
+        $pt = $register || $organisationSize > 20 ? \App\Support\ProfessionalTax::for($state, $ptBase, $month) : 0;
         if ($pt > 0) {
             $deductions[] = $this->line('pt', 'PROF TAX', $pt);
         }
