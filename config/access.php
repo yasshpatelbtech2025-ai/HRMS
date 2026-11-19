@@ -28,7 +28,7 @@ return [
 
     // Tabs users don't get unless the director gives them access (the others default to read & write).
     'restricted' => [
-        'firm.index', 'company.id-card-formats', 'company.devices', 'finance.index',
+        'firm.index', 'firm.documents', 'company.id-card-formats', 'company.devices', 'finance.index',
         // The salary bank file is what actually sends the money.
         'finance.bank',
         'configs.recently-deleted', 'configs.activity-log', 'configs.menu',

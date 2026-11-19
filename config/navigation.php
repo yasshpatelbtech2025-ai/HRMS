@@ -25,6 +25,7 @@ return [
     // The firm's own details and office (admins; users only if the director allows).
     'firm' => [
         '' => 'Firm details',
+        'documents' => 'Firm documents',
         'office-attendance' => 'Office attendance',
     ],
 

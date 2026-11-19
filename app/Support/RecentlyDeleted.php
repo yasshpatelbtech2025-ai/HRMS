@@ -8,6 +8,7 @@ use App\Models\ComplianceRegisterEntry;
 use App\Models\ComplianceTask;
 use App\Models\Concerns\Trashable;
 use App\Models\DocumentFile;
+use App\Models\FirmDocument;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\FinanceInvoice;
@@ -47,6 +48,7 @@ class RecentlyDeleted
         'salary-adjustment' => [SalaryAdjustment::class, 'Salary adjustment'],
         'payroll-rule' => [PayrollRule::class, 'Payroll rule'],
         'document-file' => [DocumentFile::class, 'Document'],
+        'firm-document' => [FirmDocument::class, 'Firm document'],
         'medical-examination' => [MedicalExamination::class, 'Medical examination'],
         'register-entry' => [ComplianceRegisterEntry::class, 'Register row'],
         'compliance-task' => [ComplianceTask::class, 'Compliance task'],

@@ -99,6 +99,14 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::put('/', 'update')->name('firm.update');
         Route::post('test-mail', 'testMail')->name('firm.test-mail');
     });
+    // Firm › Firm documents: the firm's certificates and registrations, kept private.
+    Route::controller(\App\Http\Controllers\FirmDocumentController::class)->prefix('firm/documents')->group(function () {
+        Route::get('/', 'index')->name('firm.documents');
+        Route::post('/', 'store')->name('firm.documents.store');
+        Route::get('{document}', 'file')->name('firm.documents.file');
+        Route::put('{document}', 'update')->name('firm.documents.update');
+        Route::delete('{document}', 'destroy')->name('firm.documents.destroy');
+    });
     // The logo, stamp and signature: shown on ID cards and letters to everyone who prints them.
     Route::get('firm-image/{image}', [FirmController::class, 'image'])->name('firm-image');
     // Old addresses.
