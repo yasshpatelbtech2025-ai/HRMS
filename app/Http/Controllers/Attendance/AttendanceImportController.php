@@ -44,16 +44,19 @@ class AttendanceImportController extends Controller
     {
         $month = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m', (string) $request->query('month')), null, false) ?? CarbonImmutable::today()->startOfMonth();
         $company = $request->filled('company') ? Company::where('uuid', (string) $request->query('company'))->first() : null; // only the user's companies
+        // The pay cycle picked in the import window, else the company's for the month: the calendar month, or e.g. 26th–25th ending in the month.
+        $cycle = $request->integer('cycle');
+        [$cycleFrom, $cycleTo] = $cycle >= 1 && $cycle <= \App\Support\PayCycle::LAST_START
+            ? \App\Support\PayCycle::rangeFor($cycle, $month)
+            : \App\Support\PayCycle::range($company?->id, $month);
         $employees = $company
             ? Employee::where('company_id', $company->id)->with('position')
-                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', \App\Support\PayCycle::range($company->id, $month)[1]))
-                ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', \App\Support\PayCycle::range($company->id, $month)[0]))
+                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $cycleTo))
+                ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', $cycleFrom))
                 ->orderBy('employee_code')->get()
                 ->map(fn (Employee $e) => [$e->full_name, $e->position?->name, $e->employee_code, $e->date_of_joining, []])
             : collect([['Employee name', 'Operator', 'EMP0001', null, ['P', 'P', 'WO', 'EL', 'CO']]]);
 
-        // The company's pay cycle: the calendar month, or 26th–25th / 21st–20th ending in the month.
-        [$cycleFrom, $cycleTo] = \App\Support\PayCycle::range($company?->id, $month);
         $dates = collect(range(0, (int) round($cycleFrom->diffInDays($cycleTo))))->map(fn ($day) => $cycleFrom->addDays($day));
         $first = 6; // dates from column G
         $column = fn (int $i) => CellHelper::getColumnLettersFromColumnIndex($i);
@@ -134,14 +137,18 @@ class AttendanceImportController extends Controller
             'file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:10240'],
             // For a sheet with day numbers 1–31 that does not say its month (TOESL's register with a blank wages period).
             'month' => ['nullable', 'date_format:Y-m'],
-        ], ['file.mimes' => __('The file must be an .xlsx or .csv file. Save .xls files as .xlsx first.')]);
+            // The pay cycle of the sheet; the months imported, and those after them, keep it for the salary and the rest.
+            'cycle_start_day' => ['nullable', 'integer', 'between:1,'.\App\Support\PayCycle::LAST_START],
+        ], ['file.mimes' => __('The file must be an .xlsx or .csv file. Save .xls files as .xlsx first.')], ['cycle_start_day' => 'pay cycle']);
 
         $company = Company::findOrFail($request->integer('company_id'));
+        // Not sent: the company's cycle as it is now.
+        $cycle = $request->filled('cycle_start_day') ? $request->integer('cycle_start_day') : \App\Support\PayCycle::startDay($company->id);
         $file = $request->file('file');
         ['sheets' => $sheets, 'errors' => $errors] = AttendanceSheet::read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx',
             $request->filled('month') ? CarbonImmutable::createFromFormat('!Y-m', $request->input('month')) : null,
-            // The company's pay cycle (Configs › Payroll): sheets of 26th–25th or 21st–20th.
-            \App\Support\PayCycle::startDay($company->id));
+            // The pay cycle picked: sheets of e.g. 26th–25th or 23rd–22nd.
+            $cycle);
 
         if ($sheets === [] && $errors === []) {
             return back()->withErrors(['file' => __('The file has no attendance. Each month\'s sheet needs a heading row with "EMP Code" (or "Name") and a column for each date, then a "Day" row per employee.')]);
@@ -206,9 +213,31 @@ class AttendanceImportController extends Controller
         }
         $sheets = array_values(array_filter($sheets, fn ($sheet) => $sheet['employees'] !== []));
 
+        // The salary month of each sheet: the month its cycle ends in.
+        $salaryMonths = collect($sheets)->map(fn ($sheet) => \App\Support\PayCycle::monthFor($cycle, CarbonImmutable::parse(max($sheet['dates']))))
+            ->unique(fn (CarbonImmutable $m) => $m->format('Y-m'))->sortBy(fn (CarbonImmutable $m) => $m->format('Y-m'))->values();
+
+        // A change of cycle from the month before (when its salary was made) leaves days out of both months, or puts them in both.
+        $notes = [];
+        $first = $salaryMonths->first();
+        $before = \App\Support\PayCycle::range($company->id, $first->subMonthNoOverflow())[1];
+        $from = \App\Support\PayCycle::rangeFor($cycle, $first)[0];
+        if (! \App\Models\Payslip::where('company_id', $company->id)->whereDate('month', $first->subMonthNoOverflow()->toDateString())->exists()) {
+            // Nothing paid for the month before: nothing to warn about.
+        } elseif ($from->gt($before->addDay())) {
+            $notes[] = __('The cycle changed: :from – :to falls in neither :before nor :month.', ['from' => $before->addDay()->format('d M'), 'to' => $from->subDay()->format('d M Y'), 'before' => $first->subMonthNoOverflow()->format('F'), 'month' => $first->format('F')]);
+        } elseif ($from->lte($before)) {
+            $notes[] = __('The cycle changed: :from – :to is in both :before and :month; check it is not paid twice.', ['from' => $from->format('d M'), 'to' => $before->format('d M Y'), 'before' => $first->subMonthNoOverflow()->format('F'), 'month' => $first->format('F')]);
+        }
+
         $people = [];
         $days = 0;
-        DB::transaction(function () use ($sheets, $company, $file, &$people, &$days) {
+        DB::transaction(function () use ($sheets, $company, $file, $cycle, $salaryMonths, $request, &$people, &$days) {
+            // The months imported run on the cycle picked, and so do the months after them until another is picked.
+            foreach ($salaryMonths as $salaryMonth) {
+                \App\Support\PayCycle::choose($company->id, $salaryMonth, $cycle, $request->user()?->id);
+            }
+
             foreach ($sheets as $sheet) {
                 [$first, $last] = [min($sheet['dates']), max($sheet['dates'])];
 
@@ -232,16 +261,17 @@ class AttendanceImportController extends Controller
             }
         });
 
-        // The salary month of each sheet: the month its cycle ends in.
-        $months = collect($sheets)->map(fn ($sheet) => \App\Support\PayCycle::monthOf($company->id, CarbonImmutable::parse(max($sheet['dates'])))->format('F Y'))->unique()->implode(', ');
-        Activity::record('bulk', description: __('Imported the attendance of :count employee(s) of :company for :months from :file', ['count' => count($people), 'company' => $company->establishment_name, 'months' => $months, 'file' => $file->getClientOriginalName()]), companyId: $company->id);
+        $months = $salaryMonths->map->format('F Y')->implode(', ');
+        $cycleName = \App\Support\PayCycle::options()[$cycle];
+        Activity::record('bulk', description: __('Imported the attendance of :count employee(s) of :company for :months (pay cycle :cycle) from :file', ['count' => count($people), 'company' => $company->establishment_name, 'months' => $months, 'cycle' => $cycleName, 'file' => $file->getClientOriginalName()]), companyId: $company->id);
 
         // Show the latest month imported.
-        $latest = \App\Support\PayCycle::monthOf($company->id, CarbonImmutable::parse(max(array_merge(...array_column($sheets, 'dates')))));
+        $latest = $salaryMonths->last();
 
         return redirect()->route('attendance.index', ['company' => $company->uuid, 'year' => $latest->year, 'month' => $latest->month])
             ->with('import_skipped', array_values($skipped))
-            ->with('status', trans_choice('{1} Attendance imported for 1 employee (:days days) for :months.|[2,*] Attendance imported for :count employees (:days days) for :months.', count($people), ['count' => count($people), 'days' => $days, 'months' => $months]));
+            ->with('status', trim(trans_choice('{1} Attendance imported for 1 employee (:days days) for :months.|[2,*] Attendance imported for :count employees (:days days) for :months.', count($people), ['count' => count($people), 'days' => $days, 'months' => $months])
+                .($cycle > 1 ? ' '.__('Pay cycle: :cycle.', ['cycle' => $cycleName]) : '').' '.implode(' ', $notes)));
     }
 
     /**

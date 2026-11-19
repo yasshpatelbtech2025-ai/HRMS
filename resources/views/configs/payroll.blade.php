@@ -17,7 +17,6 @@
             'pf_effect_on' => ['Employee PF Deduction Effect On ?', config('attendance.effect_on')],
             'esi_effect_on' => ['Employee ESI Deduction Effect On ?', ['gross' => 'On Gross Salary', 'basic' => 'On Basic Salary']],
             'holiday_work_pay' => ['Public Holiday Worked Paid As ?', \App\Http\Controllers\PayrollSettingController::HOLIDAY_WORK_PAY],
-            'cycle_start_day' => ['Attendance & Pay Cycle ?', \App\Support\PayCycle::options()],
             'ot_effect_on' => ['Overtime Calculated On ?', ['basic' => 'Per day basic', 'gross' => 'Per day gross']],
             'ph_effect_on' => ['PH Present Wages Calculated On ?', ['basic' => 'Per day basic', 'gross' => 'Per day gross']],
         ];
@@ -160,9 +159,6 @@
                             @endif
                             @if (in_array($field, ['ot_effect_on', 'ph_effect_on'], true))
                                 <p class="mt-1 text-xs text-gray-500">{{ __('For employees without a shift of their own; a shift\'s overtime settings still apply to those on it.') }}</p>
-                            @endif
-                            @if ($field === 'cycle_start_day')
-                                <p class="mt-1 text-xs text-gray-500">{{ __('Pick the day the cycle starts, from the 1st to the 28th; it ends the day before.') }} {{ __('The days a month\'s attendance and salary cover. A cycle belongs to the month it ends in: October on 26th to 25th is 26 Sep – 25 Oct, on 21st to 20th it is 21 Sep – 20 Oct. Statutory registers stay on the calendar month.') }}</p>
                             @endif
                             <x-input-error class="mt-1" :messages="$errors->get($field)" />
                         </div>

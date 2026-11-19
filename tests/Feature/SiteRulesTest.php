@@ -79,7 +79,6 @@ class SiteRulesTest extends TestCase
         $laxmi = Company::factory()->create(['establishment_name' => 'Laxmi Organic Industries Ltd']);
         PayrollSetting::create(['company_id' => $laxmi->id, 'cycle_start_day' => 23, 'salary_basis' => 'monthly']);
         Employee::factory()->create(['company_id' => $laxmi->id, 'employee_code' => 'SS1614', 'date_of_joining' => '2026-01-01']);
-        $this->get(route('configs.payroll', ['company' => $laxmi->uuid]))->assertSee('23rd to 22nd');
 
         // 23/09/2026, 24/09/2027, 25/09/2028…: Excel ran the year on with the day.
         $headings = collect(range(0, 29))->map(fn ($i) => CarbonImmutable::parse('2026-09-23')->addDays($i)->addYears($i)->format('d/m/Y'))->all();
@@ -93,7 +92,7 @@ class SiteRulesTest extends TestCase
         $writer->close();
 
         $this->post(route('attendance.import'), ['company_id' => $laxmi->id, 'file' => new UploadedFile($path, 'laxmi.xlsx', null, null, true)])
-            ->assertSessionHas('status', 'Attendance imported for 1 employee (30 days) for October 2026.');
+            ->assertSessionHas('status', 'Attendance imported for 1 employee (30 days) for October 2026. Pay cycle: 23rd to 22nd.');
         $this->assertSame(['2026-09-23', '2026-10-22'], [substr(AttendanceDay::min('work_date'), 0, 10), substr(AttendanceDay::max('work_date'), 0, 10)]);
         $this->assertSame('WO', AttendanceDay::whereDate('work_date', '2026-09-27')->value('code'));
     }

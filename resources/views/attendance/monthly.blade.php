@@ -11,6 +11,22 @@
     <x-bulk-upload name="import-attendance" :title="__('Import Attendance (Excel)')" :action="route('attendance.import')" :template="route('attendance.import.template', array_filter(['company' => $company?->uuid, 'month' => $month->format('Y-m')]))" :companies="$companies"
                    :selected="$company?->id"
                    :hint="__('The Form 16 attendance sheet, one sheet per month: a Day row per employee (P, H, EL, SL, PL, WO, PH, 2PH, A), then PH(P) and OT rows. TOESL\'s Attendance Register also works: two rows per worker, the day codes and under them the OT hours. The template lists the employees of the company and month shown. Importing a month again replaces it.')">
+        @php $cycleDays = \App\Support\PayCycle::startDays($companies->pluck('id'), $month); @endphp
+        {{-- The pay cycle of the sheet: it is kept for the month imported and the months after it (salary, reports, wage sheet). --}}
+        <div x-data="{ cycles: @js($cycleDays), cycle: {{ (int) old('cycle_start_day', $company ? ($cycleDays[$company->id] ?? 1) : 1) }},
+                       link() { const a = this.$el.closest('form').querySelector('a[href*=&quot;import/template&quot;]'); if (! a) return; const u = new URL(a.href); u.searchParams.set('cycle', this.cycle); a.href = u.toString(); } }"
+             x-init="const co = document.getElementById('import-attendance_company');
+                     if (co) co.addEventListener('change', () => { cycle = cycles[co.value] ?? 1 });
+                     $watch('cycle', () => link()); link()">
+            <x-form-row :label="__('Pay Cycle')" for="import-attendance_cycle" required :messages="$errors->get('cycle_start_day')">
+                <select id="import-attendance_cycle" name="cycle_start_day" x-model.number="cycle" required class="rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
+                    @foreach (\App\Support\PayCycle::options() as $day => $label)
+                        <option value="{{ $day }}">{{ __($label) }}</option>
+                    @endforeach
+                </select>
+                <p class="mt-1 text-xs text-gray-500">{{ __('The days the sheet covers: pick the day the cycle starts (1st to 28th); it ends the day before. A cycle belongs to the month it ends in: October on 23rd to 22nd is 23 Sep – 22 Oct. The month imported, and the months after it until you pick another, use this cycle for attendance, salary, wage sheet and payslips.') }}</p>
+            </x-form-row>
+        </div>
         <x-form-row :label="__('Month')" for="import-attendance_month" :messages="$errors->get('month')">
             <input type="month" id="import-attendance_month" name="month" value="{{ old('month', $month->format('Y-m')) }}" class="rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
             <p class="mt-1 text-xs text-gray-500">{{ __('Used only when the sheet does not say its month (e.g. TOESL\'s register with "Wages period from" left blank). A month written on the sheet always wins.') }}</p>
