@@ -20,6 +20,7 @@
             'ot_effect_on' => ['Overtime Calculated On ?', ['basic' => 'Per day basic', 'gross' => 'Per day gross']],
             'ph_effect_on' => ['PH Present Wages Calculated On ?', ['basic' => 'Per day basic', 'gross' => 'Per day gross']],
             'round_earnings' => ['Round Each Earning To The Rupee ?', $yesNo],
+            'round_ot_rate' => ['Round The OT / PH Hourly Rate To The Rupee ?', $yesNo],
         ];
     @endphp
 
@@ -157,6 +158,9 @@
                             @endif
                             @if ($field === 'holiday_work_pay')
                                 <p class="mt-1 text-xs text-gray-500">{{ __('Present + 8 hrs OT: the day\'s wage and PH present wages of 2 × basic per day. Two presents: the day counts twice, so two days\' gross (PF and ESI on it). A half day worked on a holiday is one present and 4 hrs OT, or one and a half presents. Either way a holiday not worked is one paid day.') }}</p>
+                            @endif
+                            @if ($field === 'round_ot_rate')
+                                <p class="mt-1 text-xs text-gray-500">{{ __('For daily-rate staff: the overtime rate (per day ÷ 8 × 2) and the PH present rate are rounded to the rupee, then multiplied by the hours (as the Grasim sheet does).') }}</p>
                             @endif
                             @if ($field === 'round_earnings')
                                 <p class="mt-1 text-xs text-gray-500">{{ __('Basic, HRA, conveyance and bonus are each rounded to the rupee (as the RPSPL, PepsiCo and PI sheets do); overtime stays exact.') }}</p>

@@ -252,14 +252,18 @@ class PayrollCalculator
         if ($daily) {
             // As on the daily sheets: a holiday worked is 2 × basic per day (½ for a half day), and
             // overtime is basic per day ÷ daily hours × 2, with or without a shift.
+            // Configs › Payroll › Round the OT / PH hourly rate (Grasim: =ROUND(per day ÷ 8 × 2, 0) × hours).
+            $roundedRate = fn (string $on, string $rate) => round($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
             if ($holidayDaysWorked > 0 && ! $twoPresents) {
-                $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayDaysWorked} days)",
-                    $holidayDaysWorked * $basis($shift->ph_ot_effect_on ?? $setting->ph_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
+                $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayDaysWorked} days)", $setting->round_ot_rate
+                    ? $holidayDaysWorked * (float) ($employee->daily_hour ?: 8) * $roundedRate($shift->ph_ot_effect_on ?? $setting->ph_effect_on ?? 'basic', $shift->ph_ot_rate ?? 'double')
+                    : $holidayDaysWorked * $basis($shift->ph_ot_effect_on ?? $setting->ph_effect_on ?? 'basic') * $multiplier($shift->ph_ot_rate ?? 'double'));
             }
             $otHours = round($otHours - $holidayOtHours, 2);
             if ($otHours > 0) {
-                $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)",
-                    $otHours * $this->hourlyRate($employee, $basis($shift->ot_effect_on ?? $setting->ot_effect_on ?? 'basic'), self::WORKING_DAYS) * $multiplier($shift->ot_rate ?? 'double'));
+                $earnings[] = $this->line('overtime', "OVERTIME ({$otHours} hrs)", $setting->round_ot_rate
+                    ? $otHours * $roundedRate($shift->ot_effect_on ?? $setting->ot_effect_on ?? 'basic', $shift->ot_rate ?? 'double')
+                    : $otHours * $this->hourlyRate($employee, $basis($shift->ot_effect_on ?? $setting->ot_effect_on ?? 'basic'), self::WORKING_DAYS) * $multiplier($shift->ot_rate ?? 'double'));
             }
         } elseif ($otHours > 0) {
             $regular = $otHours - $holidayOtHours;

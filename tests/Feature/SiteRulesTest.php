@@ -72,6 +72,44 @@ class SiteRulesTest extends TestCase
         $this->assertEquals(2000, round($line($make('Gujarat', ['ot_effect_on' => 'gross', 'ph_effect_on' => 'basic']), 'earnings', 'overtime')));
     }
 
+    public function test_grasim_rounds_the_ot_and_ph_rates_as_the_sheet_does(): void
+    {
+        // Jay Prakash Bharati (SS1685), Grasim Oct 26: OT 128 hrs at =ROUND(1331.81 ÷ 8 × 2, 0) = 333,
+        // PH present 16 hrs (two holidays) at =ROUND(732.12 ÷ 8 × 2, 0) = 183.
+        Carbon::setTestNow('2026-11-19 12:00:00');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create(['establishment_name' => 'Grasim - WWS', 'state' => 'Gujarat']);
+        $setting = PayrollSetting::create(['company_id' => $company->id, 'calculation_method' => 'standard', 'salary_basis' => 'daily',
+            'holiday_work_pay' => 'ot', 'ot_effect_on' => 'gross', 'ph_effect_on' => 'basic']);
+        $e = Employee::factory()->create(['company_id' => $company->id, 'date_of_joining' => '2026-07-01', 'pay_frequency' => 'daily', 'shift_id' => null]);
+        foreach (['basic' => 732.12, 'hra' => 439.27, 'conveyance' => 160.42] as $element => $daily) {
+            $e->salaryElements()->create(['element' => $element, 'daily' => $daily]);
+        }
+        $worked = 0;
+        for ($day = CarbonImmutable::parse('2026-10-01'); $day->month === 10; $day = $day->addDay()) {
+            $code = $day->isSunday() ? 'WO' : 'P';
+            $ot = $code === 'P' && $worked++ < 16 ? 8 : 0; // 128 hrs
+            AttendanceDay::create(['company_id' => $company->id, 'employee_id' => $e->id, 'work_date' => $day->toDateString(), 'code' => $code,
+                'holiday_worked' => in_array($day->day, [2, 20], true), 'ot_hours' => in_array($day->day, [2, 20], true) ? 0 : $ot]);
+        }
+        $generate = function () use ($company) {
+            Payslip::query()->delete();
+            $this->post(route('payroll.generate'), ['company_id' => $company->id, 'salary_month' => '2026-10'])->assertSessionHasNoErrors();
+
+            return Payslip::sole();
+        };
+        $line = fn (Payslip $p, string $key) => collect($p->earnings)->firstWhere('key', $key)['amount'] ?? null;
+
+        $p = $generate();
+        $hours = $p->attendance['ot_hours'];
+        $this->assertEquals(round($hours * 1331.81 / 4, 2), $line($p, 'overtime'), 'not rounded unless the company says');
+
+        $setting->update(['round_ot_rate' => true]);
+        $p = $generate();
+        $this->assertEquals($hours * 333, $line($p, 'overtime'));
+        $this->assertEquals(2928, $line($p, 'ph_wages'), '2 days × 8 hrs × 183');
+    }
+
     public function test_rpspl_october_matches_the_wage_sheet(): void
     {
         // Rajesh Malviya (SS1770), RPSPL Oct 26: 25 present (2 Oct, a holiday, worked), 1 EL, 8 hrs OT;
