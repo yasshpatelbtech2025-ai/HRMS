@@ -448,6 +448,10 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::put('{payment}/cancel', 'cancel')->whereUuid('payment')->name('finance.bank.cancel');
     });
 
+    // Money › PF: the PF sheet and ECR file of a company for a month.
+    Route::get('pf', [\App\Http\Controllers\PfController::class, 'index'])->name('pf.index');
+    Route::get('pf/{company}/download/{format}', [\App\Http\Controllers\PfController::class, 'download'])->whereIn('format', ['xlsx', 'pdf', 'ecr'])->name('pf.download');
+
     // Finance › Invoice: one invoice for every company (App\Services\Finance\MasterInvoice).
     // Finance › Invoice › Import Invoices: many invoices from one Excel sheet.
     Route::get('finance/import/template', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'template'])->name('finance.import.template');

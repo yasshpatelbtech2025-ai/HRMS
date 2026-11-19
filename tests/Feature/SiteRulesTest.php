@@ -38,6 +38,14 @@ class SiteRulesTest extends TestCase
         ]);
         $this->assertEquals(0, ProfessionalTax::for('Rajasthan', 50000, $oct));
         $this->assertEquals([200, 0], [ProfessionalTax::for('Gujarat', 12000, $oct), ProfessionalTax::for('Gujarat', 11999, $oct)]);
+        // Maharashtra: by gender; ₹300 in February.
+        $feb = CarbonImmutable::parse('2027-02-01');
+        $this->assertEquals([0, 175, 175, 200, 300, 0, 200, 300], [
+            ProfessionalTax::for('Maharashtra', 7500, $oct, 'male'), ProfessionalTax::for('Maharashtra', 7501, $oct, 'male'),
+            ProfessionalTax::for('Maharashtra', 10000, $oct), ProfessionalTax::for('Maharashtra', 10001, $oct, 'male'),
+            ProfessionalTax::for('Maharashtra', 10001, $feb, 'male'), ProfessionalTax::for('Maharashtra', 25000, $oct, 'female'),
+            ProfessionalTax::for('Maharashtra', 25001, $oct, 'female'), ProfessionalTax::for('Maharashtra', 25001, $feb, 'female'),
+        ]);
     }
 
     public function test_salary_uses_the_state_pt_and_the_overtime_basis(): void

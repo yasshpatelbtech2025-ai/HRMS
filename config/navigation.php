@@ -73,6 +73,11 @@ return [
         'bonus' => 'Bonus',
     ],
 
+    // Money › PF: the month's PF sheet and ECR file.
+    'pf' => [
+        '' => 'PF',
+    ],
+
     'finance' => [
         '' => 'Invoice',
         'bank' => 'Bank Transfer',

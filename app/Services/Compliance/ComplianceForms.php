@@ -325,7 +325,7 @@ class ComplianceForms
      * (0.5% of EPF wages, at least ₹500), AC 10 (EPS) and AC 21 EDLI (0.5% of
      * EDLI wages).
      */
-    private function providentFund(Company $company, CarbonImmutable $month): array
+    public function providentFund(Company $company, CarbonImmutable $month): array
     {
         $onGross = PayrollSetting::where('company_id', $company->id)->value('pf_effect_on') === 'gross';
         $payslips = Payslip::where('company_id', $company->id)->whereDate('month', $month)->with('employee')->get()
