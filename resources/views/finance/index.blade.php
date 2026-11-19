@@ -16,11 +16,20 @@
             <p class="text-sm text-gray-500">{{ __('One invoice for every company: pick the company, choose each charge from the standard descriptions, add the tax, then print it (on the letterhead or not) or download it as Excel.') }}</p>
         </div>
         @if ($canWrite)
+            <div class="flex flex-wrap gap-2">
+            <button type="button" x-data x-on:click="$dispatch('open-modal', 'import-invoices')" class="inline-flex h-9 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink shadow-hairline hover:bg-sunken">{{ __('Import Invoices') }}</button>
             <a href="{{ route('finance.create') }}" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-white shadow-hairline hover:bg-primary-hover">
                 <x-icon name="plus" class="size-4" />{{ __('New invoice') }}
             </a>
+            </div>
         @endif
     </div>
+
+    <x-import-errors />
+    @if ($canWrite)
+        <x-bulk-upload name="import-invoices" :title="__('Import Invoices (Excel)')" :action="route('finance.import')" :template="route('finance.import.template')"
+                       :hint="__('A row per charge. A row with a Company (as in the HRMS) or a Customer Name starts a new invoice; the rows under it with those left empty are more charges on it. The company fills the customer, GST, state, PO and tax as on New invoice, and what you type wins. Leave Invoice No empty to number them in order. Tax: IGST, CGST+SGST, SEZ or None. Line Type: Charge (service charge applies) or Other. Give the Amount, or the Qty and Rate. Nothing is saved unless every row is right.')" />
+    @endif
 
     <section class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
         <form method="GET" action="{{ route('finance.index') }}" class="flex flex-wrap items-end gap-3 border-b border-gray-200 px-4 py-3">

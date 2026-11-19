@@ -449,6 +449,9 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     });
 
     // Finance › Invoice: one invoice for every company (App\Services\Finance\MasterInvoice).
+    // Finance › Invoice › Import Invoices: many invoices from one Excel sheet.
+    Route::get('finance/import/template', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'template'])->name('finance.import.template');
+    Route::post('finance/import', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'store'])->name('finance.import');
     Route::controller(FinanceInvoiceController::class)->prefix('finance')->group(function () {
         Route::get('/', 'index')->name('finance.index');
         Route::get('new', 'create')->name('finance.create');
