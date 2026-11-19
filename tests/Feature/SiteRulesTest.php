@@ -72,6 +72,36 @@ class SiteRulesTest extends TestCase
         $this->assertEquals(2000, round($line($make('Gujarat', ['ot_effect_on' => 'gross', 'ph_effect_on' => 'basic']), 'earnings', 'overtime')));
     }
 
+    public function test_rpspl_october_matches_the_wage_sheet(): void
+    {
+        // Rajesh Malviya (SS1770), RPSPL Oct 26: 25 present (2 Oct, a holiday, worked), 1 EL, 8 hrs OT;
+        // the holiday worked is one more payable day (27), each earning rounded to the rupee.
+        Carbon::setTestNow('2026-11-19 12:00:00');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create(['establishment_name' => 'RPSPL - WWSS', 'state' => 'Madhya Pradesh']);
+        PayrollSetting::create(['company_id' => $company->id, 'calculation_method' => 'standard', 'salary_basis' => 'daily',
+            'holiday_work_pay' => 'double', 'round_earnings' => true, 'esi_effect_on' => 'gross']);
+        $e = Employee::factory()->create(['company_id' => $company->id, 'date_of_joining' => '2026-07-01', 'pay_frequency' => 'daily', 'shift_id' => null, 'daily_hour' => 8]);
+        foreach (['basic' => 601.69, 'hra' => 246.65, 'bonus_amount' => 50.12] as $element => $daily) {
+            $e->salaryElements()->create(['element' => $element, 'daily' => $daily]);
+        }
+        $present = 0;
+        for ($day = CarbonImmutable::parse('2026-10-01'); $day->month === 10; $day = $day->addDay()) {
+            $code = match (true) { $day->isSunday() => 'WO', $present < 25 => 'P', $present === 25 => 'EL', default => 'A' };
+            $present += $code === 'WO' ? 0 : 1;
+            AttendanceDay::create(['company_id' => $company->id, 'employee_id' => $e->id, 'work_date' => $day->toDateString(), 'code' => $code,
+                'holiday_worked' => $day->day === 2, 'ot_hours' => $day->day === 5 ? 8 : 0]);
+        }
+        $this->post(route('payroll.generate'), ['company_id' => $company->id, 'salary_month' => '2026-10'])->assertSessionHasNoErrors();
+        $p = Payslip::sole();
+        $line = fn (string $list, string $key) => collect($p->{$list})->firstWhere('key', $key)['amount'] ?? null;
+
+        $this->assertEquals(27, $p->attendance['paid_days']);
+        $this->assertEquals([16246, 6660, 1353, 1203.38, null], [$line('earnings', 'basic'), $line('earnings', 'hra'), $line('earnings', 'bonus_amount'), $line('earnings', 'overtime'), $line('earnings', 'ph_wages')]);
+        $this->assertEquals([1950, 131, 125], [$line('deductions', 'pf'), $line('deductions', 'esi'), $line('deductions', 'pt')]);
+        $this->assertEquals(23256.38, (float) $p->net_pay, '23,257.38 on the sheet, less its PF adjustment of -1');
+    }
+
     public function test_laxmis_sheet_with_dragged_dates_imports_on_the_23_to_22_cycle(): void
     {
         Carbon::setTestNow('2026-11-18 12:00:00');

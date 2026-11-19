@@ -214,6 +214,10 @@ class PayrollCalculator
                     $factor === null => $amount * $paidDays, // daily rate per element
                     default => $amount * $factor,
                 };
+                // Configs › Payroll › Round each earning: =ROUND(rate × payable days, 0) on the RPSPL / PepsiCo / PI sheets.
+                if ($setting->round_earnings) {
+                    $earned = round($earned);
+                }
                 $earnings[] = $this->line($element, config("employee.gross_elements.{$element}"), $earned);
                 $unrounded[] = $earned;
             }

@@ -59,6 +59,7 @@ class PayrollSettingController extends Controller
             'holiday_work_pay' => ['sometimes', 'required', Rule::in(array_keys(self::HOLIDAY_WORK_PAY))],
             'ot_effect_on' => ['sometimes', 'required', Rule::in(['basic', 'gross'])],
             'ph_effect_on' => ['sometimes', 'required', Rule::in(['basic', 'gross'])],
+            'round_earnings' => ['sometimes', 'required', 'boolean'],
         ], [], ['probation_period_months' => 'probation period', 'notice_period_days' => 'notice period']);
 
         $setting = PayrollSetting::updateOrCreate(['company_id' => $company->id], $data);

@@ -19,6 +19,7 @@
             'holiday_work_pay' => ['Public Holiday Worked Paid As ?', \App\Http\Controllers\PayrollSettingController::HOLIDAY_WORK_PAY],
             'ot_effect_on' => ['Overtime Calculated On ?', ['basic' => 'Per day basic', 'gross' => 'Per day gross']],
             'ph_effect_on' => ['PH Present Wages Calculated On ?', ['basic' => 'Per day basic', 'gross' => 'Per day gross']],
+            'round_earnings' => ['Round Each Earning To The Rupee ?', $yesNo],
         ];
     @endphp
 
@@ -156,6 +157,9 @@
                             @endif
                             @if ($field === 'holiday_work_pay')
                                 <p class="mt-1 text-xs text-gray-500">{{ __('Present + 8 hrs OT: the day\'s wage and PH present wages of 2 × basic per day. Two presents: the day counts twice, so two days\' gross (PF and ESI on it). A half day worked on a holiday is one present and 4 hrs OT, or one and a half presents. Either way a holiday not worked is one paid day.') }}</p>
+                            @endif
+                            @if ($field === 'round_earnings')
+                                <p class="mt-1 text-xs text-gray-500">{{ __('Basic, HRA, conveyance and bonus are each rounded to the rupee (as the RPSPL, PepsiCo and PI sheets do); overtime stays exact.') }}</p>
                             @endif
                             @if (in_array($field, ['ot_effect_on', 'ph_effect_on'], true))
                                 <p class="mt-1 text-xs text-gray-500">{{ __('For employees without a shift of their own; a shift\'s overtime settings still apply to those on it.') }}</p>
