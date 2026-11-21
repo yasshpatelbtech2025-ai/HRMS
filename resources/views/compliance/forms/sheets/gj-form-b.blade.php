@@ -12,13 +12,13 @@
     </table>
 @endif
 @include('compliance.forms.sheets._state-table', [
-    'groups' => [['', 7], ['Earnings', 10], ['Deductions', 8], ['', 1], ['Employer Share', 3], ['', 3]],
+    'groups' => [['', 7], ['Earnings', 11], ['Deductions', 8], ['', 1], ['Employer Share', 3], ['', 3]],
     'columns' => [
         ['Sr. No.', 'n'], ['Sr. No. in Employee Register', 'sr'], ['Name of workman', 'name'], ['Designation', 'designation'],
         ['Rate of Wage', 'rate_total', 'money'], ['No. of Days Worked', 'paid_days', 'num', true], ['Overtime hours worked', 'ot_hours', 'num', true],
         ['Basic', 'basic', 'money', true], ['Special Basic', null], ['DA', 'da', 'money', true], ['HRA', 'hra', 'money', true],
-        ['Special Allowance', 'special', 'money', true], ['Other Allowances', fn ($r) => $r['conveyance'] + $r['washing'] + $r['other_earnings'] + $r['ph_wages'], 'money', true],
-        ['Bonus @ 8.33%', 'bonus', 'money', true], ['Leave', 'leave_wages', 'money', true], ['Total', 'gross_without_ot', 'money', true], ['OT Amount', 'overtime', 'money', true],
+        ['Special Allowance', 'special', 'money', true], ['Other Allowances', fn ($r) => $r['conveyance'] + $r['washing'] + $r['other_earnings'], 'money', true],
+        ['Bonus @ 8.33%', 'bonus', 'money', true], ['Leave', 'leave_wages', 'money', true], ['PH Wages', 'ph_wages', 'money', true], ['Total', 'gross_without_ot', 'money', true], ['OT Amount', 'overtime', 'money', true],
         ['PF', 'pf', 'money', true], ['ESIC', 'esi', 'money', true], ['PT', 'pt', 'money', true], ['LWF', 'lwf', 'money', true], ['Income tax', 'tds', 'money', true],
         ['Advance Deduction', 'advance', 'money', true], ['Other Deductions', 'other_deductions', 'money', true], ['Total Deductions', 'total_deductions', 'money', true],
         ['Net Payment', 'net', 'money', true],

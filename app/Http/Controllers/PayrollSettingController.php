@@ -61,6 +61,7 @@ class PayrollSettingController extends Controller
             'ph_effect_on' => ['sometimes', 'required', Rule::in(['basic', 'gross'])],
             'round_earnings' => ['sometimes', 'required', 'boolean'],
             'round_ot_rate' => ['sometimes', 'required', 'boolean'],
+            'exact_ot' => ['sometimes', 'required', 'boolean'],
         ], [], ['probation_period_months' => 'probation period', 'notice_period_days' => 'notice period']);
 
         $setting = PayrollSetting::updateOrCreate(['company_id' => $company->id], $data);

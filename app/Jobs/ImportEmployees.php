@@ -96,6 +96,10 @@ class ImportEmployees implements ShouldQueue
     {
         $errors = [];
         $codes = [];
+        // Deleted employees keep their EMP code until restored or removed for good, so say so rather than "used for someone else".
+        $companyId = collect($rows)->first()['company_id'] ?? null;
+        $deleted = \App\Models\Employee::onlyTrashed()->withoutGlobalScopes()->whereNotNull('deleted_at')->where('company_id', $companyId)
+            ->whereIn('employee_code', collect($rows)->pluck('employee_code')->filter()->all())->get()->keyBy('employee_code');
 
         foreach ($rows as $number => $data) {
             $request = (new EmployeeRequest)->merge($data);
@@ -115,6 +119,10 @@ class ImportEmployees implements ShouldQueue
             ]);
             $validator = Validator::make($data, $rules, [], $request->attributes() + ['employee_code' => 'EMP code', 'separation_date' => 'DOL'])->after($request->after());
             $messages = $validator->errors()->all();
+            if ($gone = $deleted->get($data['employee_code'] ?? '')) {
+                $messages = array_values(array_diff($messages, $validator->errors()->get('employee_code')));
+                $messages[] = __('EMP code :code belongs to :name, who was deleted on :date and is in Settings › Recently deleted. An admin can restore them there, or remove them for good and then upload this file again.', ['code' => $gone->employee_code, 'name' => $gone->full_name, 'date' => $gone->deleted_at->format('d-m-Y')]);
+            }
 
             if (filled($data['employee_code']) && in_array($data['employee_code'], $codes, true)) {
                 $messages[] = __('The EMP code is used on an earlier row of this file.');

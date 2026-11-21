@@ -193,6 +193,24 @@ class WageRegisterTest extends TestCase
         $this->assertEquals(2000, $this->amount($result['earnings'], 'ph_wages'), '16 holiday hrs × ₹125');
     }
 
+    public function test_songwon_pays_overtime_at_the_exact_rate(): void
+    {
+        // Songwon sheet: OT rate = 13,351 ÷ 26 ÷ 8 × 2 = 128.375; 14 hrs = 1,797.25; ESIC 0.75% of basic + PH + OT, in paise.
+        $this->setting->update(['exact_ot' => true]);
+        $employee = $this->employee('Helper', 513.50, ['basic' => 13351]);
+        $employee->update(['shift_id' => null]);
+        $attendance = $this->attendance();
+        $attendance['days']['2026-09-16']['ot'] = 14.0;
+        $attendance['days']['2026-09-15']['ot'] = 3.0; // PH hours: 3 × 128.375 = 385.125, rounded once to 385.
+
+        $result = $this->calculate($employee->fresh(['shift', 'salaryElements', 'position']), $attendance);
+
+        $this->assertEquals(1797.25, $this->amount($result['earnings'], 'overtime'));
+        $this->assertEquals(385, $this->amount($result['earnings'], 'ph_wages'));
+        $basic = $this->amount($result['earnings'], 'basic');
+        $this->assertEqualsWithDelta(($basic + 385 + 1797.25) * 0.0075, $this->amount($result['deductions'], 'esi'), 0.01);
+    }
+
     public function test_esi_stops_above_21000_basic_and_bonus_falls_back_to_basic(): void
     {
         $employee = $this->employee('Manager', 0, ['basic' => 22000]);

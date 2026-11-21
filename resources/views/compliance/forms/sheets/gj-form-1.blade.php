@@ -19,7 +19,7 @@
         ['PAN / TAN of the Employer', $firm?->pan], ['Labour Identification Number (LIN)', $firm?->registration_no], ['Wage period', $month->format('F Y')]],
 ])
 @include('compliance.forms.sheets._state-table', [
-    'groups' => [['', 15], ['Earnings', 6], ['Deductions', 4], ['', 9]],
+    'groups' => [['', 15], ['Earnings', 9], ['Deductions', 4], ['', 9]],
     'columns' => [
         ['Sr. No. in Employee Register', 'sr'], ['Name of the employee', 'name'], ['Department', 'department'], ['Designation', 'designation'],
         ['Duration of Payment', 'rate_per'], ['Wage Period From', fn ($r) => $month->format('d-m-Y')], ['Wage Period To', fn ($r) => $month->endOfMonth()->format('d-m-Y')],
@@ -28,7 +28,8 @@
         ['Rate of wages - Other Allowances', fn ($r) => $r['rate_conveyance'] + $r['rate_special'] + $r['rate_washing'] + $r['rate_other'], 'money'],
         ['Overtime Rate', 'ot_rate', 'money'], ['Overtime Earnings', 'overtime', 'money', true],
         ['Basic + DA', 'basic_da', 'money', true], ['HRA', 'hra', 'money', true],
-        ['Reimbursement / Other Allowance', fn ($r) => $r['conveyance'] + $r['special'] + $r['washing'] + $r['leave_wages'] + $r['bonus'] + $r['ph_wages'] + $r['other_earnings'], 'money', true],
+        ['Reimbursement / Other Allowance', fn ($r) => $r['conveyance'] + $r['special'] + $r['washing'] + $r['other_earnings'], 'money', true],
+        ['Bonus', 'bonus', 'money', true], ['Leave Wages', 'leave_wages', 'money', true], ['PH Wages', 'ph_wages', 'money', true],
         ['Gross Salary', 'gross_without_ot', 'money', true], ['Total Earnings', 'gross', 'money', true], ['Salary For PF', 'pf_wages', 'money', true],
         ['PF', 'pf', 'money', true], ['P.Tax', 'pt', 'money', true], ['Other (ESIC, LWF, advance, others)', fn ($r) => $r['esi'] + $r['lwf'] + $r['tds'] + $r['advance'] + $r['other_deductions'], 'money', true],
         ['Total Deduction', 'total_deductions', 'money', true],

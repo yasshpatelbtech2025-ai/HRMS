@@ -271,13 +271,15 @@ class PayrollCalculator
             if ($register) {
                 // PH present hours are paid on a line of their own; rates and amounts are rounded to the rupee.
                 $whole = fn (float $amount) => round($amount);
-                $perHour = fn (string $on, string $rate) => $whole($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
+                // Exact OT (Songwon): the rate in paise, OT hours × rate as it is and PH rounded once.
+                $exact = (bool) $setting->exact_ot;
+                $perHour = fn (string $on, string $rate) => ($exact ? fn ($v) => $v : $whole)($this->hourlyRate($employee, $basis($on), self::WORKING_DAYS) * $multiplier($rate));
                 // Paid as two present days, the hours on a holiday are its work.
                 if ($holidayOtHours > 0 && ! $twoPresents) {
                     $earnings[] = $this->line('ph_wages', "PH PRESENT WAGES ({$holidayOtHours} hrs)", $whole($holidayOtHours * $perHour($shift->ph_ot_effect_on ?? $setting->ph_effect_on ?? 'basic', $shift->ph_ot_rate ?? 'double')));
                 }
                 if ($regular > 0) {
-                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", $whole($regular * $perHour($shift->ot_effect_on ?? $setting->ot_effect_on ?? 'basic', $shift->ot_rate ?? 'double')));
+                    $earnings[] = $this->line('overtime', "OVERTIME ({$regular} hrs)", ($exact ? fn ($v) => round($v, 2) : $whole)($regular * $perHour($shift->ot_effect_on ?? $setting->ot_effect_on ?? 'basic', $shift->ot_rate ?? 'double')));
                 }
                 $otHours = $regular;
             } else {
