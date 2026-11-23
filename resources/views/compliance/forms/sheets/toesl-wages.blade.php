@@ -9,7 +9,7 @@
     'pairs' => [
         ['Name of Establishment', $firmName], ['Name of owner', $owner],
         ['LIN', $firm?->registration_no], ['Wage Period', "From {$from} To {$to} (Monthly)"],
-        ['Name of Sub Contractor', ''], ['Total Month Days', $month->daysInMonth],
+        ['Name of Sub Contractor', ''], ['Total Month Days', isset($dates) ? $dates->count() : $month->daysInMonth],
         ['Site Name', $company->establishment_name], ['Overtime', 'Double Rate of wages'],
     ],
 ])

@@ -174,6 +174,20 @@ class ComplianceFormsTest extends TestCase
         }
     }
 
+    public function test_muster_rolls_follow_the_pay_cycle(): void
+    {
+        // A 23rd–22nd cycle (Laxmi): October is 23 Sep – 22 Oct, as on Attendance and the salary.
+        \App\Support\PayCycle::choose($this->company->id, CarbonImmutable::parse('2026-10-01'), 23);
+        foreach (['2026-09-23' => 'P', '2026-10-22' => 'P', '2026-10-25' => 'A'] as $date => $code) {
+            \App\Models\AttendanceDay::create(['company_id' => $this->company->id, 'employee_id' => $this->employee->id, 'work_date' => $date, 'code' => $code]);
+        }
+
+        foreach (['gj-form-d', 'gj-form-16', 'mp-form-v', 'lc-form-14'] as $form) {
+            $html = $this->form($form, ['month' => '2026-10'])->assertOk()->assertSee('October 2026 (23 Sep – 22 Oct 2026)')->getContent();
+            $this->assertSame(30, substr_count($html, '<th class="day">'), $form);
+            $this->assertMatchesRegularExpression('#<th class="day">23(<br>W)?</th>(?:(?!<th class="day">).)*<th class="day">24#s', $html, $form);
+        }
+    }
     public function test_factory_act_forms_show_print_and_download(): void
     {
         $this->employee->update(['id_card_assigned_on' => '2026-07-05', 'ip_number' => '3712345678']);

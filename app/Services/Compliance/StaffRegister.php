@@ -8,6 +8,7 @@ use App\Models\Payslip;
 use App\Models\SalarySheet;
 use App\Services\Attendance\MonthlyAttendance;
 use App\Services\Payroll\PayrollCalculator;
+use App\Support\PayCycle;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -29,21 +30,25 @@ class StaffRegister
      */
     public function for(Company $company, CarbonImmutable $month, bool $everyone = false): array
     {
+        // The registers follow the company's pay cycle, as attendance and the salary do: October on 23–22 is 23 Sep – 22 Oct.
+        [$first, $last] = PayCycle::range($company->id, $month);
         $employees = Employee::where('company_id', $company->id)
             ->with(['position', 'department', 'subDepartment', 'familyMembers', 'addresses', 'qualifications', 'salaryElements', 'shift'])
             ->when(! $everyone, fn ($q) => $q
-                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $month->endOfMonth()))
-                ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', $month)))
+                ->where(fn ($q) => $q->whereNull('date_of_joining')->orWhereDate('date_of_joining', '<=', $last))
+                ->where(fn ($q) => $q->whereNull('separation_date')->orWhereDate('separation_date', '>=', $first)))
             ->orderBy('employee_code')->get();
 
         $sheet = SalarySheet::where('company_id', $company->id)->whereDate('month', $month)->first();
         $payslips = $sheet ? $sheet->payslips()->get()->keyBy('employee_id') : collect();
-        // Statutory registers are kept by calendar month, whatever the company's pay cycle.
-        $grid = $this->attendance->forRange($employees, $month->startOfMonth(), $month->endOfMonth()->startOfDay());
+        $grid = $this->attendance->forRange($employees, $first, $last);
+        $dates = collect(range(0, (int) $first->diffInDays($last)))->map(fn (int $i) => $first->addDays($i));
 
-        $rows = $employees->values()->map(fn (Employee $e, int $i) => $this->row($e, $i + 1, $month, $payslips->get($e->id), $grid[$e->id] ?? null, $sheet));
+        $rows = $employees->values()->map(fn (Employee $e, int $i) => ['days_in_month' => $dates->count()]
+            + $this->row($e, $i + 1, $month, $payslips->get($e->id), $grid[$e->id] ?? null, $sheet));
 
-        return ['month' => $month, 'sheet' => $sheet, 'rows' => $rows, 'grid' => $grid];
+        return ['month' => $month, 'sheet' => $sheet, 'rows' => $rows, 'grid' => $grid, 'dates' => $dates, 'first' => $first, 'last' => $last,
+            'cycleLabel' => $first->day === 1 ? $month->format('F Y') : $month->format('F Y').' ('.$first->format('d M').' – '.$last->format('d M Y').')'];
     }
 
     /**
@@ -95,7 +100,6 @@ class StaffRegister
             'daily_hours' => (float) ($e->daily_hour ?: 8), 'weekly_hours' => (float) ($e->daily_hour ?: 8) * 6,
 
             // Attendance for the month (the payslip's when generated, else the attendance grid).
-            'days_in_month' => $month->daysInMonth,
             'present' => $present_days,
             'paid_days' => $a['paid_days'] ?? ($t ? $t['P'] + $t['HD'] / 2 + $t['LEAVE'] + $t['COFF'] + $t['PH'] + $t['WO'] : null),
             'week_offs' => $a['week_offs'] ?? ($t['WO'] ?? null),

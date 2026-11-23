@@ -9,6 +9,6 @@
         ['Name of the Establishment', $firmName], ['Name of the Employer', $company->establishment_name],
         ['Name of the Owner', $owner], ['PAN / TAN of the Employer', $firm?->pan],
         ['Labour Identification Number (LIN)', $firm?->registration_no],
-        ($showMonth ?? true) ? ['Wage period', $month->format('F Y')] : null,
+        ($showMonth ?? true) ? ['Wage period', ($cycleLabel ?? $month->format('F Y'))] : null,
     ])),
 ])

@@ -8,6 +8,6 @@
     'pairs' => array_values(array_filter([
         ['Name and address of contractor', $contractor], ['Name and address of establishment in/under which contract is carried on', $establishment],
         ['Nature and location of work', $location], ['Name and address of principal employer', $establishment],
-        ['Name of immediate employer', $firmName], ($showMonth ?? true) ? ['Month / Year', $month->format('F Y')] : null,
+        ['Name of immediate employer', $firmName], ($showMonth ?? true) ? ['Month / Year', ($cycleLabel ?? $month->format('F Y'))] : null,
     ])),
 ])

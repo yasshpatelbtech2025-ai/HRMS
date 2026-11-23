@@ -1,13 +1,13 @@
 {{-- TOESL: Attendance Register (TOESL Attendance.xlsx): two lines per employee, the day's attendance and its OT hours. --}}
 @php
-    $days = $month->daysInMonth;
+    $days = $dates->count();
     $num = fn ($v) => $v ? rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') : '';
 @endphp
 @include('compliance.forms.sheets._state-head', [
     'lines' => [['ATTENDANCE REGISTER', 'h1']],
     'pairs' => [
         ['Name of Establishment', $firmName], ['Site Name', $company->establishment_name],
-        ['LIN', $firm?->registration_no], ['Wages period', 'From '.$month->startOfMonth()->format('d-m-Y').' To '.$month->endOfMonth()->format('d-m-Y')],
+        ['LIN', $firm?->registration_no], ['Wages period', 'From '.$first->format('d-m-Y').' To '.$last->format('d-m-Y')],
         ['Name of Sub Contractor', ''], ['LIN (Sub Contractor)', ''],
     ],
 ])
@@ -15,7 +15,7 @@
 <table class="reg">
     <tr><th rowspan="2">Sr. No.</th><th rowspan="2">Sr. No in Emp. Reg.</th><th rowspan="2">Name</th><th rowspan="2">Employe ID No</th><th rowspan="2">Relay # or set work</th><th rowspan="2">Place of work</th>
         <th colspan="{{ $days }}">DATE</th><th rowspan="2">Total Payable days</th><th rowspan="2">Total OT Hours</th><th rowspan="2">Sign. of Reg. Keeper</th></tr>
-    <tr>@foreach (range(1, $days) as $day)<th class="day">{{ $day }}</th>@endforeach</tr>
+    <tr>@foreach ($dates as $date)<th class="day">{{ $date->format('j') }}</th>@endforeach</tr>
     @forelse ($rows as $r)
         <tr>
             <td rowspan="2">{{ $loop->iteration }}</td><td rowspan="2">{{ $r['sr'] }}</td><td rowspan="2">{{ $r['name'] }}</td><td rowspan="2">{{ $r['code'] }}</td>

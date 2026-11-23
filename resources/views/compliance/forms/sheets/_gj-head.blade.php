@@ -9,6 +9,6 @@
         ['Name of Establishment', $firmName], ['Name of Owner', $owner],
         ['Principal Employer Name', $company->establishment_name], ['Site Address', $address],
         ['Labour Identification Number (LIN)', $firm?->registration_no],
-        ($showPeriod ?? true) ? [$periodLabel ?? 'Month', $month->format('F Y')] : null,
+        ($showPeriod ?? true) ? [$periodLabel ?? 'Month', ($cycleLabel ?? $month->format('F Y'))] : null,
     ])),
 ])
