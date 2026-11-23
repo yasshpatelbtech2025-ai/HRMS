@@ -68,6 +68,20 @@ class RoleAccessTest extends TestCase
         $this->assertNotSoftDeleted($employee);
     }
 
+    public function test_users_can_delete_salary_adjustments_of_their_companies(): void
+    {
+        $adjust = fn (Company $c) => \App\Models\SalaryAdjustment::create(['company_id' => $c->id, 'title' => 'Other Deduction', 'amount' => 125, 'salary_month' => '2026-10-01', 'type' => 'deduction',
+            'employee_id' => Employee::factory()->create(['company_id' => $c->id])->id]);
+        $own = $adjust($this->mine);
+        $other = $adjust($this->theirs);
+        $this->actAsUser();
+
+        $this->get(route('payroll.adjustments'))->assertOk()->assertSee(route('payroll.adjustments.destroy', $own), false);
+        $this->delete(route('payroll.adjustments.destroy', $own))->assertRedirect()->assertSessionHas('status', 'Salary adjustment deleted.');
+        $this->assertSoftDeleted($own);
+        $this->delete(route('payroll.adjustments.destroy', $other))->assertNotFound();
+        $this->assertNotSoftDeleted($other);
+    }
     public function test_users_cannot_open_admin_only_pages_and_do_not_see_their_tabs(): void
     {
         $this->actAsUser();

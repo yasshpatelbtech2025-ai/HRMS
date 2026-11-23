@@ -20,6 +20,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnforceRoleAccess
 {
+    /**
+     * Deletes staff may make on pages they can change: their own data-entry slips, such as a
+     * wrong salary adjustment. Deleted rows go to Settings › Recently deleted, from where an admin can restore them.
+     */
+    public const STAFF_DELETES = ['payroll.adjustments.destroy'];
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
@@ -71,7 +77,7 @@ class EnforceRoleAccess
             }
         }
 
-        if ($request->isMethod('DELETE') || $request->input('action') === 'delete') {
+        if (($request->isMethod('DELETE') || $request->input('action') === 'delete') && ! in_array($route, self::STAFF_DELETES, true)) {
             if ($request->expectsJson()) {
                 abort(403, __('Only admins can delete.'));
             }
