@@ -12,7 +12,8 @@ use Carbon\CarbonImmutable;
  *  - manpower: a row per employee (name, present days, CTC, remarks), extra lines such as wage arrears,
  *    Total, Service Charge @ x% on it, and the grand total;
  *  - simple: description and amount lines (e.g. room rent), Service Charge @ x%, Total.
- * A manpower annexure can be filled from the month's salary: CTC is the payslip's gross (which has the
+ * A manpower annexure can be filled from the month's salary: present days are those worked plus holidays, paid
+ * leave and comp-offs; CTC is the payslip's gross (which has the
  * overtime, PH wages and arrears in it) plus the employer's PF (EPS, EPF, admin & EDLI) and ESIC.
  */
 class Annexure
@@ -79,7 +80,8 @@ class Annexure
                 return [
                     'code' => (string) $p->employee?->employee_code,
                     'name' => (string) $p->employee?->full_name,
-                    'days' => $plain((float) ($a['present'] ?? 0) + (float) ($a['half_days'] ?? 0) / 2),
+                    // Present days as on the annexure: days worked plus holidays, paid leave and comp-offs (not week-offs).
+                    'days' => $plain((float) ($a['present'] ?? 0) + (float) ($a['half_days'] ?? 0) / 2 + (float) ($a['holidays'] ?? 0) + (float) ($a['paid_leave'] ?? 0) + (float) ($a['comp_offs'] ?? 0)),
                     'ctc' => $plain(round((float) $p->gross_earnings + (float) $employer, 2)),
                     'remarks' => '',
                 ];

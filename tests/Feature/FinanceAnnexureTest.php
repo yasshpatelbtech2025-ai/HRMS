@@ -26,7 +26,7 @@ class FinanceAnnexureTest extends TestCase
         $sheet = SalarySheet::create(['company_id' => $company->id, 'month' => '2026-10-01', 'generated_at' => now()]);
         $employee = Employee::factory()->create(['company_id' => $company->id, 'employee_code' => 'SS0001', 'first_name' => 'Chavda', 'last_name' => 'Chetanbhai']);
         Payslip::create(['salary_sheet_id' => $sheet->id, 'company_id' => $company->id, 'employee_id' => $employee->id, 'month' => '2026-10-01', 'pay_frequency' => 'monthly',
-            'attendance' => ['present' => 26, 'half_days' => 2], 'gross_earnings' => 25000.45, 'total_deductions' => 0, 'net_pay' => 0,
+            'attendance' => ['present' => 24, 'half_days' => 2, 'holidays' => 1, 'paid_leave' => 1, 'week_offs' => 4], 'gross_earnings' => 25000.45, 'total_deductions' => 0, 'net_pay' => 0,
             // Gross has the overtime, PH wages and arrears in it; CTC adds the employer's PF (all three) and ESIC, not LWF.
             'earnings' => [['key' => 'basic', 'amount' => 20000], ['key' => 'overtime', 'amount' => 4000.45], ['key' => 'ph_wages', 'amount' => 1000]], 'deductions' => [],
             'employer' => [['key' => 'employer_eps', 'amount' => 1250], ['key' => 'employer_epf', 'amount' => 1150], ['key' => 'employer_pf_admin', 'amount' => 200], ['key' => 'employer_esi', 'amount' => 863], ['key' => 'employer_lwf', 'amount' => 12]],
