@@ -27,8 +27,67 @@
 
     <x-import-errors />
     @if ($canWrite)
-        <x-bulk-upload name="import-invoices" :title="__('Import Invoices (Excel)')" :action="route('finance.import')" :template="route('finance.import.template')" multiple
-                       :hint="__('Upload the invoices as printed for the clients (TOESL, Laxmi, GNAL, Rallis, Godrej, Trustin, WWSS…): choose one or more files; each tab with an Invoice No is an invoice, read with its customer, charges, service charge and GST, and its invoice number is kept. Or fill in the template: a row per charge. A row with a Company (as in the HRMS) or a Customer Name starts a new invoice; the rows under it with those left empty are more charges on it. The company fills the customer, GST, state, PO and tax as on New invoice, and what you type wins. Leave Invoice No empty to number them in order. Tax: IGST, CGST+SGST, SEZ or None. Line Type: Charge (service charge applies) or Other. Give the Amount, or the Qty and Rate. Nothing is saved unless every row is right.')" />
+        {{-- Import: 1. bulk upload (the template) or a client's invoice format; 2. which format (and company); 3. the files. --}}
+        @php
+            $formatCompanies = collect(config('invoice.import_formats'))->map(fn ($f) => $f['company'] ? $companies->firstWhere('establishment_name', $f['company'])?->uuid : null);
+            $input = 'mt-1 block w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-primary focus:ring-primary';
+        @endphp
+        <x-modal name="import-invoices" :show="$errors->has('file') || $errors->has('files.*') || $errors->has('format')" max-width="2xl">
+            <form method="POST" action="{{ route('finance.import') }}" enctype="multipart/form-data"
+                  x-data="{ mode: @js(old('mode', 'format')), format: @js(old('format', '')), company: @js(old('company', '')), companies: @js($formatCompanies) }">
+                @csrf
+                <div class="border-b border-gray-200 px-6 py-4">
+                    <h2 class="text-lg font-semibold text-gray-900">{{ __('Import Invoices') }}</h2>
+                </div>
+                <div class="space-y-5 px-6 py-5">
+                    <fieldset>
+                        <legend class="text-sm font-medium text-gray-900">{{ __('1. How are you uploading?') }}</legend>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                            <label class="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm" :class="mode === 'format' ? 'border-primary bg-primary/5' : 'border-gray-300'">
+                                <input type="radio" name="mode" value="format" x-model="mode" class="mt-0.5 text-primary focus:ring-primary">
+                                <span><span class="font-medium text-gray-900">{{ __('Client invoice format') }}</span><br><span class="text-gray-500">{{ __('The invoices as made for the client (TOESL, Laxmi, GNAL …): one or more files, an invoice per tab.') }}</span></span>
+                            </label>
+                            <label class="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm" :class="mode === 'bulk' ? 'border-primary bg-primary/5' : 'border-gray-300'">
+                                <input type="radio" name="mode" value="bulk" x-model="mode" class="mt-0.5 text-primary focus:ring-primary">
+                                <span><span class="font-medium text-gray-900">{{ __('Bulk upload (template)') }}</span><br><span class="text-gray-500">{{ __('Many invoices in the HRMS template, a row per charge.') }}</span></span>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <div x-show="mode === 'format'" class="grid gap-4 sm:grid-cols-2">
+                        <label class="text-sm font-medium text-gray-900">{{ __('2. Which invoice format?') }}
+                            <select name="format" x-model="format" x-on:change="company = companies[format] || ''" :required="mode === 'format'" class="{{ $input }}">
+                                <option value="">{{ __('Choose the format') }}</option>
+                                @foreach (config('invoice.import_formats') as $key => $f)<option value="{{ $key }}">{{ $f['label'] }}</option>@endforeach
+                            </select>
+                            <x-input-error class="mt-1" :messages="$errors->get('format')" />
+                        </label>
+                        <label class="text-sm font-medium text-gray-900">{{ __('Company') }}
+                            <select name="company" x-model="company" class="{{ $input }}">
+                                <option value="">{{ __('As named on the invoice') }}</option>
+                                @foreach ($companies as $option)<option value="{{ $option->uuid }}">{{ $option->establishment_name }}</option>@endforeach
+                            </select>
+                        </label>
+                    </div>
+                    <div x-show="mode === 'bulk'" class="text-sm text-gray-700">
+                        {{ __('2. Fill in the template: a row per charge. A row with a Company or Customer Name starts a new invoice; rows under it with those empty are more charges on it.') }}
+                        <a href="{{ route('finance.import.template') }}" class="ms-1 font-medium text-primary hover:underline">{{ __('Download the template') }}</a>
+                    </div>
+
+                    <label class="block text-sm font-medium text-gray-900">{{ __('3. Choose the file(s) and upload') }}
+                        <input type="file" name="files[]" accept=".xlsx,.csv" required multiple
+                               class="mt-1 block w-full text-sm text-gray-700 file:me-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-gray-200">
+                        <span class="mt-1 block text-xs font-normal text-gray-500" x-show="mode === 'format'">{{ __('Select all the invoice files at once (not the annexures). Each invoice keeps its own number; one with a problem is listed and the others are still imported.') }}</span>
+                        <span class="mt-1 block text-xs font-normal text-gray-500" x-show="mode === 'bulk'">{{ __('One .xlsx or .csv file. Nothing is saved unless every row is right.') }}</span>
+                        <x-input-error class="mt-1" :messages="array_merge($errors->get('file'), $errors->get('files.*'))" />
+                    </label>
+                </div>
+                <div class="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
+                    <x-danger-button type="button" x-on:click="$dispatch('close')">{{ __('Close') }}</x-danger-button>
+                    <x-primary-button>{{ __('Upload') }}</x-primary-button>
+                </div>
+            </form>
+        </x-modal>
     @endif
 
     <section class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
