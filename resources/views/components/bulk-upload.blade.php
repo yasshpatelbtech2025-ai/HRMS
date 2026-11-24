@@ -1,6 +1,6 @@
-@props(['name', 'title', 'action', 'template', 'companies' => null, 'selected' => null, 'hint' => null])
+@props(['name', 'title', 'action', 'template', 'companies' => null, 'selected' => null, 'hint' => null, 'multiple' => false])
 {{-- Bulk upload: download a template, fill it in, upload it. $companies adds a Company choice. --}}
-<x-modal :name="$name" :show="$errors->has('file') || $errors->has('company_id')" max-width="2xl">
+<x-modal :name="$name" :show="$errors->has('file') || $errors->has('files.*') || $errors->has('company_id')" max-width="2xl">
     <form method="POST" action="{{ $action }}" enctype="multipart/form-data">
         @csrf
         <div class="border-b border-gray-200 px-6 py-4">
@@ -22,8 +22,8 @@
                 <a href="{{ $template }}" class="inline-flex items-center gap-2 rounded-md border border-brand-300 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">{{ __('Download Template') }}</a>
                 @if ($hint)<p class="mt-1 text-xs text-gray-500">{{ $hint }}</p>@endif
             </x-form-row>
-            <x-form-row :label="__('Excel File')" for="{{ $name }}_file" required :messages="$errors->get('file')">
-                <input type="file" id="{{ $name }}_file" name="file" accept=".xlsx,.csv" required
+            <x-form-row :label="__('Excel File')" for="{{ $name }}_file" required :messages="array_merge($errors->get('file'), $errors->get('files.*'))">
+                <input type="file" id="{{ $name }}_file" name="{{ $multiple ? 'files[]' : 'file' }}" accept=".xlsx,.csv" required @if ($multiple) multiple @endif
                        class="block w-full text-sm text-gray-700 file:me-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-gray-200">
                 <p class="mt-1 text-xs text-gray-500">{{ __('Acceptable formats: .xlsx, .csv. Maximum file size: 10MB.') }}</p>
             </x-form-row>

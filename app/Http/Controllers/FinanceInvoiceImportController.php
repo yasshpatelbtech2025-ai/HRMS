@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\FinanceInvoice;
 use App\Models\Invoice;
 use App\Services\Finance\MasterInvoice;
+use App\Services\Finance\PrintedInvoice;
 use App\Support\Activity;
 use App\Support\SheetImport;
 use Carbon\CarbonImmutable;
@@ -66,9 +67,17 @@ class FinanceInvoiceImportController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $request->validate(['file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:10240']],
-            ['file.mimes' => __('The file must be an .xlsx or .csv file. Save .xls files as .xlsx first.')]);
-        $file = $request->file('file');
+        $request->validate([
+            'file' => ['required_without:files', 'file', 'mimes:xlsx,csv,txt', 'max:10240'],
+            'files' => ['array', 'max:50'], 'files.*' => ['file', 'mimes:xlsx', 'max:10240'],
+        ], ['file.required_without' => __('Choose a file to upload.'), 'file.mimes' => __('The file must be an .xlsx or .csv file. Save .xls files as .xlsx first.'),
+            'files.*.mimes' => __('Each file must be an .xlsx file. Save .xls files as .xlsx first.')]);
+        $files = array_values(array_filter($request->file('files') ?: [$request->file('file')]));
+        // Printed invoices (the client formats, an invoice per tab), or several files: each tab with an "Invoice No :" is an invoice.
+        if (count($files) > 1 || (strtolower($files[0]->getClientOriginalExtension()) === 'xlsx' && PrintedInvoice::looksPrinted($files[0]->getRealPath()))) {
+            return $this->storePrinted($files, $request);
+        }
+        $file = $files[0];
         $rows = SheetImport::read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx', self::HEADINGS);
         if ($rows === []) {
             return back()->withErrors(['file' => __('The file has no invoices. It needs a heading row with "Description" and "Amount", as in the template.')]);
@@ -195,6 +204,74 @@ class FinanceInvoiceImportController extends Controller
             }
         });
         Activity::record('bulk', description: __('Imported :count invoice(s) (:numbers) from :file', ['count' => count($made), 'numbers' => implode(', ', $made), 'file' => $file->getClientOriginalName()]));
+
+        return redirect()->route('finance.index')->with('status', trans_choice('{1} 1 invoice imported: :numbers.|[2,*] :count invoices imported: :numbers.', count($made), ['count' => count($made), 'numbers' => implode(', ', $made)]));
+    }
+
+    /**
+     * Invoices as printed for the clients: one per sheet tab, read by PrintedInvoice. The customer, GST, state,
+     * PO, charges, service charge and tax come from the sheet, and the sheet's invoice number is kept. The
+     * company is the one named as the customer, if any. Nothing is saved unless every invoice is right.
+     *
+     * @param  list<\Illuminate\Http\UploadedFile>  $files
+     */
+    private function storePrinted(array $files, Request $request): RedirectResponse
+    {
+        $byName = Company::orderBy('establishment_name')->get()->keyBy(fn (Company $c) => self::key($c->establishment_name));
+        $taken = FinanceInvoice::withTrashed()->pluck('invoice_no')->merge(Invoice::withTrashed()->pluck('invoice_no'))->merge(config('invoice.issued_numbers', []))
+            ->map(fn ($no) => mb_strtolower(trim((string) $no)))->all();
+        $errors = [];
+        $invoices = [];
+        $seen = [];
+        foreach ($files as $file) {
+            $name = $file->getClientOriginalName();
+            $read = strtolower($file->getClientOriginalExtension()) === 'xlsx' ? rescue(fn () => PrintedInvoice::read($file->getRealPath()), null, false) : [];
+            if ($read === null) {
+                $errors[] = __(':file: the file could not be read. Open it in Excel and save it again as .xlsx.', ['file' => $name]);
+
+                continue;
+            }
+            if ($read === []) {
+                $errors[] = __(':file: no invoice was found. A tab needs "Invoice No :" in its header and a table of charges (an annexure has none).', ['file' => $name]);
+
+                continue;
+            }
+            foreach ($read as $invoice) {
+                $where = count($read) > 1 ? "{$name} ({$invoice['sheet']})" : $name;
+                foreach ($invoice['errors'] as $error) {
+                    $errors[] = "{$where}: {$error}";
+                }
+                $no = mb_strtolower($invoice['number']);
+                if (in_array($no, $taken, true)) {
+                    $errors[] = __(':file: invoice number :no is already used.', ['file' => $where, 'no' => $invoice['number']]);
+                } elseif (isset($seen[$no])) {
+                    $errors[] = __(':file: invoice number :no is also in :other.', ['file' => $where, 'no' => $invoice['number'], 'other' => $seen[$no]]);
+                }
+                $seen[$no] = $where;
+                $invoices[] = $invoice + ['company' => $byName->get(self::key($invoice['values']['bill_name']))];
+            }
+        }
+        if ($errors) {
+            return back()->with('import_errors', $errors);
+        }
+
+        $made = [];
+        DB::transaction(function () use ($invoices, $request, &$made) {
+            foreach ($invoices as $invoice) {
+                $values = MasterInvoice::normalize(['issuer' => MasterInvoice::firmDetails()] + $invoice['values']);
+                $made[] = FinanceInvoice::create([
+                    'company_id' => $invoice['company']?->id,
+                    'invoice_no' => $invoice['number'],
+                    'invoice_date' => ($invoice['date'] ?? CarbonImmutable::today())->toDateString(),
+                    'customer' => Str::limit($values['bill_name'], 250, ''),
+                    'total' => MasterInvoice::totals($values)['grand_total'],
+                    'values' => $values,
+                    'created_by' => $request->user()->id, 'updated_by' => $request->user()->id,
+                ])->invoice_no;
+            }
+        });
+        Activity::record('bulk', description: __('Imported :count invoice(s) (:numbers) from :file', ['count' => count($made), 'numbers' => implode(', ', $made),
+            'file' => collect($files)->map(fn ($f) => $f->getClientOriginalName())->implode(', ')]));
 
         return redirect()->route('finance.index')->with('status', trans_choice('{1} 1 invoice imported: :numbers.|[2,*] :count invoices imported: :numbers.', count($made), ['count' => count($made), 'numbers' => implode(', ', $made)]));
     }

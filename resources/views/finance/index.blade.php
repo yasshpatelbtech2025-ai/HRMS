@@ -27,8 +27,8 @@
 
     <x-import-errors />
     @if ($canWrite)
-        <x-bulk-upload name="import-invoices" :title="__('Import Invoices (Excel)')" :action="route('finance.import')" :template="route('finance.import.template')"
-                       :hint="__('A row per charge. A row with a Company (as in the HRMS) or a Customer Name starts a new invoice; the rows under it with those left empty are more charges on it. The company fills the customer, GST, state, PO and tax as on New invoice, and what you type wins. Leave Invoice No empty to number them in order. Tax: IGST, CGST+SGST, SEZ or None. Line Type: Charge (service charge applies) or Other. Give the Amount, or the Qty and Rate. Nothing is saved unless every row is right.')" />
+        <x-bulk-upload name="import-invoices" :title="__('Import Invoices (Excel)')" :action="route('finance.import')" :template="route('finance.import.template')" multiple
+                       :hint="__('Upload the invoices as printed for the clients (TOESL, Laxmi, GNAL, Rallis, Godrej, Trustin, WWSS…): choose one or more files; each tab with an Invoice No is an invoice, read with its customer, charges, service charge and GST, and its invoice number is kept. Or fill in the template: a row per charge. A row with a Company (as in the HRMS) or a Customer Name starts a new invoice; the rows under it with those left empty are more charges on it. The company fills the customer, GST, state, PO and tax as on New invoice, and what you type wins. Leave Invoice No empty to number them in order. Tax: IGST, CGST+SGST, SEZ or None. Line Type: Charge (service charge applies) or Other. Give the Amount, or the Qty and Rate. Nothing is saved unless every row is right.')" />
     @endif
 
     <section class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">

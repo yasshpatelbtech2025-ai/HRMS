@@ -87,4 +87,70 @@ class FinanceInvoiceImportTest extends TestCase
         ])->every(fn ($m) => collect($errors)->contains(fn ($e) => str_starts_with($e, $m))));
         $this->assertSame(1, FinanceInvoice::count());
     }
+
+    /** A sheet laid out like the printed client invoices (TOESL format): header box, table, totals. */
+    private function printed(string $number, array $rows, string $name = 'invoice.xlsx'): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'pinv').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        foreach ([
+            ['TAX INVOICE'], [],
+            ['Customer Name', '', '', 'Invoice No :', $number],
+            ['Thermax Onsite Energy Solutions Limited', '', '', 'Date :', 46328],
+            ['Rallis India Limited', '', '', 'GST No :', '27ABACS5355A1ZM'],
+            ['Plot No. Z - 110, Dahej SEZ II', '', '', 'BANK :', 'HDFC Bank'],
+            ['GST No:- 24AADCT2702L1ZI'],
+            ['State Code:- 27', '', '', 'State Code', '27'],
+            ['PO NO : 4300024826'],
+            ['No', 'Description', '', '', 'Total Amount'],
+            ...$rows,
+            ['For Srympex Staffing Pvt Ltd'],
+        ] as $row) {
+            $writer->addRow(Row::fromValues($row));
+        }
+        $writer->close();
+
+        return new UploadedFile($path, $name, null, null, true);
+    }
+
+    public function test_printed_client_invoices_are_read_as_they_are(): void
+    {
+        $toesl = $this->printed('26/27-325', [
+            [1, 'Manpower Supply Charges Oct26', '', '', 726888],
+            [2, 'Employers PF Contribution @ 13%', '', '', 56122],
+            ['', 'Sub Total', '', '', 783010],
+            ['', 'Service Charges @8.5%', '', '', 66555.85],
+            [3, 'Food Expense', '', '', 18660],
+            ['', 'Total', '', '', 868225.85],
+            ['', 'IGST @ 18%', '', '', 156280.65],
+            ['', 'Grand Total', '', '', 1024506.5],
+        ], 'tosel.xlsx');
+        $godrej = $this->printed('26/27-243', [
+            [1, 'Labour Supply', '', '', 1000],
+            ['', 'CGST @ 9%', '', '', 90], ['', 'SGST @ 9%', '', '', 90],
+            ['', 'Grand Total', '', '', 1180],
+        ], 'godrej.xlsx');
+
+        $this->post(route('finance.import'), ['files' => [$toesl, $godrej]])->assertRedirect(route('finance.index'))
+            ->assertSessionHas('status', '2 invoices imported: 26/27-325, 26/27-243.');
+
+        $invoice = FinanceInvoice::where('invoice_no', '26/27-325')->sole();
+        $v = $invoice->values;
+        $this->assertSame(['Thermax Onsite Energy Solutions Limited', '24AADCT2702L1ZI', 'Gujarat (24)', '4300024826', '2026-11-02'],
+            [$v['bill_name'], $v['bill_gst'], $v['bill_state'], $v['po_no'], $invoice->invoice_date->toDateString()]);
+        $this->assertStringStartsWith('Rallis India Limited, Plot No. Z - 110', $v['bill_address']);
+        $this->assertSame(['Manpower Supply Charges Oct26', 'Employers PF Contribution @ 13%'], array_column($v['items'], 'description'));
+        $this->assertSame(['Food Expense'], array_column($v['other_items'], 'description'));
+        $this->assertEquals([8.5, 'igst', 18.0], [$v['service_rate'], $v['tax_mode'], $v['tax_rate']]);
+        $this->assertEquals(1024506.5, (float) $invoice->total);
+        $this->assertSame(['cgst_sgst', 18.0], [FinanceInvoice::where('invoice_no', '26/27-243')->sole()->values['tax_mode'], (float) FinanceInvoice::where('invoice_no', '26/27-243')->sole()->values['tax_rate']]);
+
+        // Again: the numbers are taken now, and a total that doesn't add up is refused.
+        $this->post(route('finance.import'), ['files' => [$this->printed('26/27-325', [[1, 'Labour Supply', '', '', 1000], ['', 'Grand Total', '', '', 1180]], 'again.xlsx'),
+            $this->printed('26/27-400', [[1, 'Labour Supply', '', '', 1000], ['', 'IGST @ 18%', '', '', 180], ['', 'Grand Total', '', '', 1500]], 'wrong.xlsx')]])
+            ->assertSessionHas('import_errors', fn ($e) => in_array('again.xlsx: invoice number 26/27-325 is already used.', $e, true)
+                && collect($e)->contains(fn ($m) => str_starts_with($m, 'wrong.xlsx: the charges and tax come to 1,180.00, but the sheet\'s grand total is 1,500.00')));
+        $this->assertSame(2, FinanceInvoice::count());
+    }
 }
