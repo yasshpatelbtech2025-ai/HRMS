@@ -347,6 +347,15 @@ class ComplianceController extends Controller
     private function pdf(array $data, string $view): Response
     {
         $html = view('compliance.forms.document', $data + ['printing' => true, 'pdf' => true, 'autoPrint' => false, 'landscape' => $this->landscape($view, $data)])->render();
+        $headers = ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.Str::slug($data['title']).'-'.Str::slug($data['company']->establishment_name).'.pdf"'];
+        // Chrome prints it as the Print button does: A4, scaled to fit the page. Dompdf when Chrome is not there.
+        if (\App\Support\ChromePdf::available() && ! app()->runningUnitTests()) {
+            try {
+                return response(\App\Support\ChromePdf::fromHtml($html, 'form'), 200, $headers);
+            } catch (\RuntimeException $e) {
+                report($e);
+            }
+        }
         $dompdf = new Dompdf((new Options)->set('isRemoteEnabled', false)->set('defaultFont', 'DejaVu Sans'));
         $dompdf->loadHtml($html);
         $dompdf->setPaper('A4', $this->landscape($view, $data) ? 'landscape' : 'portrait');

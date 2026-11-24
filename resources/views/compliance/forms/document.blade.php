@@ -15,7 +15,7 @@
     @php
         // Print size per form: landscape registers with many columns step down so every column fits the page.
         $size = match (true) {
-            isset($layout['size']) => $layout['size'] === 'xwide' ? 'wide xwide' : $layout['size'],
+            isset($layout['size']) => match ($layout['size']) { 'xxwide' => 'wide xwide xxwide', 'xwide' => 'wide xwide', default => $layout['size'] },
             $view === 'form-32' => 'wide xwide',
             in_array($view, ['form-29', 'bonus-form-c'], true) => 'wide',
             default => '',
@@ -24,6 +24,21 @@
     <div class="sheet compact {{ $size }}">
         @include('compliance.forms.sheets.'.$view)
     </div>
+    <script>
+            // Every form prints on A4: a register wider than the page (less its margins) is scaled down to fit it.
+            (function () {
+                const page = {{ $landscape ? 297 - 12 : 210 - 16 }} * 96 / 25.4;
+                const fit = () => {
+                    const sheet = document.querySelector('.sheet');
+                    sheet.style.zoom = '';
+                    const width = Math.max(sheet.scrollWidth, ...[...sheet.querySelectorAll('table')].map((t) => t.scrollWidth));
+                    // A little under the page, so the last column never touches the edge.
+                    if (width > page * 0.97) sheet.style.zoom = (page * 0.97 / width).toFixed(3);
+                };
+                document.addEventListener('DOMContentLoaded', fit);
+                window.addEventListener('beforeprint', fit);
+            })();
+        </script>
     @if ($autoPrint)
         <script>window.addEventListener('load', () => window.print());</script>
     @endif

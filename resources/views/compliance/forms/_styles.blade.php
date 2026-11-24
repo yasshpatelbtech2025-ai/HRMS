@@ -87,4 +87,8 @@
     .sheet.compact.wide .day { padding: 3px 1px !important; }
     .sheet.compact.xwide { font-size: 7.5px; }
     .sheet.compact.xwide table.reg th, .sheet.compact.xwide table.reg td { padding: 2px 1px; }
+    /* The widest registers (30 columns and more): smaller again, so the PDF fits A4 too (the print page also scales to fit). */
+    .sheet.compact.xxwide { font-size: 6px; }
+    .sheet.compact.xxwide table.reg th, .sheet.compact.xxwide table.reg td { padding: 1px; }
+    .sheet.compact.xxwide table.info td { font-size: 9px; }
 </style>
