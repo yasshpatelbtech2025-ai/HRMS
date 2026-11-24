@@ -119,7 +119,7 @@ class ComplianceFormsTest extends TestCase
             'gj-form-d-er' => [$september, ['Equal Remuneration Act', 'Form D', 'Rule 6', 'Total number of workers employed', '1', 'Total number of men workers employed', '1']],
             'gj-form-5-pt' => [$september, ['Form - V', 'Returns of Tax Payable by Employer', 'Range up to Rs 12,000/-']],
             'gj-form-a' => [$september, ['Form A', 'Employee Register', 'Principal Employer Name', 'PI Industry', 'Employee Code', '0001', 'Gopal', 'Bhat', 'Male', 'Rooplal Rao Bhat', '01-09-1994', 'Indian', '01-07-2026', '101209880378']],
-            'gj-form-b' => [$september, ['Form B', 'Wage Register', 'September 2026', 'Gopal Bhat', '959.29', '2', '1,918.58']],
+            'gj-form-b' => [$september, ['FORM B', 'FORMAT FOR WAGE REGISTER', 'SEPTEMBER 2026', 'Earnings', 'Deduction', 'Empl Code', 'OT / PH Wages / Arrears', 'Employer Share PF / Welfare Fund', '0001', 'Gopal Bhat', 'Male', '959.29', '2', '1,918.58']],
             'gj-form-c-advance' => [$september, ['Form C', 'Register of Advance', 'PI Industry', '0001', 'Gopal Bhat', 'Advance', 'Salary advance', '03-09-2026', '2,000.00']],
             'gj-form-c-damage' => [$september, ['Form C', 'Register of Damage or Loss', 'Register of Damage or Loss — NIL — for the month of September 2026']],
             'gj-form-c-fine' => [$september, ['Form C', 'Register of Fine', 'Register of Fine — NIL']],
