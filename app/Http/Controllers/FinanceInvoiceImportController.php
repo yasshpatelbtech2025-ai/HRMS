@@ -222,6 +222,7 @@ class FinanceInvoiceImportController extends Controller
         $taken = FinanceInvoice::withTrashed()->pluck('invoice_no')->merge(Invoice::withTrashed()->pluck('invoice_no'))->merge(config('invoice.issued_numbers', []))
             ->map(fn ($no) => mb_strtolower(trim((string) $no)))->all();
         $errors = [];
+        $checks = [];
         $invoices = [];
         $seen = [];
         foreach ($files as $file) {
@@ -253,6 +254,7 @@ class FinanceInvoiceImportController extends Controller
                     continue;
                 }
                 $invoices[] = $invoice + ['company' => $byName->get(self::key($invoice['values']['bill_name']))];
+                array_push($checks, ...array_map(fn ($w) => "{$where}: {$w}", $invoice['warnings'] ?? []));
             }
         }
         // Invoices are separate: the right ones are saved, the others listed to fix and upload again.
@@ -279,7 +281,7 @@ class FinanceInvoiceImportController extends Controller
             'file' => collect($files)->map(fn ($f) => $f->getClientOriginalName())->implode(', ')]));
 
         return redirect()->route('finance.index')->with('status', trans_choice('{1} 1 invoice imported: :numbers.|[2,*] :count invoices imported: :numbers.', count($made), ['count' => count($made), 'numbers' => implode(', ', $made)]))
-            ->with('import_partial', $errors);
+            ->with('import_partial', $errors)->with('import_check', $checks);
     }
 
     private static function key(string $name): string

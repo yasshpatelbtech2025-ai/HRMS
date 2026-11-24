@@ -146,19 +146,20 @@ class FinanceInvoiceImportTest extends TestCase
         $this->assertEquals(1024506.5, (float) $invoice->total);
         $this->assertSame(['cgst_sgst', 18.0], [FinanceInvoice::where('invoice_no', '26/27-243')->sole()->values['tax_mode'], (float) FinanceInvoice::where('invoice_no', '26/27-243')->sole()->values['tax_rate']]);
 
-        // Again: the numbers are taken now, and a total that doesn't add up is refused.
-        $this->post(route('finance.import'), ['files' => [$this->printed('26/27-325', [[1, 'Labour Supply', '', '', 1000], ['', 'Grand Total', '', '', 1180]], 'again.xlsx'),
-            $this->printed('26/27-400', [[1, 'Labour Supply', '', '', 1000], ['', 'IGST @ 18%', '', '', 180], ['', 'Grand Total', '', '', 1500]], 'wrong.xlsx')]])
-            ->assertSessionHas('import_errors', fn ($e) => in_array('again.xlsx: invoice number 26/27-325 is already used.', $e, true)
-                && collect($e)->contains(fn ($m) => str_starts_with($m, 'wrong.xlsx: the charges and tax come to 1,180.00, but the sheet\'s grand total is 1,500.00')));
+        // Again: a number already used is refused, and nothing else was sent, so nothing is imported.
+        $this->post(route('finance.import'), ['files' => [$this->printed('26/27-325', [[1, 'Labour Supply', '', '', 1000], ['', 'Grand Total', '', '', 1180]], 'again.xlsx')]])
+            ->assertSessionHas('import_errors', ['again.xlsx: invoice number 26/27-325 is already used.']);
         $this->assertSame(2, FinanceInvoice::count());
 
-        // A good invoice and a wrong one together: the good one is saved, the wrong one listed.
+        // A good invoice, one whose total doesn't add up (imported, to be checked) and a taken number (listed).
         $this->post(route('finance.import'), ['files' => [$this->printed('26/27-401', [[1, 'Labour Supply', '', '', 1000], ['', 'IGST @ 18%', '', '', 180], ['', 'Grand Total', '', '', 1180]], 'good.xlsx'),
-            $this->printed('26/27-402', [[1, 'Labour Supply', '', '', 1000], ['', 'IGST @ 18%', '', '', 180], ['', 'Grand Total', '', '', 1500]], 'lechler.xlsx')]])
-            ->assertRedirect(route('finance.index'))->assertSessionHas('status', '1 invoice imported: 26/27-401.')
-            ->assertSessionHas('import_partial', fn ($e) => count($e) === 1 && str_starts_with($e[0], 'lechler.xlsx: the charges and tax come to 1,180.00'));
-        $this->assertSame(['26/27-243', '26/27-325', '26/27-401'], FinanceInvoice::orderBy('invoice_no')->pluck('invoice_no')->all());
+            $this->printed('26/27-402', [[1, 'Labour Supply', '', '', 1000], ['', 'IGST @ 18%', '', '', 180], ['', 'Grand Total', '', '', 1500]], 'lechler.xlsx'),
+            $this->printed('26/27-243', [[1, 'Labour Supply', '', '', 1000]], 'taken.xlsx')]])
+            ->assertRedirect(route('finance.index'))->assertSessionHas('status', '2 invoices imported: 26/27-401, 26/27-402.')
+            ->assertSessionHas('import_partial', ['taken.xlsx: invoice number 26/27-243 is already used.'])
+            ->assertSessionHas('import_check', fn ($e) => count($e) === 1 && str_starts_with($e[0], 'lechler.xlsx: imported as 26/27-402, but its charges and tax come to 1,180.00 while the sheet\'s grand total is 1,500.00'));
+        $this->assertSame(['26/27-243', '26/27-325', '26/27-401', '26/27-402'], FinanceInvoice::orderBy('invoice_no')->pluck('invoice_no')->all());
+        $this->get(route('finance.index'))->assertOk()->assertSee('Imported, but please check these:')->assertSee('These were not imported');
         $this->get(route('finance.index'))->assertOk();
     }
 }

@@ -23,6 +23,18 @@
         </ul>
     </div>
 @endif
+{{-- Imported, but to be checked (an invoice whose charges and tax don't add up to the sheet's grand total). --}}
+@if (session('import_check'))
+    <div role="status" class="mb-4 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm text-warn print:hidden">
+        <p class="font-semibold">{{ __('Imported, but please check these:') }}</p>
+        <ul class="mt-2 list-disc space-y-1 ps-5">
+            @foreach (session('import_check') as $message)
+                <li>{{ $message }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+
 {{-- People on an attendance sheet who are not in the company (e.g. left): the rest was imported, their rows were not. --}}
 @if (session('import_skipped'))
     <div role="status" class="mb-4 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm text-warn print:hidden">

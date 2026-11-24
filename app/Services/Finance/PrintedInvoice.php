@@ -25,7 +25,7 @@ class PrintedInvoice
     /**
      * The invoices in a file: one per sheet that has an "Invoice No :" label. Sheets without one are skipped.
      *
-     * @return list<array{sheet: string, number: string, date: ?CarbonImmutable, values: array<string, mixed>, sheet_total: ?float, errors: list<string>}>
+     * @return list<array{sheet: string, number: string, date: ?CarbonImmutable, values: array<string, mixed>, sheet_total: ?float, errors: list<string>, warnings: list<string>}>
      */
     public static function read(string $path): array
     {
@@ -111,7 +111,7 @@ class PrintedInvoice
         }
         if (! $head) {
             return ['sheet' => $name, 'number' => $number, 'date' => $date, 'values' => MasterInvoice::normalize([]), 'sheet_total' => null,
-                'errors' => [__('no table of charges was found (a heading row with Description and Amount).')]];
+                'errors' => [__('no table of charges was found (a heading row with Description and Amount).')], 'warnings' => []];
         }
         [$headRow, $heads, $amountCol] = $head;
 
@@ -267,13 +267,15 @@ class PrintedInvoice
         if (! $values['items'] && ! $values['other_items']) {
             $errors[] = __('no charges were found under the heading row.');
         }
+        // A grand total that doesn't add up doesn't stop the invoice: it is imported, and named to be checked.
+        $warnings = [];
         $worked = MasterInvoice::totals($values)['grand_total'];
         if ($sheetTotal !== null && abs($worked - $sheetTotal) > 1) {
-            $errors[] = __('the charges and tax come to :worked, but the sheet\'s grand total is :sheet. Check the charges and the GST rows.',
-                ['worked' => number_format($worked, 2), 'sheet' => number_format($sheetTotal, 2)]);
+            $warnings[] = __('imported as :no, but its charges and tax come to :worked while the sheet\'s grand total is :sheet. Open it and check the charges and the GST.',
+                ['no' => $number, 'worked' => number_format($worked, 2), 'sheet' => number_format($sheetTotal, 2)]);
         }
 
-        return ['sheet' => $name, 'number' => $number, 'date' => $date, 'values' => $values, 'sheet_total' => $sheetTotal, 'errors' => $errors];
+        return ['sheet' => $name, 'number' => $number, 'date' => $date, 'values' => $values, 'sheet_total' => $sheetTotal, 'errors' => $errors, 'warnings' => $warnings];
     }
 
     /** The first filled cell right of a column. */
