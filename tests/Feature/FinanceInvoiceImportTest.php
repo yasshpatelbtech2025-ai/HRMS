@@ -152,5 +152,13 @@ class FinanceInvoiceImportTest extends TestCase
             ->assertSessionHas('import_errors', fn ($e) => in_array('again.xlsx: invoice number 26/27-325 is already used.', $e, true)
                 && collect($e)->contains(fn ($m) => str_starts_with($m, 'wrong.xlsx: the charges and tax come to 1,180.00, but the sheet\'s grand total is 1,500.00')));
         $this->assertSame(2, FinanceInvoice::count());
+
+        // A good invoice and a wrong one together: the good one is saved, the wrong one listed.
+        $this->post(route('finance.import'), ['files' => [$this->printed('26/27-401', [[1, 'Labour Supply', '', '', 1000], ['', 'IGST @ 18%', '', '', 180], ['', 'Grand Total', '', '', 1180]], 'good.xlsx'),
+            $this->printed('26/27-402', [[1, 'Labour Supply', '', '', 1000], ['', 'IGST @ 18%', '', '', 180], ['', 'Grand Total', '', '', 1500]], 'lechler.xlsx')]])
+            ->assertRedirect(route('finance.index'))->assertSessionHas('status', '1 invoice imported: 26/27-401.')
+            ->assertSessionHas('import_partial', fn ($e) => count($e) === 1 && str_starts_with($e[0], 'lechler.xlsx: the charges and tax come to 1,180.00'));
+        $this->assertSame(['26/27-243', '26/27-325', '26/27-401'], FinanceInvoice::orderBy('invoice_no')->pluck('invoice_no')->all());
+        $this->get(route('finance.index'))->assertOk();
     }
 }

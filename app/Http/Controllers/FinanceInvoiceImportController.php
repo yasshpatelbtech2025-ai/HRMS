@@ -211,7 +211,8 @@ class FinanceInvoiceImportController extends Controller
     /**
      * Invoices as printed for the clients: one per sheet tab, read by PrintedInvoice. The customer, GST, state,
      * PO, charges, service charge and tax come from the sheet, and the sheet's invoice number is kept. The
-     * company is the one named as the customer, if any. Nothing is saved unless every invoice is right.
+     * company is the one named as the customer, if any. Each invoice stands on its own: the right ones are saved and
+ * the others listed to fix and upload again.
      *
      * @param  list<\Illuminate\Http\UploadedFile>  $files
      */
@@ -238,20 +239,24 @@ class FinanceInvoiceImportController extends Controller
             }
             foreach ($read as $invoice) {
                 $where = count($read) > 1 ? "{$name} ({$invoice['sheet']})" : $name;
-                foreach ($invoice['errors'] as $error) {
-                    $errors[] = "{$where}: {$error}";
-                }
+                $own = array_map(fn ($error) => "{$where}: {$error}", $invoice['errors']);
                 $no = mb_strtolower($invoice['number']);
                 if (in_array($no, $taken, true)) {
-                    $errors[] = __(':file: invoice number :no is already used.', ['file' => $where, 'no' => $invoice['number']]);
+                    $own[] = __(':file: invoice number :no is already used.', ['file' => $where, 'no' => $invoice['number']]);
                 } elseif (isset($seen[$no])) {
-                    $errors[] = __(':file: invoice number :no is also in :other.', ['file' => $where, 'no' => $invoice['number'], 'other' => $seen[$no]]);
+                    $own[] = __(':file: invoice number :no is also in :other.', ['file' => $where, 'no' => $invoice['number'], 'other' => $seen[$no]]);
                 }
-                $seen[$no] = $where;
+                $seen[$no] ??= $where;
+                if ($own) {
+                    array_push($errors, ...$own);
+
+                    continue;
+                }
                 $invoices[] = $invoice + ['company' => $byName->get(self::key($invoice['values']['bill_name']))];
             }
         }
-        if ($errors) {
+        // Invoices are separate: the right ones are saved, the others listed to fix and upload again.
+        if (! $invoices) {
             return back()->with('import_errors', $errors);
         }
 
@@ -273,7 +278,8 @@ class FinanceInvoiceImportController extends Controller
         Activity::record('bulk', description: __('Imported :count invoice(s) (:numbers) from :file', ['count' => count($made), 'numbers' => implode(', ', $made),
             'file' => collect($files)->map(fn ($f) => $f->getClientOriginalName())->implode(', ')]));
 
-        return redirect()->route('finance.index')->with('status', trans_choice('{1} 1 invoice imported: :numbers.|[2,*] :count invoices imported: :numbers.', count($made), ['count' => count($made), 'numbers' => implode(', ', $made)]));
+        return redirect()->route('finance.index')->with('status', trans_choice('{1} 1 invoice imported: :numbers.|[2,*] :count invoices imported: :numbers.', count($made), ['count' => count($made), 'numbers' => implode(', ', $made)]))
+            ->with('import_partial', $errors);
     }
 
     private static function key(string $name): string

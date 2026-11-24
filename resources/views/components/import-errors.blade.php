@@ -12,6 +12,17 @@
         @endif
     </div>
 @endif
+{{-- Some files of a bulk upload were saved and these were not (Import Invoices: each invoice stands alone). --}}
+@if (session('import_partial'))
+    <div role="alert" class="mb-4 rounded-lg border border-danger bg-danger-soft p-4 text-sm text-danger print:hidden">
+        <p class="font-semibold">{{ __('These were not imported. Fix them and upload just these files again:') }}</p>
+        <ul class="mt-2 list-disc space-y-1 ps-5">
+            @foreach (session('import_partial') as $message)
+                <li>{{ $message }}</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
 {{-- People on an attendance sheet who are not in the company (e.g. left): the rest was imported, their rows were not. --}}
 @if (session('import_skipped'))
     <div role="status" class="mb-4 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm text-warn print:hidden">
