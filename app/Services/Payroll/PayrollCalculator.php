@@ -239,7 +239,9 @@ class PayrollCalculator
         // The wage register pays wages in whole rupees: the elements' exact
         // amounts are added up and rounded, as on the wage sheet.
         $wages = round(array_sum(array_column($earnings, 'amount')), 2);
-        if ($register && ! $daily && round(array_sum($unrounded)) != $wages) {
+        // Configs › Payroll › Round wages and net pay (No for Daramic, whose sheet keeps paise).
+        $roundWages = $register && ! $daily && ($setting->round_wages ?? true);
+        if ($roundWages && round(array_sum($unrounded)) != $wages) {
             $earnings[] = $this->line('round_off', 'ROUND OFF', round(array_sum($unrounded)) - $wages);
             $wages = round(array_sum($unrounded));
         }
@@ -426,7 +428,7 @@ class PayrollCalculator
             'employer' => $employer,
             'gross' => $gross,
             'deduction_total' => $deductionTotal,
-            'net' => $register && ! $daily ? round($gross - $deductionTotal) : round($gross - $deductionTotal, 2),
+            'net' => $roundWages ? round($gross - $deductionTotal) : round($gross - $deductionTotal, 2),
         ];
     }
 

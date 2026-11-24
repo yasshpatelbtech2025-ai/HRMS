@@ -211,6 +211,22 @@ class WageRegisterTest extends TestCase
         $this->assertEqualsWithDelta(($basic + 385 + 1797.25) * 0.0075, $this->amount($result['deductions'], 'esi'), 0.01);
     }
 
+    public function test_wages_and_net_can_keep_paise(): void
+    {
+        // Daramic sheet: no ROUND OFF line; the wages and net pay stay in paise.
+        $employee = $this->employee('Fitter', 0, ['basic' => 13897, 'hra' => 7762.82]);
+        $rounded = $this->calculate($employee->fresh(['shift', 'salaryElements', 'position']), $this->attendance([2]));
+        $this->assertNotNull(collect($rounded['earnings'])->firstWhere('key', 'round_off'));
+        $this->assertEquals(round($rounded['net']), $rounded['net']);
+
+        $this->setting->update(['round_wages' => false]);
+        $exact = $this->calculate($employee->fresh(['shift', 'salaryElements', 'position']), $this->attendance([2]));
+        $this->assertNull(collect($exact['earnings'])->firstWhere('key', 'round_off'));
+        $basic = $this->amount($exact['earnings'], 'basic');
+        $this->assertNotEquals(round($basic), $basic, 'basic is pro-rated into paise');
+        $this->assertEquals(round($exact['gross'] - $exact['deduction_total'], 2), $exact['net']);
+        $this->assertNotEquals(round($exact['net']), $exact['net']);
+    }
     public function test_esi_stops_above_21000_basic_and_bonus_falls_back_to_basic(): void
     {
         $employee = $this->employee('Manager', 0, ['basic' => 22000]);
@@ -221,6 +237,7 @@ class WageRegisterTest extends TestCase
         $this->assertEquals(1832.6, $this->amount($result['earnings'], 'bonus'), '8.33% of earned basic without a minimum wage');
         $this->assertEquals(1800, $this->amount($result['deductions'], 'pf'));
     }
+
     public function test_invoice_lines_follow_the_wage_sheet(): void
     {
         $sheet = SalarySheet::create(['company_id' => $this->company->id, 'month' => '2026-09-01', 'generated_at' => now()]);

@@ -22,6 +22,7 @@
             'round_earnings' => ['Round Each Earning To The Rupee ?', $yesNo],
             'round_ot_rate' => ['Round The OT / PH Hourly Rate To The Rupee ?', $yesNo],
             'exact_ot' => ['Wage Register: Pay OT At The Exact Rate ?', $yesNo],
+            'round_wages' => ['Wage Register: Round Wages And Net Pay To The Rupee ?', $yesNo],
         ];
     @endphp
 
@@ -165,6 +166,9 @@
                             @endif
                             @if ($field === 'exact_ot')
                                 <p class="mt-1 text-xs text-gray-500">{{ __('For the wage register method: Yes pays overtime at Basic + DA ÷ 26 ÷ 8 × 2 in paise (as the Songwon sheet does) and PH present wages at that rate, rounded once. No rounds the hourly rate to the rupee first (as the Amneal sheet does).') }}</p>
+                            @endif
+                            @if ($field === 'round_wages')
+                                <p class="mt-1 text-xs text-gray-500">{{ __('For the wage register method: Yes rounds the month\'s wages to the rupee (a ROUND OFF line) and the net pay too, as the Amneal and Songwon sheets do. No keeps both in paise, as the Daramic sheet does.') }}</p>
                             @endif
                             @if ($field === 'round_earnings')
                                 <p class="mt-1 text-xs text-gray-500">{{ __('Basic, HRA, conveyance and bonus are each rounded to the rupee (as the RPSPL, PepsiCo and PI sheets do); overtime stays exact.') }}</p>
