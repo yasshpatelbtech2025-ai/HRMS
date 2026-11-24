@@ -466,6 +466,19 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
 
     // Finance › Invoice: one invoice for every company (App\Services\Finance\MasterInvoice).
     // Finance › Invoice › Import Invoices: many invoices from one Excel sheet.
+    // Finance › Annexure: the annexures sent with invoices.
+    Route::controller(\App\Http\Controllers\FinanceAnnexureController::class)->prefix('finance/annexures')->group(function () {
+        Route::get('/', 'index')->name('finance.annexures');
+        Route::get('new', 'create')->name('finance.annexures.create');
+        Route::post('/', 'store')->name('finance.annexures.store');
+        Route::get('{annexure}', 'show')->whereNumber('annexure')->name('finance.annexures.show');
+        Route::get('{annexure}/print', 'print')->whereNumber('annexure')->name('finance.annexures.print');
+        Route::get('{annexure}/edit', 'edit')->whereNumber('annexure')->name('finance.annexures.edit');
+        Route::put('{annexure}', 'update')->whereNumber('annexure')->name('finance.annexures.update');
+        Route::get('{annexure}/download', 'download')->whereNumber('annexure')->name('finance.annexures.download');
+        Route::delete('{annexure}', 'destroy')->whereNumber('annexure')->name('finance.annexures.destroy');
+    });
+
     Route::get('finance/import/template', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'template'])->name('finance.import.template');
     Route::post('finance/import', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'store'])->name('finance.import');
     Route::controller(FinanceInvoiceController::class)->prefix('finance')->group(function () {

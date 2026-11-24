@@ -34,6 +34,8 @@ return [
         'firm.index', 'firm.documents', 'company.id-card-formats', 'company.devices', 'finance.index',
         // The salary bank file is what actually sends the money.
         'finance.bank',
+        // Every worker's CTC.
+        'finance.annexures',
         // Every worker's UAN and PF wages.
         'pf.index',
         'configs.recently-deleted', 'configs.activity-log', 'configs.menu',
