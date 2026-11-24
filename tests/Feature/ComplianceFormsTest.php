@@ -103,7 +103,7 @@ class ComplianceFormsTest extends TestCase
             // Gujarat set.
             'gj-form-13' => [[], ['Form XIII', 'Register of Workmen Employed by Contractor', 'Gopal Bhat', '01-09-1994', 'Male', '01-07-2026']],
             'gj-form-14' => [$september, ['Employment Card', 'Gopal Bhat', '959.29 per day', 'From 01-07-2026']],
-            'gj-form-15-service' => [[], ['Form XV', 'Service Certificate', 'Gopal Bhat', '01-09-1994', 'Rooplal Rao Bhat', '01-07-2026', 'Till date']],
+            'gj-form-15-service' => [[], ['Form XV', 'Service Certificate', 'Gopal Bhat', '01-09-1994', 'Rooplal Rao Bhat', '01-07-2026', 'Till date', '959.29 per day']],
             'gj-form-15-adult' => [$september, ['Register of Adult Workers', 'Gopal Bhat', '01-09-1994', 'Male', 'Rooplal Rao Bhat', '01-07-2026', 'General']],
             'gj-form-16' => [$september, ['Muster Roll', 'September 2026', 'Gopal Bhat', 'Rooplal Rao Bhat', 'P', 'P']],
             'gj-form-28' => [$september, ['Muster Roll', 'Form No. 28', 'September 2026', 'Total man-days paid for', 'Gopal Bhat', '01-07-2026', '01-09-2026', 'P/PH = Present on a public holiday']],

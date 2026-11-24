@@ -1,8 +1,10 @@
 {{-- Form XV (Rule 77), service certificate for the employee picked; the Gujarat and MP sets share it. --}}
 @php
     $e = $employee;
-    $daily = $e->pay_frequency === 'daily';
-    $rate = (float) $e->salaryElements->whereIn('element', config('employee.gross_salary_elements'))->sum(fn ($x) => (float) $x->{$daily ? 'daily' : 'monthly'});
+    // Rate of wage: one day's gross as per the salary structure (each gross element per day, monthly ÷ 26),
+    // or the daily rate of a daily-rated employee without a breakdown.
+    $rate = round((float) $e->salaryElements->whereIn('element', config('employee.gross_salary_elements'))->sum(fn ($x) => (float) $x->daily), 2)
+        ?: (float) $e->daily_rate;
 @endphp
 <h1>Form XV</h1>
 <p class="sub">(See rule 77)</p>
@@ -22,6 +24,6 @@
     <tr><th>From</th><th>To</th></tr>
     <tr class="colno"><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td></tr>
     <tr><td>1</td><td>{{ $e->date_of_joining?->format('d-m-Y') }}</td><td>{{ $e->separation_date?->format('d-m-Y') ?? ($e->exists ? 'Till date' : '') }}</td>
-        <td>{{ $e->position?->name }}</td><td>{{ $rate ? number_format($rate, 2).($daily ? ' per day' : ' per month') : '' }}</td><td></td></tr>
+        <td>{{ $e->position?->name }}</td><td>{{ $rate ? number_format($rate, 2).' per day' : '' }}</td><td></td></tr>
 </table>
 <p style="margin-top: 40px; text-align: right;"><strong>Signature of Contractor</strong></p>
