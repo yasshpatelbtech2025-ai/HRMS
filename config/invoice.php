@@ -43,22 +43,6 @@ return [
         '27' => 'Maharashtra', '29' => 'Karnataka', '30' => 'Goa', '32' => 'Kerala', '33' => 'Tamil Nadu', '36' => 'Telangana', '37' => 'Andhra Pradesh',
     ],
 
-    // Finance › Invoice › Import: the client invoice formats to choose before uploading (numbered as the format files),
-    // each with the company its invoices belong to (matched by name; it can be changed on the form).
-    'import_formats' => [
-        'toesl-tata' => ['label' => '1. TOESL – Tata Chemicals', 'company' => 'Tata Chemicals - TOESL'],
-        'toesl-rallis' => ['label' => '2. TOESL – Rallis', 'company' => 'Rallis SEZ - TOESL'],
-        'laxmi-skilled' => ['label' => '3. Laxmi Organic – Skilled', 'company' => 'Laxmi Organic Industries Ltd'],
-        'laxmi-unskilled' => ['label' => '4. Laxmi Organic – Unskilled', 'company' => 'Laxmi Organic Industries Ltd'],
-        'gnal' => ['label' => '5. GNAL', 'company' => 'GNAL'],
-        'rallis-india' => ['label' => '6. Rallis India (SEZ Direct)', 'company' => 'Rallis SEZ - Direct'],
-        'trustin' => ['label' => '7. Trustin Tape', 'company' => 'Trustin Tape Pvt Ltd'],
-        'godrej' => ['label' => '8. Godrej Agrovet', 'company' => 'Godrej Agrovet Limited'],
-        'rallis-c44' => ['label' => '9. Rallis C-44 Direct', 'company' => 'Rallis C44 - Direct'],
-        'wwss-vehicle' => ['label' => '10. WWSS – Vehicle', 'company' => null],
-        'wwss-guest-house' => ['label' => '11. WWSS – Guest House', 'company' => null],
-        'other' => ['label' => 'Other client invoice (any printed format)', 'company' => null],
-    ],
     'service_charge_rate' => 8.5,
     'gst_rate' => 18,
 

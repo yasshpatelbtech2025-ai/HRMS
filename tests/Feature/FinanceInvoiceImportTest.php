@@ -88,26 +88,6 @@ class FinanceInvoiceImportTest extends TestCase
         $this->assertSame(1, FinanceInvoice::count());
     }
 
-    public function test_a_client_format_is_chosen_before_uploading(): void
-    {
-        $laxmi = Company::factory()->create(['establishment_name' => 'Laxmi Organic Industries Ltd']);
-        $other = Company::factory()->create(['establishment_name' => 'GNAL']);
-        $this->get(route('finance.index'))->assertOk()->assertSeeInOrder(['1. How are you uploading?', 'Client invoice format', 'Bulk upload (template)', '2. Which invoice format?', '3. Laxmi Organic – Skilled', '11. WWSS – Guest House', '3. Choose the file(s) and upload']);
-
-        // A format must be chosen.
-        $this->post(route('finance.import'), ['mode' => 'format', 'files' => [$this->printed('26/27-309', [[1, 'Labour Supply', '', '', 1000]])]])->assertSessionHasErrors('format');
-
-        // The format brings its company; a company chosen on the form wins.
-        $this->post(route('finance.import'), ['mode' => 'format', 'format' => 'laxmi-skilled', 'files' => [$this->printed('26/27-309', [[1, 'Labour Supply', '', '', 1000]])]])
-            ->assertRedirect(route('finance.index'))->assertSessionHas('status', '1 invoice imported: 26/27-309.');
-        $this->post(route('finance.import'), ['mode' => 'format', 'format' => 'laxmi-skilled', 'company' => $other->uuid, 'files' => [$this->printed('26/27-310', [[1, 'Labour Supply', '', '', 1000]])]])
-            ->assertSessionHas('status', '1 invoice imported: 26/27-310.');
-        $this->assertSame(['laxmi-skilled', $laxmi->id], [FinanceInvoice::where('invoice_no', '26/27-309')->value('format'), FinanceInvoice::where('invoice_no', '26/27-309')->value('company_id')]);
-        $this->assertSame($other->id, FinanceInvoice::where('invoice_no', '26/27-310')->value('company_id'));
-
-        // Bulk upload is the template; several files belong to a client format.
-        $this->post(route('finance.import'), ['mode' => 'bulk', 'files' => [$this->printed('26/27-311', []), $this->printed('26/27-312', [])]])->assertSessionHasErrors('file');
-    }
     /** A sheet laid out like the printed client invoices (TOESL format): header box, table, totals. */
     private function printed(string $number, array $rows, string $name = 'invoice.xlsx'): UploadedFile
     {

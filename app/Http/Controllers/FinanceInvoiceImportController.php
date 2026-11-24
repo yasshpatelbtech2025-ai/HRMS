@@ -68,24 +68,14 @@ class FinanceInvoiceImportController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $request->validate([
-            'mode' => ['nullable', 'in:bulk,format'],
-            'format' => ['nullable', 'required_if:mode,format', 'in:'.implode(',', array_keys(config('invoice.import_formats', [])))],
-            'company' => ['nullable', 'uuid'],
             'file' => ['required_without:files', 'file', 'mimes:xlsx,csv,txt', 'max:10240'],
-            'files' => ['array', 'max:50'], 'files.*' => ['file', 'mimes:xlsx,csv,txt', 'max:10240'],
-        ], ['format.required_if' => __('Choose the client\'s invoice format.'), 'file.required_without' => __('Choose a file to upload.'), 'file.mimes' => __('The file must be an .xlsx or .csv file. Save .xls files as .xlsx first.'),
+            'files' => ['array', 'max:50'], 'files.*' => ['file', 'mimes:xlsx', 'max:10240'],
+        ], ['file.required_without' => __('Choose a file to upload.'), 'file.mimes' => __('The file must be an .xlsx or .csv file. Save .xls files as .xlsx first.'),
             'files.*.mimes' => __('Each file must be an .xlsx file. Save .xls files as .xlsx first.')]);
         $files = array_values(array_filter($request->file('files') ?: [$request->file('file')]));
-        // A client's invoice format was chosen (or the files are printed invoices / several files): each tab with an
-        // "Invoice No :" is an invoice. Bulk upload is the template, a row per charge.
-        $mode = $request->input('mode');
-        if ($mode === 'format' || ($mode !== 'bulk' && (count($files) > 1 || (strtolower($files[0]->getClientOriginalExtension()) === 'xlsx' && PrintedInvoice::looksPrinted($files[0]->getRealPath()))))) {
-            $company = $request->filled('company') ? Company::where('uuid', $request->input('company'))->first() : null;
-
-            return $this->storePrinted($files, $request, $request->input('format'), $company);
-        }
-        if (count($files) > 1) {
-            return back()->withErrors(['file' => __('Bulk upload takes one filled-in template. For several invoice files, choose "Client invoice format".')]);
+        // Printed invoices (the client formats, an invoice per tab), or several files: each tab with an "Invoice No :" is an invoice.
+        if (count($files) > 1 || (strtolower($files[0]->getClientOriginalExtension()) === 'xlsx' && PrintedInvoice::looksPrinted($files[0]->getRealPath()))) {
+            return $this->storePrinted($files, $request);
         }
         $file = $files[0];
         $rows = SheetImport::read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx', self::HEADINGS);
@@ -226,10 +216,8 @@ class FinanceInvoiceImportController extends Controller
      *
      * @param  list<\Illuminate\Http\UploadedFile>  $files
      */
-    private function storePrinted(array $files, Request $request, ?string $format = null, ?Company $company = null): RedirectResponse
+    private function storePrinted(array $files, Request $request): RedirectResponse
     {
-        // The format's company (Laxmi, GNAL …) unless one was chosen on the form; else the customer named on the invoice.
-        $company ??= ($name = config("invoice.import_formats.{$format}.company")) ? Company::where('establishment_name', $name)->first() : null;
         $byName = Company::orderBy('establishment_name')->get()->keyBy(fn (Company $c) => self::key($c->establishment_name));
         $taken = FinanceInvoice::withTrashed()->pluck('invoice_no')->merge(Invoice::withTrashed()->pluck('invoice_no'))->merge(config('invoice.issued_numbers', []))
             ->map(fn ($no) => mb_strtolower(trim((string) $no)))->all();
@@ -265,7 +253,7 @@ class FinanceInvoiceImportController extends Controller
 
                     continue;
                 }
-                $invoices[] = $invoice + ['company' => $company ?? $byName->get(self::key($invoice['values']['bill_name']))];
+                $invoices[] = $invoice + ['company' => $byName->get(self::key($invoice['values']['bill_name']))];
                 array_push($checks, ...array_map(fn ($w) => "{$where}: {$w}", $invoice['warnings'] ?? []));
             }
         }
@@ -275,11 +263,10 @@ class FinanceInvoiceImportController extends Controller
         }
 
         $made = [];
-        DB::transaction(function () use ($invoices, $request, $format, &$made) {
+        DB::transaction(function () use ($invoices, $request, &$made) {
             foreach ($invoices as $invoice) {
                 $values = MasterInvoice::normalize(['issuer' => MasterInvoice::firmDetails()] + $invoice['values']);
                 $made[] = FinanceInvoice::create([
-                    'format' => $format ?? 'master',
                     'company_id' => $invoice['company']?->id,
                     'invoice_no' => $invoice['number'],
                     'invoice_date' => ($invoice['date'] ?? CarbonImmutable::today())->toDateString(),
