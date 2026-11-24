@@ -146,7 +146,7 @@ class ComplianceFormsTest extends TestCase
             // New labour code set.
             'lc-form-1' => [$september, ['Form 1', 'Register of Wages, Overtime, Fine', 'Name of the Employer', 'PI Industry', '0001', 'Gopal Bhat', 'Daily', '01-09-2026', '30-09-2026', '2', '959.29', '1,918.58', 'NIL']],
             'lc-form-4' => [$september, ['Form IV', 'Employee Register', 'PI Industry', '0001', 'Gopal', 'Bhat', 'Rooplal Rao Bhat', '01-09-1994', '101209880378']],
-            'lc-form-5' => [$september, ['Form V', 'Wage Slip', 'Gopal Bhat', 'Rooplal Rao Bhat', '101209880378', '959.29', 'Earn Basic', '1,918.58', 'Advanced Bonus', 'Net wages paid']],
+            'lc-form-5' => [$september, ['FORM V (See rule 52) - Central Rules - Wage Code', 'FORM XVI (See rule 72(2))', 'WAGE SLIP', 'Work Location', 'PI Industry', 'Name of employee', 'Gopal Bhat', 'Rooplal Rao Bhat', '101209880378', 'Rate of Wages payable', '959.29', 'Total attendance / Unit of work done', 'Gross wages payable', 'PF Adjustment', 'Net wages Paid']],
             'lc-form-13' => [$september, ['Form 13', 'Register of Workers, Wages', 'Attendance', '0001', 'Gopal Bhat', '1,918.58', 'NIL']],
             'lc-form-14' => [$september, ['Form 14', 'Attendance Register (Muster Roll)', 'Gopal Bhat', 'Rooplal Rao Bhat', '01-07-2026', 'P', 'P']],
             'lc-form-17' => [$september, ['Form 17', 'Register of Adult Workers', 'Gopal Bhat', '01-09-1994', 'Male', 'Rooplal Rao Bhat', '01-07-2026']],
