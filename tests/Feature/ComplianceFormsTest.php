@@ -106,6 +106,7 @@ class ComplianceFormsTest extends TestCase
             'gj-form-15-service' => [[], ['Form XV', 'Service Certificate', 'Gopal Bhat', '01-09-1994', 'Rooplal Rao Bhat', '01-07-2026', 'Till date']],
             'gj-form-15-adult' => [$september, ['Register of Adult Workers', 'Gopal Bhat', '01-09-1994', 'Male', 'Rooplal Rao Bhat', '01-07-2026', 'General']],
             'gj-form-16' => [$september, ['Muster Roll', 'September 2026', 'Gopal Bhat', 'Rooplal Rao Bhat', 'P', 'P']],
+            'gj-form-28' => [$september, ['Muster Roll', 'Form No. 28', 'September 2026', 'Total man-days paid for', 'Gopal Bhat', '01-07-2026', '01-09-2026', 'P/PH = Present on a public holiday']],
             'gj-form-17' => [$september, ['Form 17 Register of Wages', 'Contractor Name', 'Wage Month', 'September 2026', 'Salary Structure', 'Bank Details', 'Emp Code', 'Payable Day', '0001', 'Gopal Bhat', '2', '959.29', '1,918.58', 'Total']],
             'gj-form-18' => [['year' => 2026], ['Form 18', 'Register of Leave with Wages', 'Gopal Bhat', 'Rooplal Rao Bhat', '01-07-2026', 'Sep 2026', '2', 'Total']],
             'gj-form-19' => [$september, ['Wages Slip', '0001', 'September 2026', 'Gopal Bhat', 'Basic + DA', '1,918.58', 'Net Pay']],
@@ -182,6 +183,7 @@ class ComplianceFormsTest extends TestCase
             \App\Models\AttendanceDay::create(['company_id' => $this->company->id, 'employee_id' => $this->employee->id, 'work_date' => $date, 'code' => $code]);
         }
 
+        $this->form('gj-form-28', ['month' => '2026-10'])->assertOk()->assertSee('October 2026 (23 Sep – 22 Oct 2026)')->assertSee('23-09-2026')->assertSee('22-10-2026');
         foreach (['gj-form-d', 'gj-form-16', 'mp-form-v', 'lc-form-14'] as $form) {
             $html = $this->form($form, ['month' => '2026-10'])->assertOk()->assertSee('October 2026 (23 Sep – 22 Oct 2026)')->getContent();
             $this->assertSame(30, substr_count($html, '<th class="day">'), $form);
