@@ -449,6 +449,18 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     });
 
     // Money › PF: the PF sheet and ECR file of a company for a month.
+    // Query: everyone's questions and change requests about the HRMS, read by Claude, approved by the director.
+    Route::controller(\App\Http\Controllers\QueryController::class)->prefix('queries')->group(function () {
+        Route::get('/', 'index')->name('queries.index');
+        Route::post('/', 'store')->name('queries.store');
+        Route::get('{query}', 'show')->name('queries.show');
+        Route::get('{query}/state', 'state')->name('queries.state');
+        Route::post('{query}/answer', 'answer')->name('queries.answer');
+        Route::post('{query}/detail', 'detail')->name('queries.detail');
+        Route::post('{query}/retry', 'retry')->name('queries.retry');
+        Route::post('{query}/decide', 'decide')->name('queries.decide');
+    });
+
     Route::get('pf', [\App\Http\Controllers\PfController::class, 'index'])->name('pf.index');
     Route::get('pf/{company}/download/{format}', [\App\Http\Controllers\PfController::class, 'download'])->whereIn('format', ['xlsx', 'pdf', 'ecr'])->name('pf.download');
 

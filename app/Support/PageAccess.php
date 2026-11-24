@@ -73,7 +73,7 @@ class PageAccess
         if (Str::is(config('access.admin_only'), $route) || self::directorOnly($route) || Str::is(config('access.director_strict'), $route)) {
             return self::NONE;
         }
-        if (Str::is(config('access.own_computer'), $route)) {
+        if (Str::is(config('access.own_computer'), $route) || Str::is(config('access.everyone', []), $route)) {
             return self::WRITE;
         }
         $tab = self::tabFor($route);

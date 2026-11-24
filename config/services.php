@@ -33,6 +33,12 @@ return [
         'path' => env('CHROME_PATH', 'C:\Program Files\Google\Chrome\Application\chrome.exe'),
     ],
 
+    // Query section: Claude reads the queries and asks its questions (ANTHROPIC_API_KEY in .env).
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'query_model' => env('QUERY_MODEL', 'claude-opus-5-5'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

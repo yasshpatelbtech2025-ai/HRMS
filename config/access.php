@@ -26,6 +26,9 @@ return [
     // Company › Office computer: every admin and user sets their own (never the director, who signs in anywhere).
     'own_computer' => ['company.office-computer*'],
 
+    // Pages every login can use, whatever the director has set (Query: anyone can ask).
+    'everyone' => ['queries.*'],
+
     // Tabs users don't get unless the director gives them access (the others default to read & write).
     'restricted' => [
         'firm.index', 'firm.documents', 'company.id-card-formats', 'company.devices', 'finance.index',

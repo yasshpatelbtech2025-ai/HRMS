@@ -16,6 +16,7 @@
         'Compliance' => [['compliance', 'Compliance', 'shield'], ['documents', 'Documents', 'document']],
         'Money' => [['payroll', 'Payroll', 'wallet'], ['pf', 'PF', 'receipt'], ['finance', 'Finance', 'banknotes']],
         'Insights' => [['reports', 'Reports', 'chart']],
+        'Help' => [['queries', 'Query', 'inbox']],
         'Admin' => [['configs', 'Settings', 'cog']],
     ];
 

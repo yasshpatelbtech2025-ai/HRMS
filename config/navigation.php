@@ -92,6 +92,11 @@ return [
         'employees' => 'Employee report',
     ],
 
+    // Query: questions and change requests about the HRMS (every login).
+    'queries' => [
+        '' => 'Query',
+    ],
+
     'configs' => [
         '' => 'Attendance',
         'payroll' => 'Payroll',
