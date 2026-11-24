@@ -63,7 +63,10 @@
     .sheet.compact h1 { font-size: 19px; }
     .sheet.compact h1.big { font-size: 26px; }
     .sheet.compact .sub, .sheet.compact .caption { font-size: 14px; }
-    .sheet.compact table.info td { font-size: 13px; padding: 3px 6px 3px 0; }
+    /* The heading block kept tight, so a landscape register starts high and fills the A4 page. */
+    .sheet.compact h1 { margin: 0 0 2px; }
+    .sheet.compact .sub { margin: 0; }
+    .sheet.compact table.info td { font-size: 13px; padding: 1px 6px 1px 0; }
     .sheet.compact table.reg th, .sheet.compact table.reg td { padding: 5px; }
     .sheet.compact .small { font-size: 11px; }
     .sheet.compact .card14 { padding: 0; border: none; }

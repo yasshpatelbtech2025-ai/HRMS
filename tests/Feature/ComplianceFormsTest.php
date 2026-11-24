@@ -107,7 +107,7 @@ class ComplianceFormsTest extends TestCase
             'gj-form-15-adult' => [$september, ['Register of Adult Workers', 'Gopal Bhat', '01-09-1994', 'Male', 'Rooplal Rao Bhat', '01-07-2026', 'General']],
             'gj-form-16' => [$september, ['Muster Roll', 'September 2026', 'Gopal Bhat', 'Rooplal Rao Bhat', 'P', 'P']],
             'gj-form-28' => [$september, ['Muster Roll', 'Form No. 28', 'September 2026', 'Total man-days paid for', 'Gopal Bhat', '01-07-2026', '01-09-2026', 'P/PH = Present on a public holiday']],
-            'gj-form-17' => [$september, ['Form 17 Register of Wages', 'Contractor Name', 'Wage Month', 'September 2026', 'Salary Structure', 'Bank Details', 'Emp Code', 'Payable Day', '0001', 'Gopal Bhat', '2', '959.29', '1,918.58', 'Total']],
+            'gj-form-17' => [$september, ['Form-17, Register Of Wages', 'Contractor Name', 'Client Name', 'PI Industry', 'Wage Month', 'September 2026', 'Earnings', 'Deductions', 'Basic Salary', 'Bonus 8.33%', 'Gross Salary', 'OT Hrs', 'PF @12%', 'L.W.F', 'PH OT Hrs (Present)', 'Net Salary Payable', 'Gopal Bhat', '0001', '1,918.58', 'Total']],
             'gj-form-18' => [['year' => 2026], ['Form 18', 'Register of Leave with Wages', 'Gopal Bhat', 'Rooplal Rao Bhat', '01-07-2026', 'Sep 2026', '2', 'Total']],
             'gj-form-19' => [$september, ['Wages Slip', '0001', 'September 2026', 'Gopal Bhat', 'Basic + DA', '1,918.58', 'Net Pay']],
             'gj-form-20' => [$september, ['Register of Deductions for Damage or Loss', 'No deduction for damage or loss — NIL — for the month of September 2026', 'Add Row']],
@@ -537,8 +537,8 @@ class ComplianceFormsTest extends TestCase
         $this->form('gratuity-form-f')->assertOk()->assertSeeInOrder(['To.', 'Srympex Staffing Pvt Ltd', '208/209, 7X Business Hub', 'Signature of the employer', 'Srympex Staffing Pvt Ltd']);
         $this->form('gj-form-a')->assertOk()->assertSeeInOrder(['Name of Establishment', 'Srympex Staffing Pvt Ltd', 'Principal Employer Name', 'PI Industry', 'Site Address', 'Plot 4, GIDC']);
         $this->form('gj-form-17')->assertOk()->assertSeeInOrder([
-            'Contractor Name', 'Srympex Staffing Pvt Ltd', '208/209, 7X Business Hub',
-            'Site Name', 'PI Industry, Plot 4, GIDC',
+            'Contractor Name', 'Srympex Staffing Pvt Ltd', 'Client Name', 'PI Industry',
+            'Address', '208/209, 7X Business Hub', 'Address', 'Plot 4, GIDC',
         ]);
     }
 

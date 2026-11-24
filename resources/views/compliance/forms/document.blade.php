@@ -8,7 +8,7 @@
     @include('compliance.forms._styles')
     <style>
         body { margin: 0; background: #fff; }
-        @page { size: A4 {{ $landscape ? 'landscape' : 'portrait' }}; margin: 8mm; }
+        @page { size: A4 {{ $landscape ? 'landscape' : 'portrait' }}; margin: {{ $landscape ? '6mm' : '8mm' }}; }
     </style>
 </head>
 <body>

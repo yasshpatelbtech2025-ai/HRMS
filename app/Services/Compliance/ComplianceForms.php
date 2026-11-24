@@ -544,8 +544,6 @@ class ComplianceForms
             // Form 1 lists each employee's fines and damage deductions of the month beside their wages.
             'gj-form-1', 'lc-form-1', 'lc-form-13' => $this->staff->for($company, $month) + ['fines' => $entryRows('form-21', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-21' || ($r['type'] ?? '') === 'Fines'))->groupBy(fn ($r) => $r['employee']?->id),
                 'damages' => $entryRows('form-20', 'form-c')->filter(fn ($r) => ($r['entry']->form === 'form-20' || in_array($r['type'] ?? '', ['Damage', 'Loss'], true)))->groupBy(fn ($r) => $r['employee']?->id)],
-            // Form 17 is the Payroll wage sheet's register, laid out the same.
-            'gj-form-17' => ['sheet' => $sheet = SalarySheet::where('company_id', $company->id)->whereDate('month', $month)->first(), 'register' => $sheet ? WageSheet::table($sheet) : null, 'month' => $month],
             'gj-form-22', 'mp-form-xxii' => $this->staff->for($company, $month) + ['advances' => $this->advances($company, $month)['advances']],
             'gj-form-18-leave' => $this->leaveYear($company, $request),
             'lc-form-19', 'lc-form-20' => $this->leaveLedger($this->leaveYear($company, $request)),
