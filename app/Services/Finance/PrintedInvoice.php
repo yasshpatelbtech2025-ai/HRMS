@@ -245,6 +245,10 @@ class PrintedInvoice
             $rate = $rateCol !== null ? MasterInvoice::number($texts[$rateCol] ?? '') : null;
             // Qty × rate only when it gives the amount (a total salary with OT is kept as the amount).
             $exact = $qty !== null && $rate !== null && abs(round($qty * $rate, 2) - $amount) < 0.05;
+            // A deduction ("Less Canteen(-)", "(-) Travelling", "Less: Advance") is taken off, whatever sign the sheet shows.
+            if (self::isDeduction($description)) {
+                [$amount, $exact] = [-abs($amount), false];
+            }
             $detail = collect($detailCols)->map(fn ($c) => self::detail($cells[$c] ?? null))->filter()->implode(', ');
             $values[$service ? 'other_items' : 'items'][] = [
                 'description' => $description,
@@ -335,5 +339,11 @@ class PrintedInvoice
             is_scalar($v) => trim((string) $v),
             default => '',
         };
+    }
+
+    /** A charge line that is taken off: starts with "Less", or is marked (-). */
+    public static function isDeduction(string $description): bool
+    {
+        return (bool) preg_match('/^\s*less\b|\(\s*-\s*\)|^\s*-\s*[a-z]/i', $description);
     }
 }

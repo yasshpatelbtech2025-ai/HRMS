@@ -115,6 +115,12 @@ class Company extends Model
         return $this->belongsToMany(Holiday::class)->withTimestamps();
     }
 
+    /** Team members given this company (admin and director see every company). */
+    public function users(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(User::class)->withTimestamps();
+    }
+
     /**
      * Name shown in pickers and lists, e.g. "PI Industry [Srympex]".
      */

@@ -45,12 +45,15 @@ class CompanyController extends Controller
             'states' => $this->choices('state', self::STATES),
             'countries' => $this->choices('country', config('employee.countries')),
             'contracts' => $this->choices('contract'),
+            // Team members whose access is given here (admin and director see every company).
+            'team' => $request->user()->isAdmin() ? self::team()->load('companies:id') : collect(),
         ]);
     }
 
     public function store(CompanyRequest $request): RedirectResponse
     {
-        Company::create($request->validated());
+        $company = Company::create($request->validated());
+        $this->giveAccess($request, $company);
 
         return back()->with('status', __('Company added.'));
     }
@@ -58,8 +61,28 @@ class CompanyController extends Controller
     public function update(CompanyRequest $request, Company $company): RedirectResponse
     {
         $company->update($request->validated());
+        $this->giveAccess($request, $company);
 
         return back()->with('status', __('Company updated.'));
+    }
+
+    /** @return \Illuminate\Support\Collection<int, \App\Models\User> */
+    private static function team(): \Illuminate\Support\Collection
+    {
+        return \App\Models\User::whereNotIn('role', ['admin', 'director'])->orderBy('name')->get(['id', 'name', 'role']);
+    }
+
+    /** The team members ticked on the form get this company; the others don't. Admin and director only. */
+    private function giveAccess(Request $request, Company $company): void
+    {
+        if (! $request->user()->isAdmin() || ! $request->boolean('team_shown')) {
+            return;
+        }
+        $team = self::team()->pluck('id');
+        $ticked = $team->intersect(array_map('intval', (array) $request->input('team', [])));
+        $company->users()->detach($team->diff($ticked)->all());
+        $company->users()->syncWithoutDetaching($ticked->all());
+        \App\Support\CompanyAccess::forget();
     }
 
     public function destroy(Company $company): RedirectResponse

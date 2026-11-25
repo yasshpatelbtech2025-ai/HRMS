@@ -121,6 +121,28 @@
                 </div>
             @endforeach
         </div>
+
+        @if (isset($team) && $team->isNotEmpty())
+            {{-- Team access: who can work on this company (admin and director see every company). --}}
+            @php
+                $given = $mine ? array_map('intval', (array) old('team', [])) : ($editing ? $team->filter(fn ($u) => $u->companies->contains('id', $company->id))->pluck('id')->all() : []);
+            @endphp
+            <input type="hidden" name="team_shown" value="1">
+            <fieldset class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
+                <legend class="block pt-2 text-sm font-medium text-gray-700 lg:float-left">{{ __('Team access') }}</legend>
+                <div class="mt-1 lg:col-span-3 lg:mt-0">
+                    <p class="text-xs text-gray-500">{{ __('Team members who can work on this company. Admin and director see every company.') }}</p>
+                    <div class="mt-2 grid gap-1 sm:grid-cols-2">
+                        @foreach ($team as $member)
+                            <label class="flex items-center gap-2 text-sm text-gray-700">
+                                <input type="checkbox" name="team[]" value="{{ $member->id }}" @checked(in_array($member->id, $given, true)) class="rounded border-gray-300 text-primary focus:ring-primary">
+                                {{ $member->name }}@if ($member->role === 'site') <span class="text-xs text-gray-500">({{ __('site') }})</span>@endif
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+            </fieldset>
+        @endif
     </div>
 
     <div class="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">

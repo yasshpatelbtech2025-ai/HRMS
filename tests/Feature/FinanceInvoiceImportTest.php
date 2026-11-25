@@ -162,4 +162,17 @@ class FinanceInvoiceImportTest extends TestCase
         $this->get(route('finance.index'))->assertOk()->assertSee('Imported, but please check these:')->assertSee('These were not imported');
         $this->get(route('finance.index'))->assertOk();
     }
+    public function test_deductions_on_a_printed_invoice_are_taken_off(): void
+    {
+        // Lechler / Daramic / C-44, April 2026: "Less Canteen(-)" and "(-) Travelling" were added instead of taken off.
+        $this->post(route('finance.import'), ['files' => [$this->printed('26/27-501', [
+            [1, 'Manpower Supply Charges for April 26', '', '', 1000], [2, 'Service Charge', '', '', 100],
+            ['', 'Less Canteen(-)', '', '', 50], ['', '(-) Travelling', '', '', 20], ['', 'Less: Advance', '', '', -30],
+            ['', 'IGST @ 18%', '', '', 180], ['', 'Grand Total', '', '', 1180],
+        ], 'lechler.xlsx')]])->assertSessionHas('status')->assertSessionHas('import_check', []);
+        $invoice = FinanceInvoice::where('invoice_no', '26/27-501')->sole();
+        $this->assertSame(['1000', '100', '-50', '-20', '-30'], array_column($invoice->values['items'], 'amount'));
+        $this->assertEquals(1180, $invoice->total);
+        $this->assertFalse(\App\Services\Finance\PrintedInvoice::isDeduction('Manpower Supply - Lessee site'));
+    }
 }

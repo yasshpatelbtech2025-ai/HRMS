@@ -141,4 +141,29 @@ class CompanyTest extends TestCase
         $this->assertStringContainsString('Alpha Pharma', $csv);
         $this->assertStringNotContainsString('Beta Packaging', $csv);
     }
+    public function test_a_new_client_is_given_to_the_team_members_ticked(): void
+    {
+        $this->login();
+        $old = Company::factory()->create(['establishment_name' => 'Old Client']);
+        $kinjal = User::factory()->user([$old])->create(['name' => 'Kinjal Rohit']);
+        $nehal = User::factory()->user([])->create(['name' => 'Nehal']);
+
+        $this->get(route('company.index'))->assertOk()->assertSeeInOrder(['Add company', 'Team access', 'Kinjal Rohit', 'Nehal']);
+        $this->from(route('company.index'))->post(route('company.store'), [
+            '_modal' => 'create-company', 'establishment_name' => 'New Client', 'state' => 'Gujarat',
+            'team_shown' => 1, 'team' => [$kinjal->id],
+        ])->assertSessionHas('status');
+        $new = Company::where('establishment_name', 'New Client')->sole();
+        $this->assertEqualsCanonicalizing([$old->id, $new->id], $kinjal->companies()->pluck('companies.id')->all());
+        $this->assertSame([], $nehal->companies()->pluck('companies.id')->all());
+
+        // Editing: Nehal is given it and Kinjal's tick is taken off; her other company stays.
+        $this->put(route('company.update', $new), ['_modal' => 'x', 'establishment_name' => 'New Client', 'state' => 'Gujarat', 'team_shown' => 1, 'team' => [$nehal->id]])->assertSessionHas('status');
+        $this->assertSame([$old->id], $kinjal->companies()->pluck('companies.id')->all());
+        $this->assertSame([$new->id], $nehal->companies()->pluck('companies.id')->all());
+
+        // A team member can't give access.
+        $this->actingAs($nehal)->put(route('company.update', $new), ['establishment_name' => 'New Client', 'state' => 'Gujarat', 'team_shown' => 1, 'team' => [$kinjal->id]]);
+        $this->assertSame([$old->id], \Illuminate\Support\Facades\DB::table('company_user')->where('user_id', $kinjal->id)->pluck('company_id')->map(fn ($id) => (int) $id)->all());
+    }
 }
