@@ -178,6 +178,33 @@ class SalaryBasisTest extends TestCase
         $this->assertEquals(534.50, $this->amount($half['earnings'], 'ph_wages'), '4 hrs × 534.50 ÷ 8 × 2');
     }
 
+    public function test_a_holiday_marked_worked_without_hours_is_a_days_ph_present_hours_for_monthly_staff(): void
+    {
+        // Songwon (TOESL), monthly: Basic + DA ₹20,180.85, the PH OT row marks 2 Oct worked and no hours are typed in.
+        // The wage sheet: PH present hours 8 × (776.19 ÷ 8 × 2 = 194.05) = ₹1,552.
+        $this->setting->update(['salary_basis' => 'monthly', 'exact_ot' => true]);
+        $employee = $this->dailyEmployee([]);
+        $employee->update(['pay_frequency' => 'monthly', 'shift_id' => null]);
+        $employee->salaryElements()->create(['element' => 'basic', 'monthly' => 20180.85]);
+        $attendance = $this->october(27);
+        $attendance['days']['2026-10-02'] = ['status' => 'P', 'holiday' => 'Gandhi Jayanti', 'mark' => 'P', 'offDayWork' => true] + $attendance['days']['2026-10-02'];
+        $calculate = fn (array $attendance) => app(PayrollCalculator::class)->calculate($employee->fresh(['shift', 'salaryElements', 'position']), CarbonImmutable::parse('2026-10-01'), $attendance, $this->setting->fresh(), 5);
+
+        $result = $calculate($attendance);
+        $this->assertEquals(1552, $this->amount($result['earnings'], 'ph_wages'));
+        $this->assertNull(collect($result['earnings'])->firstWhere('key', 'overtime'));
+
+        // Rallis C44: the day row says PH and the PH(P) row marks it worked; hours typed in are paid as they are.
+        $attendance['days']['2026-10-02']['status'] = 'PH';
+        $this->assertEquals(1552, $this->amount($calculate($attendance)['earnings'], 'ph_wages'));
+        $attendance['days']['2026-10-02']['ot'] = 4.0;
+        $this->assertEquals(776, $this->amount($calculate($attendance)['earnings'], 'ph_wages'));
+
+        // A holiday not marked worked is not PH present work.
+        $attendance['days']['2026-10-02'] = ['ot' => 0.0, 'offDayWork' => false, 'mark' => 'PH'] + $attendance['days']['2026-10-02'];
+        $this->assertNull(collect($calculate($attendance)['earnings'])->firstWhere('key', 'ph_wages'));
+    }
+
     public function test_esi_stops_when_basic_per_day_is_over_808(): void
     {
         $employee = $this->dailyEmployee(['basic' => 820]);

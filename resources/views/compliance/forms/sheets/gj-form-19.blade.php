@@ -10,8 +10,8 @@
             <tr><td colspan="2" style="text-align: left;">Employee No.: <strong>{{ $r['code'] }}</strong></td><td colspan="2" style="text-align: left;">Month: <strong>{{ $month->format('F Y') }}</strong></td></tr>
             <tr><td colspan="4" style="text-align: left;">Name &amp; Address of Contractor: <strong>{{ $firmName }}</strong>{{ $firmAddress ? ', '.$firmAddress : '' }}</td></tr>
             <tr><td colspan="2" style="text-align: left;">Employee Name: <strong>{{ $r['name'] }}</strong></td><td colspan="2" style="text-align: left;">Designation: <strong>{{ $r['designation'] }}</strong></td></tr>
-            <tr><td colspan="2" style="text-align: left;">Nature and Location of Work: <strong>{{ $location }}</strong></td><td style="text-align: left;">DOJ: <strong>{{ $r['doj'] }}</strong></td><td style="text-align: left;">UAN: <strong>{{ $r['uan'] }}</strong></td></tr>
-            <tr><td colspan="4" style="text-align: left;">Work Days: <strong>{{ $r['paid_days'] }}</strong> &nbsp; OT Hrs: <strong>{{ $r['ot_hours'] + 0 }}</strong> &nbsp; Leave amount: <strong>{{ $m($r['leave_wages']) }}</strong></td></tr>
+            <tr><td colspan="2" style="text-align: left;">Nature and Location of Work: <strong>{{ $location }}</strong></td><td style="text-align: left;">ESIC: <strong>{{ $r['esic'] }}</strong></td><td style="text-align: left;">UAN: <strong>{{ $r['uan'] }}</strong></td></tr>
+            <tr><td colspan="2" style="text-align: left;">Work Days: <strong>{{ $r['paid_days'] }}</strong> &nbsp; OT Hrs: <strong>{{ $r['ot_hours'] + 0 }}</strong> &nbsp; Leave amount: <strong>{{ $m($r['leave_wages']) }}</strong></td><td colspan="2" style="text-align: left;">DOJ: <strong>{{ $r['doj'] }}</strong></td></tr>
             <tr><th>Earning</th><th>Amount</th><th>Deduction</th><th>Amount</th></tr>
             @foreach ([
                 ['Basic + DA', $r['basic_da'], 'Prof. Tax', $r['pt']], ['HRA', $r['hra'], 'PF', $r['pf']], ['OT Earn', $r['overtime'], 'ESIC', $r['esi']],

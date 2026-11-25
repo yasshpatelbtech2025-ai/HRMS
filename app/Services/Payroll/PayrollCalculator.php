@@ -143,6 +143,15 @@ class PayrollCalculator
         $perDay = $employee->pay_frequency === 'daily';
         $monthly = fn (string $e) => (float) ($perDay && EmployeeSalaryElement::hasDailyAmount($e) ? ($elements[$e]->daily ?? 0) : ($elements[$e]->monthly ?? 0));
         $days = collect($attendance['days']);
+        // Monthly staff: a holiday marked worked on the attendance sheet (PH in the PH(P) / "PH OT" row) with no
+        // hours typed in is a full day's work on it, the daily hours (half on a half day), paid as PH present
+        // wages, as on the TOESL wage sheets (PH present hours 8). Paid as two present days, it needs no hours.
+        if (! $daily && $setting->holiday_work_pay !== 'double') {
+            $hoursPerDay = (float) ($employee->daily_hour ?: 8);
+            $days = $days->map(fn ($d) => ($d['mark'] ?? null) !== null && ($d['offDayWork'] ?? false) && ($d['holiday'] ?? null) !== null
+                && in_array($d['status'] ?? null, ['P', 'HD', 'PH'], true) && (float) ($d['ot'] ?? 0) == 0
+                ? ['ot' => $d['status'] === 'HD' ? $hoursPerDay / 2 : $hoursPerDay] + $d : $d);
+        }
         // The days of the company's pay cycle (the calendar month, or 21st–20th / 26th–25th).
         $daysInMonth = $days->count() ?: $month->daysInMonth;
 

@@ -1,6 +1,6 @@
 {{--
     Labour code: Form V wage slip (Wage Code rule 52 central / rule 43 state; Form XVI under OSHW rule 72(2)), as
-    Payslip.docx: one slip per employee paid in the month, items numbered as on that format.
+    Payslip.docx: one slip per employee paid in the month, items numbered as on that format, with the ESIC number as item 5.
 --}}
 @php
     $paid = $rows->filter(fn ($r) => $r['payslip'])->values();
@@ -13,6 +13,8 @@
     @php
         $pfAdjustment = round(collect($r['payslip']->deductions)->filter(fn ($l) => stripos((string) ($l['label'] ?? ''), 'pf adj') !== false)->sum('amount'), 2);
         $issued = $r['paid_on'] ?? $r['payslip']->sheet?->approved_at?->format('d-m-Y') ?? '';
+        // Rates per day, as on Saritha's slip (and Form 15): a monthly rate ÷ 26; a daily-rated employee's as it is.
+        $day = fn ($v) => $v === null || $v === '' ? $v : ($r['rate_per'] === 'Daily' ? (float) $v : round((float) $v / 26, 2));
     @endphp
     <div class="card14" style="{{ $loop->last ? '' : 'page-break-after: always; margin-bottom: 24px;' }}">
         <p class="sub" style="margin: 0;">FORM V (See rule 52) - Central Rules - Wage Code</p>
@@ -32,22 +34,23 @@
                 ['2', "Father's / Mother's / Spouse Name", $r['father']],
                 ['3', 'Designation', $r['designation']],
                 ['4', 'UAN', $r['uan']],
-                ['5', 'Bank Account Number', $r['account']],
-                ['6', 'Wage Period', $period],
-                ['7', 'Rate of Wages payable', $m($r['rate_total'])],
-                ['a', 'Basic + DA', $m($r['rate_basic_da'])],
-                ['b', 'HRA', $m($r['rate_hra'])],
-                ['c', 'Conveyance', $m($r['rate_conveyance'])],
-                ['8', 'Total attendance / Unit of work done', $n($r['paid_days'])],
-                ['9', 'Overtime Wages', $m($r['overtime'])],
-                ['10', 'Bonus', $m($r['bonus'])],
-                ['11', 'Gross wages payable', $m($r['gross'])],
-                ['12', 'Total Deductions', $m($r['total_deductions'])],
+                ['5', 'ESIC', $r['esic']],
+                ['6', 'Bank Account Number', $r['account']],
+                ['7', 'Wage Period', $period],
+                ['8', 'Rate of Wages payable', $m($day($r['rate_total']))],
+                ['a', 'Basic + DA', $m($day($r['rate_basic_da']))],
+                ['b', 'HRA', $m($day($r['rate_hra']))],
+                ['c', 'Conveyance', $m($day($r['rate_conveyance']))],
+                ['9', 'Total attendance / Unit of work done', $n($r['paid_days'])],
+                ['10', 'Overtime Wages', $m($r['overtime'])],
+                ['11', 'Bonus', $m($r['bonus'])],
+                ['12', 'Gross wages payable', $m($r['gross'])],
+                ['13', 'Total Deductions', $m($r['total_deductions'])],
                 ['a', 'PF', $m($r['pf'])],
                 ['b', 'ESIC', $m($r['esi'])],
                 ['c', 'PT', $m($r['pt'])],
                 ['d', 'PF Adjustment', $m($pfAdjustment)],
-                ['16', 'Net wages Paid', $m($r['net'])],
+                ['14', 'Net wages Paid', $m($r['net'])],
             ] as [$no, $label, $value])
                 <tr><td class="num">{{ $no }}</td><td @if (in_array($no, ['a', 'b', 'c', 'd'], true)) style="padding-left: 28px;" @endif>{{ $label }}</td><td class="value">{{ $value }}</td></tr>
             @endforeach

@@ -119,7 +119,11 @@ class SalaryGenerationTest extends TestCase
         $this->assertSame(1, Loan::sole()->installments_cleared);
 
         $this->generate()->assertSessionHasErrors('salary_month');
-        $this->delete(route('payroll.destroy', $sheet))->assertSessionHas('error');
+        // Staff cannot delete an approved salary (only the director and admin can, below).
+        $staff = User::factory()->user([$sheet->company_id])->create();
+        $this->actingAs($staff)->delete(route('payroll.destroy', $sheet))->assertSessionHas('error');
+        $this->assertTrue($sheet->fresh()->isApproved());
+        $this->actingAs(User::where('name', 'Srympex')->sole());
         $this->put(route('payroll.payslips.regenerate', Payslip::first()))->assertSessionHasErrors('payslip');
 
         $this->put(route('payroll.paid-date', $sheet), ['paid_date' => '2026-10-07'])->assertSessionHasNoErrors();
@@ -130,6 +134,23 @@ class SalaryGenerationTest extends TestCase
         $this->assertEquals(0, SalaryAdvance::sole()->released_amount);
         $this->assertSame(0, Loan::sole()->installments_cleared);
         $this->assertNull($sheet->fresh()->paid_date);
+    }
+
+    public function test_the_director_or_admin_can_delete_an_approved_salary_with_an_error(): void
+    {
+        $this->generate();
+        $sheet = SalarySheet::sole();
+        $this->put(route('payroll.approve', $sheet))->assertSessionHas('status');
+        $this->assertEquals(1000, SalaryAdvance::sole()->released_amount);
+
+        $this->get(route('payroll.index'))->assertOk()->assertSee('Approved')->assertSee('This salary is approved. Delete it');
+        $this->delete(route('payroll.destroy', $sheet))->assertRedirect(route('payroll.index'))->assertSessionHas('status', 'Salary sheet deleted.');
+        $this->assertSame(0, SalarySheet::count());
+        $this->assertSame(0, Payslip::count());
+        // Its recoveries are reversed, and the month can be generated again.
+        $this->assertEquals(0, SalaryAdvance::sole()->released_amount);
+        $this->assertSame(0, Loan::sole()->installments_cleared);
+        $this->generate()->assertSessionHasNoErrors();
     }
 
     public function test_regenerating_picks_up_attendance_changes(): void
