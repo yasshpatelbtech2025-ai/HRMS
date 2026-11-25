@@ -47,7 +47,6 @@ return [
                 'gj-form-6' => ['title' => 'Form 6 - ESIC Register of Employees', 'view' => 'gj-form-6', 'landscape' => true, 'size' => 'wide'],
                 'gj-form-4' => ['title' => 'Form 4 - Employee Register', 'view' => 'gj-form-4', 'landscape' => true, 'size' => 'xxwide'],
                 'gj-form-1' => ['title' => 'Form 1 - Register of Wages, Overtime, Fine, Deduction for Damage and Loss', 'view' => 'gj-form-1', 'landscape' => true, 'size' => 'xxwide'],
-                'gj-form-5-wageslip' => ['title' => 'Form 5 - Wage Slip', 'view' => 'gj-form-5-wageslip'],
             ],
         ],
         // The forms under the new labour codes (New_Labour_code_forms_GRASIM_sep.xlsx, November 2026).

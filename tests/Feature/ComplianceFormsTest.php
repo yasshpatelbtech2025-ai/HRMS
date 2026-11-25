@@ -71,8 +71,8 @@ class ComplianceFormsTest extends TestCase
                 'Form 16 - Muster Roll', 'Form 17 - Register of Wages', 'Form 18 - Register of Leave with Wages', 'Form 19 - Wage Slip', 'Form 23 - Register of Over Time',
                 'Form A 1 - Labour Welfare Fund', 'Form D - Equal Remuneration Act', 'Form 5 - PT', 'Form A - Employee Register', 'Form B - Wage Register',
                 'Form C - Register of Advance', 'Form C - Register of Recovery', 'Form D - Muster Roll', 'Form B PH', 'Form 6 - ESIC', 'Form 4 - Employee Register',
-                'Form 1 - Register of Wages, Overtime', 'Form 5 - Wage Slip'])
-            ->assertDontSee('Form E - Leave with Wage Register')->assertDontSee('LABOUR WALFARE FUND ACT')->assertDontSee('PT ACT 1976');
+                'Form 1 - Register of Wages, Overtime'])
+            ->assertDontSee('Form 5 - Wage Slip')->assertDontSee('Form E - Leave with Wage Register')->assertDontSee('LABOUR WALFARE FUND ACT')->assertDontSee('PT ACT 1976');
 
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'mp']))
             ->assertOk()->assertSeeInOrder(['Form 16 - Wage Register (Form XI)', 'Form 5 - Muster Roll (Form V)', 'Form 14 - OT Register (Form IV)', 'Form 32 - Accident Register',
@@ -129,7 +129,6 @@ class ComplianceFormsTest extends TestCase
             'gj-form-6' => [$september, ['Form - 6', 'Register of Employees', 'Contribution period', 'April 2026 to September 2026']],
             'gj-form-4' => [$september, ['Form IV', 'Employee Register', 'PI Industry', '0001', 'Gopal', 'Bhat', 'Male', 'Rooplal Rao Bhat', '01-09-1994', 'Indian', '01-07-2026', '101209880378']],
             'gj-form-1' => [$september, ['Form I', 'Register of Wages, Overtime, Fine, Deduction for Damage and Loss', 'Gopal Bhat', 'Daily', '01-09-2026', '30-09-2026', '2', '959.29', '1,918.58']],
-            'gj-form-5-wageslip' => [$september, ['Form V', 'Wage Slip', 'September 2026', 'Gopal Bhat', 'Rooplal Rao Bhat', '101209880378', '959.29', 'Gross wages payable', 'Net wages paid']],
             // MP set.
             'mp-form-xi' => [$september, ['Form XI', 'The Madhya Pradesh Contract Labour Rules, 1973', 'Register of Wages', '0001', 'Gopal Bhat', 'Rooplal Rao Bhat', '01-09-1994', '01-07-2026', '2', '959.29', '1,918.58']],
             'mp-form-v' => [$september, ['Form V', 'Muster Roll', 'Gopal Bhat', 'Rooplal Rao Bhat', 'M', 'P', 'P']],
