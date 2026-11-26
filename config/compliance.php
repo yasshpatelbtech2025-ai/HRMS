@@ -63,7 +63,7 @@ return [
                 'lc-form-18' => ['title' => 'Form 18 - Identity Card', 'view' => 'lc-form-18'],
                 'lc-form-19' => ['title' => 'Form 19 - Register for Leave with Wages', 'view' => 'lc-form-19', 'period' => 'year', 'landscape' => true, 'size' => 'xwide'],
                 'lc-form-20' => ['title' => 'Form 20 - Leave Card', 'view' => 'lc-form-20', 'period' => 'year', 'landscape' => true],
-                'lc-appointment' => ['title' => 'Appointment Letter', 'view' => 'lc-appointment', 'period' => 'employee'],
+                'lc-appointment' => ['title' => 'Letter (New Labour Code)', 'link' => 'employees.letters', 'params' => ['letter' => 'appointment-lc'], 'note' => 'Appointment letter under the OSH Code: pick the employee, check the details, print'],
                 'lc-form-27' => ['title' => 'Form 27 - Experience Certificate of Contract Employee', 'view' => 'lc-form-27', 'period' => 'employee'],
             ],
         ],

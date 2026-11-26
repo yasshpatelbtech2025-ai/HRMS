@@ -82,7 +82,8 @@ class ComplianceFormsTest extends TestCase
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'labour-code']))
             ->assertOk()->assertSeeInOrder(['NEW LABOUR CODE FORMS', 'Form 1 - Register of Wages', 'Form IV - Employee Register', 'Form V - Wage Slip', 'Form 13 - Register of Workers',
                 'Form 14 - Attendance Register', 'Form 17 - Register of Adult Workers', 'Form 18 - Identity Card', 'Form 19 - Register for Leave with Wages', 'Form 20 - Leave Card',
-                'Appointment Letter', 'Form 27 - Experience Certificate']);
+                'Letter (New Labour Code)', 'Form 27 - Experience Certificate'])
+            ->assertSee(e(route('employees.letters', ['letter' => 'appointment-lc', 'company' => $this->company->uuid])), false);
 
         $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'contract-labour-act']))
             ->assertOk()->assertSeeInOrder(['Form A - Half-yearly return', 'coming soon', 'FORM V - LICENCE APPLY'])->assertDontSee('FORM 23 - OVERTIME REGISTER');
@@ -152,7 +153,6 @@ class ComplianceFormsTest extends TestCase
             'lc-form-18' => [$september, ['Form 18', 'Identity Card', 'PI Industry', 'Gopal Bhat', '01-09-1994', '01-07-2026', '0001']],
             'lc-form-19' => [['year' => 2026], ['Form 19', 'Register for Leave with Wages', 'Gopal Bhat', 'MALE', 'Rooplal Rao Bhat', 'Sep 2026', '0.1', 'Total']],
             'lc-form-20' => [['year' => 2026], ['Form 20', 'Leave Card', '0001', 'Gopal Bhat', '2026', '2', '0.1', '01-09-2026', '30-09-2026']],
-            'lc-appointment' => [[], ['Appointment Letter', 'Gopal Bhat', 'Rooplal Rao Bhat', '101209880378', '01-07-2026', 'Basic 959.29 per day']],
             'lc-form-27' => [[], ['Form 27', 'Experience Certificate of Contract Employee', 'PI Industry', 'Gopal Bhat', '101209880378', '0001', '01-07-2026', 'Till date']],
             // TOESL set.
             'toesl-wages' => [$september, ['Wages Sheet', 'From 01-09-2026 To 30-09-2026 (Monthly)', 'Highly Skilled', 'Gopal Bhat', '959.29', '1,918.58']],
@@ -453,7 +453,7 @@ class ComplianceFormsTest extends TestCase
     public function test_employee_forms_show_a_blank_form_when_the_company_has_no_employees(): void
     {
         $empty = Company::factory()->create(['establishment_name' => 'Deepak Nitrate']);
-        $titles = ['gj-form-15-service' => 'Service Certificate', 'lc-appointment' => 'Appointment Letter', 'lc-form-27' => 'Experience Certificate', 'mp-form-xv' => 'Service Certificate', 'gratuity-form-f' => 'NOMINATION', 'pf-form-10c' => 'FORM 10C', 'pf-form-19' => 'PROVIDENT FUNDS SCHEME, 1952', 'police-verification' => 'HOME TOWN POLICE STATION'];
+        $titles = ['gj-form-15-service' => 'Service Certificate', 'lc-form-27' => 'Experience Certificate', 'mp-form-xv' => 'Service Certificate', 'gratuity-form-f' => 'NOMINATION', 'pf-form-10c' => 'FORM 10C', 'pf-form-19' => 'PROVIDENT FUNDS SCHEME, 1952', 'police-verification' => 'HOME TOWN POLICE STATION'];
 
         foreach ($titles as $form => $title) {
             $this->get(route('compliance.forms.show', [$empty, $form]))->assertOk()

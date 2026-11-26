@@ -535,7 +535,7 @@ class ComplianceForms
                 'father' => $e->employee ? self::guardian($e->employee) : null, 'designation' => $e->employee?->position?->name, 'gender' => $e->employee?->gender?->label()]);
 
         return match ($view) {
-            'gj-form-15-service', 'mp-form-xv', 'lc-appointment', 'lc-form-27' => $this->employeePicker($company, $request, $view) + ['month' => $month],
+            'gj-form-15-service', 'mp-form-xv', 'lc-form-27' => $this->employeePicker($company, $request, $view) + ['month' => $month],
             'mp-form-32' => $this->accidents($company, $request),
             'gj-form-13', 'mp-form-xiii' => $this->staff->for($company, $month, everyone: true),
             'gj-form-20', 'mp-form-ii' => $this->staff->for($company, $month) + ['items' => $entryRows('form-20'), 'employeeOptions' => $this->employedIn($company, $month)],
