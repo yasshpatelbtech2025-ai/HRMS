@@ -479,6 +479,14 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::delete('{annexure}', 'destroy')->whereNumber('annexure')->name('finance.annexures.destroy');
     });
 
+    // Finance › Status Invoice: the bill tracker (what each invoice was paid).
+    Route::controller(\App\Http\Controllers\FinanceStatusController::class)->prefix('finance/status')->group(function () {
+        Route::get('/', 'index')->name('finance.status');
+        Route::get('download', 'download')->name('finance.status.download');
+        Route::post('import', 'import')->name('finance.status.import');
+        Route::put('{invoice}', 'update')->whereNumber('invoice')->name('finance.status.update');
+    });
+
     Route::get('finance/import/template', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'template'])->name('finance.import.template');
     Route::post('finance/import', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'store'])->name('finance.import');
     Route::controller(FinanceInvoiceController::class)->prefix('finance')->group(function () {

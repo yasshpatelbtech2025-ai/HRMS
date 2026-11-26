@@ -36,6 +36,8 @@ return [
         'finance.bank',
         // Every worker's CTC.
         'finance.annexures',
+        // What every client has paid.
+        'finance.status',
         // Every worker's UAN and PF wages.
         'pf.index',
         'configs.recently-deleted', 'configs.activity-log', 'configs.menu',

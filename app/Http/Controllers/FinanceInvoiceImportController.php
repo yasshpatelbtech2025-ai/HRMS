@@ -290,7 +290,7 @@ class FinanceInvoiceImportController extends Controller
     }
 
     /** A date as Excel gives it (2026-11-19 00:00) or as typed (19-11-2026, 19/11/2026, 19.11.2026). */
-    private static function date(string $text): ?CarbonImmutable
+    public static function date(string $text): ?CarbonImmutable
     {
         $text = trim($text);
         foreach (['!Y-m-d H:i', '!Y-m-d', '!d-m-Y', '!d/m/Y', '!d.m.Y', '!d-m-y', '!d/m/y', '!d M Y', '!d-M-Y', '!d-M-y'] as $format) {

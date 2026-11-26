@@ -80,6 +80,7 @@ return [
 
     'finance' => [
         '' => 'Invoice',
+        'status' => 'Status Invoice',
         'annexures' => 'Annexure',
         'bank' => 'Bank Transfer',
     ],

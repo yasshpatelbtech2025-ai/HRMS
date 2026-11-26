@@ -1,0 +1,77 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\FinanceInvoice;
+use App\Models\User;
+use App\Services\Finance\MasterInvoice;
+use App\Support\SheetImport;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use OpenSpout\Common\Entity\Row;
+use Tests\TestCase;
+
+/**
+ * Finance › Status Invoice: the bill tracker made from the invoices, with what was received.
+ */
+class FinanceStatusTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function invoice(string $no, array $values, array $extra = []): FinanceInvoice
+    {
+        return FinanceInvoice::create($extra + ['invoice_no' => $no, 'invoice_date' => '2026-05-05', 'customer' => $values['bill_name'] ?? 'X', 'total' => 1,
+            'values' => MasterInvoice::normalize($values)]);
+    }
+
+    public function test_the_tracker_rows_come_from_the_invoices_and_payments_are_saved(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $daramic = Company::factory()->create(['establishment_name' => 'Daramic', 'contract' => 'Direct']);
+        $inv = $this->invoice('26/27-024', ['bill_name' => 'Daramic Battery', 'bill_gst' => '24AACCD8229R1Z5', 'tax_mode' => 'igst', 'tax_rate' => 18,
+            'items' => [['description' => 'Manpower Service Fees April 26', 'amount' => '48969']]], ['company_id' => $daramic->id]);
+        $this->invoice('26/27-025', ['bill_name' => 'Trustin', 'tax_mode' => 'cgst_sgst', 'tax_rate' => 18, 'items' => [['description' => 'Manpower', 'amount' => '1000']]]);
+
+        // 48,969 + 18% = 57,783.42; TDS 2% = 979.38; receivable 56,804.04.
+        $this->get(route('finance.status'))->assertOk()
+            ->assertSeeInOrder(['Status Invoice', 'Base Amount', 'Pending Amount', 'Daramic', 'Direct', '26/27-024', 'Pending', 'May-26', '24AACCD8229R1Z5',
+                '48,969.00', '18', '8,814.42', '57,783.42', '2', '979.38', '56,804.04', 'Manpower Service Fees April 26'])
+            ->assertSeeInOrder(['26/27-025', '90.00', '90.00', '1,180.00']);
+
+        $this->put(route('finance.status.update', $inv), ['status' => 'Pending', 'tds_rate' => 2, 'received_on' => '2026-05-27', 'received_amount' => 56804.04])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['Received', '2026-05-27', '56804.04'], [$inv->fresh()->status, $inv->fresh()->received_on->toDateString(), $inv->fresh()->received_amount]);
+        $this->get(route('finance.status', ['status' => 'Received']))->assertSee('26/27-024')->assertDontSee('26/27-025');
+
+        $this->get(route('finance.status.download'))->assertOk()->assertDownload('status-invoice.xlsx');
+    }
+
+    public function test_the_tracker_sheet_fills_the_status_by_invoice_no(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $a = $this->invoice('26/27-036', ['bill_name' => 'Jisha', 'items' => [['description' => 'x', 'amount' => '100']]]);
+        $b = $this->invoice('26/27-048', ['bill_name' => 'Daramic', 'items' => [['description' => 'x', 'amount' => '100']]]);
+
+        $path = tempnam(sys_get_temp_dir(), 'st').'.xlsx';
+        $writer = SheetImport::writer();
+        $writer->openToFile($path);
+        $writer->addRow(Row::fromValues(['BILL TRACKER 26-27']));
+        $writer->addRow(Row::fromValues(['No', 'Company', 'Invoice No', 'Invoice Status', 'TDS (%)', 'Credit Note', 'Received Date', 'Received Amount', 'REMARKS']));
+        $writer->addRow(Row::fromValues([1, 'Jisha', '26/27-036', 'Cancelled', '0', '', '', '', 'Change Date & Invoice No']));
+        $writer->addRow(Row::fromValues([2, 'Daramic', '26/27-048', 'credit note', '2', '56456', '22-06-26', '', 'Revised Invoice']));
+        $writer->addRow(Row::fromValues([3, 'Old', '26/27-001', 'Received', '2', '', '24-06-2026', '3880.2', '']));
+        $writer->close();
+
+        $this->post(route('finance.status.import'), ['file' => new UploadedFile($path, 'tracker.xlsx', null, null, true)])
+            ->assertSessionHas('status', fn ($s) => str_contains($s, '2 invoices updated') && str_contains($s, '26/27-001'));
+        $this->assertSame(['Cancelled', '0.00', 'Change Date & Invoice No'], [$a->fresh()->status, $a->fresh()->tds_rate, $a->fresh()->remarks]);
+        $this->assertSame(['Credit note', '56456.00', '2026-06-22'], [$b->fresh()->status, $b->fresh()->credit_note, $b->fresh()->received_on->toDateString()]);
+    }
+
+    public function test_a_user_needs_access_to_the_tab(): void
+    {
+        $this->actingAs(User::factory()->user([])->create());
+        $this->get(route('finance.status'))->assertForbidden();
+    }
+}
