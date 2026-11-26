@@ -200,6 +200,11 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::post('{employee}', 'save')->whereUuid('employee')->name('employees.full-final.save');
         });
 
+        // Employee code changes: an admin asks, the director approves (EmployeeCodeChangeController).
+        Route::get('code-changes', [\App\Http\Controllers\EmployeeCodeChangeController::class, 'index'])->name('employees.code-changes');
+        Route::put('code-changes/{change}/approve', [\App\Http\Controllers\EmployeeCodeChangeController::class, 'approve'])->whereNumber('change')->name('employees.code-changes.approve');
+        Route::put('code-changes/{change}/reject', [\App\Http\Controllers\EmployeeCodeChangeController::class, 'reject'])->whereNumber('change')->name('employees.code-changes.reject');
+
         Route::controller(EmployeeController::class)->prefix('{employee}')->whereUuid('employee')->group(function () {
             Route::get('/', 'show')->name('employees.show');
             Route::get('edit', 'edit')->name('employees.edit');
@@ -212,6 +217,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::get('transfer', [\App\Http\Controllers\EmployeeTransferController::class, 'create'])->name('employees.transfer');
             Route::post('transfer', [\App\Http\Controllers\EmployeeTransferController::class, 'store'])->name('employees.transfer.store');
             Route::get('pf-form-11', 'pfDeclaration')->name('employees.pf-form-11');
+            Route::post('code', [\App\Http\Controllers\EmployeeCodeChangeController::class, 'store'])->name('employees.code-changes.store');
         });
     });
 

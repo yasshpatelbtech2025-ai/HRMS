@@ -48,6 +48,8 @@ return [
         'company.store', 'company.update', 'company.destroy', 'recently-deleted.*',
         // Every employee's details with Aadhar, PAN and bank numbers in full.
         'employees.export-full',
+        // Employee codes: an admin asks, the director approves.
+        'employees.code-changes*',
         // The holiday master list is shared by every company.
         'attendance.leave.holiday-list.store', 'attendance.leave.holiday-list.update',
     ],

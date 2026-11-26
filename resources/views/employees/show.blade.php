@@ -36,6 +36,9 @@
                 <button type="button" onclick="window.print()" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Print') }}</button>
                 <a href="{{ route('employees.pf-form-11', $e) }}" target="_blank" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('PF Form 11') }}</a>
                 <a href="{{ route('employees.letters', ['employee' => $e->uuid]) }}" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Letters') }}</a>
+                @if (auth()->user()->isAdmin())
+                    @include('employees._code-change')
+                @endif
                 @unless ($e->transferred_to_id)
                     <a href="{{ route('employees.transfer', $e) }}" class="inline-flex h-9 items-center rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink hover:bg-sunken">{{ __('Transfer') }}</a>
                 @endunless

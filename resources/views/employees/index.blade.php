@@ -23,6 +23,13 @@
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
             <h2 class="text-2xl font-bold text-gray-900">{{ __('Employee list') }}</h2>
             <div class="flex flex-wrap items-center gap-2 print:hidden">
+                @if (auth()->user()->isAdmin())
+                    @php $codeChanges = \App\Models\EmployeeCodeChange::where('status', 'pending')->count(); @endphp
+                    <a href="{{ route('employees.code-changes') }}"
+                       class="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium shadow-hairline {{ $codeChanges ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-line-strong bg-surface text-ink hover:bg-sunken' }}">
+                        {{ __('Code changes') }}@if ($codeChanges) ({{ $codeChanges }} {{ auth()->user()->isDirector() ? __('to approve') : __('waiting') }})@endif
+                    </a>
+                @endif
                 <button type="button" x-on:click="filtersOpen = ! filtersOpen" :aria-expanded="filtersOpen"
                         class="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface text-ink shadow-hairline hover:bg-sunken px-3 py-2 text-sm font-medium">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z" /></svg>
