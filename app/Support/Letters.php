@@ -28,6 +28,13 @@ class Letters
             'languages' => ['en', 'gu', 'hi'],
             'fields' => ['date', 'lin', 'title', 'name', 'relation', 'address', 'aadhaar', 'designation', 'work_location', 'joining_date', 'salary', 'salary_words', 'annexure'],
         ],
+        'appointment-lc' => [
+            'title' => 'Letter (New Labour Code)',
+            'hint' => 'Contract worker appointment under section 6(1)(f) of the OSH Code, 2020 and rule 10 of the Gujarat Rules, 2025: the 15 particulars, the terms and the worker\x27s acceptance.',
+            'languages' => ['en'],
+            'fields' => ['date', 'lin', 'licence_no', 'pf_code', 'esi_code', 'honorific', 'name', 'guardian', 'address', 'aadhaar', 'uan_esic', 'designation', 'skill', 'joining_date',
+                'wages', 'other_allowance_text', 'avenue', 'social_security', 'health_checkup', 'duties', 'other_info', 'work_location', 'work_order', 'work_place', 'period_from', 'period_to'],
+        ],
         'offer' => [
             'title' => 'Offer letter (one page)',
             'hint' => 'Short offer with the monthly take-home pay.',
@@ -116,7 +123,62 @@ class Letters
             'application_date' => ['Date of the application', 'date', null],
             'interview_date' => ['Date of the interview', 'date', null],
             'daily_wage' => ['Gross wage per day (Rs.)', 'number', null],
+            'licence_no' => ['Contractor licence No.', 'text', null],
+            'pf_code' => ['PF code', 'text', null],
+            'esi_code' => ['ESI code', 'text', null],
+            'honorific' => ['Shri / Smt.', 'select', null, ['Shri' => 'Shri', 'Smt.' => 'Smt.', 'Kum.' => 'Kum.']],
+            'guardian' => ['Father\x27s / husband\x27s name', 'text', null],
+            'uan_esic' => ['UAN / ESIC insurance No.', 'text', null],
+            'skill' => ['Category of skill', 'select', null, ['' => '—', 'Unskilled' => 'Unskilled', 'Semi-skilled' => 'Semi-skilled', 'Skilled' => 'Skilled', 'Highly skilled' => 'Highly skilled']],
+            'wages' => ['Wages, basic pay and DA', 'text', null],
+            'other_allowance_text' => ['Other allowance (incl. accommodation)', 'text', null],
+            'avenue' => ['Avenue for higher wages / position', 'text', null],
+            'social_security' => ['Social security (EPFO / ESIC)', 'text', null],
+            'health_checkup' => ['Health check-up', 'text', null],
+            'duties' => ['Broad nature of duties', 'text', null],
+            'other_info' => ['Any other information', 'text', null],
+            'work_order' => ['Work order No.', 'text', null],
+            'work_place' => ['Place of work (the principal employer\x27s plant at)', 'text', 'e.g. "Waghodia".'],
+            'period_from' => ['Employment from', 'date', 'Leave both dates empty for the duration of the work order.'],
+            'period_to' => ['Employment to', 'date', null],
         };
+    }
+
+    /** Letter (New Labour Code): the particulars of rule 10 from the employee's record. */
+    private static function labourCode(Employee $employee, bool $female, ?string $husband, ?string $father): array
+    {
+        $daily = $employee->pay_frequency === 'daily';
+        $per = $daily ? ' per day' : ' per month';
+        $amount = fn (string ...$keys) => (float) $employee->salaryElements->whereIn('element', $keys)->sum(fn ($x) => (float) $x->{$daily ? 'daily' : 'monthly'});
+        $basic = $amount('basic') ?: ($daily ? (float) $employee->daily_rate : 0);
+        $da = $amount('da');
+        $other = $employee->salaryElements->whereIn('element', config('employee.gross_salary_elements'))->whereNotIn('element', ['basic', 'da'])
+            ->filter(fn ($x) => (float) $x->{$daily ? 'daily' : 'monthly'} > 0)
+            ->map(fn ($x) => self::elementName($x->element).' Rs. '.self::money($x->{$daily ? 'daily' : 'monthly'}).$per)->implode(', ');
+
+        return [
+            'licence_no' => '', 'pf_code' => '', 'esi_code' => '',
+            'honorific' => $female ? ($husband ? 'Smt.' : 'Kum.') : 'Shri',
+            'guardian' => (string) ($husband ?? $father ?? ''),
+            'uan_esic' => trim(((string) $employee->uan_code).($employee->ip_number ? ' / '.$employee->ip_number : ''), ' /'),
+            'skill' => '',
+            'wages' => $basic > 0 ? 'Basic Rs. '.self::money($basic).$per.($da > 0 ? ', DA Rs. '.self::money($da).$per : '') : '',
+            'other_allowance_text' => $other ?: 'Nil',
+            'avenue' => 'On the basis of performance, skill and experience',
+            'social_security' => 'EPFO and ESIC benefits applicable',
+            'health_checkup' => 'Pre-employment and annual, free of cost',
+            'duties' => (string) $employee->position?->name,
+            'other_info' => '',
+            'work_order' => '',
+            'work_place' => (string) ($employee->company?->city ?: $employee->company?->taluka ?: $employee->company?->district),
+            'period_from' => null, 'period_to' => null,
+        ];
+    }
+
+    /** "hra" → "HRA", "medical_allowance" → "Medical Allowance". */
+    private static function elementName(string $element): string
+    {
+        return ['hra' => 'HRA', 'da' => 'DA'][$element] ?? ucwords(mb_strtolower((string) (config('employee.gross_elements')[$element] ?? str_replace('_', ' ', $element))));
     }
 
     /** The salary structure lines (Annexure-A), monthly amounts. */
@@ -181,6 +243,10 @@ class Letters
             'interview_date' => $employee->date_of_joining?->subDays(5)->format('Y-m-d'),
             'daily_wage' => (float) $employee->daily_rate > 0 ? round((float) $employee->daily_rate) : (self::gross($structure['lines']) > 0 ? round(self::gross($structure['lines']) / 26) : null),
         ];
+
+        if ($letter === 'appointment-lc') {
+            $values += self::labourCode($employee, $female, $husband, $father);
+        }
 
         return array_intersect_key($values, array_flip(self::LETTERS[$letter]['fields'])) + ($letter === 'appointment' ? $structure['lines'] : []);
     }

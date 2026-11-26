@@ -21,7 +21,7 @@ class SalaryAdjustment extends Model
     public const TYPES = ['deduction' => 'Deduction', 'earning' => 'Earning'];
 
     /** Titles offered before any have been typed, as in the old system. */
-    public const TITLES = ['Other Deduction', 'Canteen Allowance', 'Fuel Allowance', 'Late Come Penalty', 'Ticket Allowance', 'ARREARS'];
+    public const TITLES = ['Other Deduction', 'Canteen Allowance', 'Fuel Allowance', 'Late Come Penalty', 'Ticket Allowance', 'ARREARS', 'Medical Reimbursement', 'Police Verification Reimbursement'];
 
     protected function casts(): array
     {

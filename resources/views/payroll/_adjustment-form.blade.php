@@ -21,6 +21,7 @@
         </x-form-row>
         <x-form-row :label="__('Title')" for="{{ $modal }}-title" required :messages="$error('title')">
             <input id="{{ $modal }}-title" name="title" list="adjustment-titles" value="{{ $mine ? old('title') : $adjustment->title }}" required autocomplete="off"
+                   onchange="if (/reimburse/i.test(this.value)) this.form.type.value = 'earning'"
                    placeholder="{{ __('Select title or type to create') }}" class="{{ $input }}">
         </x-form-row>
         <x-form-row :label="__('Amount')" for="{{ $modal }}-amount" required :messages="$error('amount')">

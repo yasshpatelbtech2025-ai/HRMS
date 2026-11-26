@@ -225,4 +225,20 @@ class LettersTest extends TestCase
         $this->post(route('employees.letters.print'), ['letter' => 'appointment-short', 'language' => 'hi', 'employee' => $this->employee->uuid, 'v' => ['daily_wage' => 1231] + Letters::defaults($this->employee, 'appointment-short')])
             ->assertOk()->assertSee('नियुक्ति पत्र')->assertSee('1231')->assertSee('16/06/2026')->assertSee('स्वीकृति');
     }
+    public function test_the_new_labour_code_letter(): void
+    {
+        $this->employee->update(['ip_number' => '3712345678']);
+        $values = Letters::defaults($this->employee, 'appointment-lc');
+        $this->assertSame(['Shri', 'Mistry Hasmukhbhai', '101255088576 / 3712345678', 'Basic Rs. 13,585 per month', 'Dahej'],
+            [$values['honorific'], $values['guardian'], $values['uan_esic'], $values['wages'], $values['work_place']]);
+        $this->assertStringContainsString('HRA Rs. 5,434 per month', $values['other_allowance_text']);
+
+        $this->get(route('employees.letters', ['employee' => $this->employee->uuid, 'letter' => 'appointment-lc']))->assertOk()
+            ->assertSee('Letter (New Labour Code)')->assertSee('Work order No.');
+        $this->post(route('employees.letters.print'), ['letter' => 'appointment-lc', 'language' => 'en', 'employee' => $this->employee->uuid,
+            'v' => ['work_order' => 'WO-4500123', 'skill' => 'Skilled'] + $values])
+            ->assertOk()->assertSeeInOrder(['LETTER OF APPOINTMENT', 'rule 10 of the Gujarat Rules, 2025', 'Shri', 'Himanshu Mistry', 'Work Order No.', 'WO-4500123',
+                'Part A', 'Mistry Hasmukhbhai', '961192784731', '101255088576 / 3712345678', 'Second Class Boiler Operator', 'Skilled', '16/06/2026', 'Basic Rs. 13,585 per month',
+                'Part B', 'plant at', 'Dahej', 'for the duration of the above work order', 'clause 10', '7 days', 'ACCEPTANCE BY WORKER']);
+    }
 }
