@@ -100,6 +100,13 @@ class ImportEmployees implements ShouldQueue
         $companyId = collect($rows)->first()['company_id'] ?? null;
         $deleted = \App\Models\Employee::onlyTrashed()->withoutGlobalScopes()->whereNotNull('deleted_at')->where('company_id', $companyId)
             ->whereIn('employee_code', collect($rows)->pluck('employee_code')->filter()->all())->get()->keyBy('employee_code');
+        // EMP codes run across all clients (SS1827 is one person), so a code another client's employee has is refused too,
+        // unless it is the same person (same Aadhaar) or they were transferred out.
+        $wanted = collect($rows)->pluck('employee_code')->filter()->map(fn ($c) => mb_strtolower(trim((string) $c)))->unique()->values();
+        $elsewhere = $wanted->isEmpty() ? collect() : \App\Models\Employee::withoutGlobalScopes()->with(['company' => fn ($q) => $q->withoutGlobalScopes()])
+            ->whereNull('deleted_at')->whereNull('transferred_to_id')->where('company_id', '!=', $companyId)
+            ->whereIn(DB::raw('lower(trim(employee_code))'), $wanted->all())->get()->groupBy(fn ($e) => mb_strtolower(trim($e->employee_code)));
+        $digits = fn ($v) => preg_replace('/\D/', '', (string) $v);
 
         foreach ($rows as $number => $data) {
             $request = (new EmployeeRequest)->merge($data);
@@ -122,6 +129,13 @@ class ImportEmployees implements ShouldQueue
             if ($gone = $deleted->get($data['employee_code'] ?? '')) {
                 $messages = array_values(array_diff($messages, $validator->errors()->get('employee_code')));
                 $messages[] = __('EMP code :code belongs to :name, who was deleted on :date and is in Settings › Recently deleted. An admin can restore them there, or remove them for good and then upload this file again.', ['code' => $gone->employee_code, 'name' => $gone->full_name, 'date' => $gone->deleted_at->format('d-m-Y')]);
+            }
+
+            $key = mb_strtolower(trim((string) ($data['employee_code'] ?? '')));
+            $other = $key === '' ? null : $elsewhere->get($key, collect())
+                ->first(fn ($e) => $digits($e->aadhar_card_no) === '' || $digits($e->aadhar_card_no) !== $digits($data['aadhar_card_no'] ?? null));
+            if ($other) {
+                $messages[] = __('EMP code :code is already used for :name at :company.', ['code' => $other->employee_code, 'name' => $other->full_name, 'company' => $other->company?->establishment_name]);
             }
 
             if (filled($data['employee_code']) && in_array($data['employee_code'], $codes, true)) {
