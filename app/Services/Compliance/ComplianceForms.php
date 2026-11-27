@@ -61,7 +61,7 @@ class ComplianceForms
         }
 
         return $base + match ($view) {
-            'gratuity-form-f', 'pf-form-10c', 'pf-form-11', 'pf-form-19' => $this->employeePicker($company, $request, $view),
+            'gratuity-form-f', 'pf-form-10c', 'pf-form-11', 'pf-form-2', 'pf-form-19' => $this->employeePicker($company, $request, $view),
             'police-verification' => $this->employeePicker($company, $request, $view) + [
                 'station' => ComplianceFormValue::firstOrNew(['company_id' => $company->id, 'form' => 'police-verification', 'period' => 'company']),
             ],

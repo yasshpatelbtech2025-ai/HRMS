@@ -340,7 +340,15 @@ class ComplianceFormsTest extends TestCase
         $this->form('pf-form-10c', ['employee' => $this->employee->uuid])->assertOk()
             ->assertSeeInOrder(['FORM 10C', "EMPLOYEES' PENSION SCHEME, 1995", 'GOPAL BHAT', '01/09/1994', 'Rooplal Rao Bhat', 'PI Industry', '01/07/2026', 'ROOPLAL RAO BHAT', '30012345678', 'STATE BANK OF INDIA']);
 
-        foreach (['pf-act' => ['month' => '2026-09'], 'pf-form-10c' => [], 'pf-form-19' => []] as $form => $query) {
+        // Form 2: nomination and declaration; the nominee from Family Detail, the account number typed in.
+        $this->post(route('compliance.forms.values', [$this->company, 'pf-form-2']), ['period' => 'employee:'.$this->employee->id, 'raw_data' => ['pf_account_no' => 'GJ/VAD/12345/999', 'designation' => 'HR Manager']])
+            ->assertSessionHasNoErrors();
+        $this->get(route('compliance.index', ['company' => $this->company->uuid, 'act' => 'pf']))->assertSee('Form 2 - Nomination and Declaration (EPF / EPS)');
+        $this->form('pf-form-2', ['employee' => $this->employee->uuid, 'output' => 'print'])->assertOk()
+            ->assertSeeInOrder(['FORM 2 (REVISED)', 'GOPAL BHAT', 'Rooplal Rao Bhat', '01-09-1994', 'GJ/VAD/12345/999', '101209880378', '01-07-2026',
+                'PART - A (EPF)', 'Rooplal Rao Bhat', 'Father', '01-01-1960', '100%', 'PART B (EPS)', 'CERTIFICATE BY EMPLOYER', 'Gopal Bhat', 'HR Manager']);
+
+        foreach (['pf-act' => ['month' => '2026-09'], 'pf-form-10c' => [], 'pf-form-2' => [], 'pf-form-19' => []] as $form => $query) {
             $this->assertStringStartsWith('%PDF', $this->form($form, $query + ['output' => 'pdf'])->assertOk()->getContent(), $form);
         }
     }
@@ -453,7 +461,7 @@ class ComplianceFormsTest extends TestCase
     public function test_employee_forms_show_a_blank_form_when_the_company_has_no_employees(): void
     {
         $empty = Company::factory()->create(['establishment_name' => 'Deepak Nitrate']);
-        $titles = ['gj-form-15-service' => 'Service Certificate', 'lc-form-27' => 'Experience Certificate', 'mp-form-xv' => 'Service Certificate', 'gratuity-form-f' => 'NOMINATION', 'pf-form-10c' => 'FORM 10C', 'pf-form-19' => 'PROVIDENT FUNDS SCHEME, 1952', 'police-verification' => 'HOME TOWN POLICE STATION'];
+        $titles = ['gj-form-15-service' => 'Service Certificate', 'lc-form-27' => 'Experience Certificate', 'mp-form-xv' => 'Service Certificate', 'gratuity-form-f' => 'NOMINATION', 'pf-form-10c' => 'FORM 10C', 'pf-form-2' => 'FORM 2 (REVISED)', 'pf-form-19' => 'PROVIDENT FUNDS SCHEME, 1952', 'police-verification' => 'HOME TOWN POLICE STATION'];
 
         foreach ($titles as $form => $title) {
             $this->get(route('compliance.forms.show', [$empty, $form]))->assertOk()

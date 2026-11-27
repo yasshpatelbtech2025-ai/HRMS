@@ -150,6 +150,7 @@ return [
                 'pf-form-10c' => ['title' => 'Form 10C - Withdrawal / Scheme Certificate', 'view' => 'pf-form-10c'],
                 'pf-form-19' => ['title' => 'Form 19 - Claim Form', 'view' => 'pf-form-19'],
                 'pf-form-11' => ['title' => 'Form 11 - Declaration Form (New Joinee)', 'view' => 'pf-form-11', 'period' => 'employee'],
+                'pf-form-2' => ['title' => 'Form 2 - Nomination and Declaration (EPF / EPS)', 'view' => 'pf-form-2', 'period' => 'employee'],
             ],
         ],
         'wc' => [
