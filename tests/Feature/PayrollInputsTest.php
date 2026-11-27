@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Loan;
 use App\Models\Position;
+use App\Models\SalaryAdjustment;
 use App\Models\SalaryAdvance;
 use App\Models\SalaryRevision;
 use App\Models\User;
@@ -80,6 +81,40 @@ class PayrollInputsTest extends TestCase
         $this->get(route('payroll.adjustments'))
             ->assertSeeInOrder(['Gopal Bhat', 'Uniform Recovery', '250.00', '2026-10', 'Deduction'])
             ->assertSee('<option value="Uniform Recovery">', false);
+    }
+
+    public function test_adjustments_upload_in_bulk_for_a_company_and_replace_on_upload_again(): void
+    {
+        $second = Employee::factory()->create(['company_id' => $this->company->id, 'employee_code' => '0002']);
+        $third = Employee::factory()->create(['company_id' => $this->company->id, 'employee_code' => '0003']);
+        Employee::factory()->create(['employee_code' => 'X9']);
+        $sheet = fn (string ...$lines) => UploadedFile::fake()->createWithContent('canteen.csv', implode("\n", ['Emp No,Name,Canteen Deduction', ...$lines]));
+        $upload = fn (UploadedFile $file, array $extra = []) => $this->post(route('payroll.adjustments.upload'),
+            $extra + ['company_id' => $this->company->id, 'salary_month' => '2026-10', 'title' => 'Canteen Deduction', 'type' => 'deduction', 'file' => $file]);
+        $amounts = fn () => SalaryAdjustment::where('title', 'Canteen Deduction')->whereDate('salary_month', '2026-10-01')->get()
+            ->mapWithKeys(fn ($a) => [$a->employee_id => (float) $a->amount])->sortKeys()->all();
+
+        $this->get(route('payroll.adjustments'))->assertOk()->assertSee('Bulk upload')->assertSee(route('payroll.adjustments.upload'), false);
+        $this->assertStringContainsString('pi-industry-salary-adjustments.xlsx',
+            $this->get(route('payroll.adjustments.template', ['company' => $this->company->id]))->assertOk()->headers->get('content-disposition'));
+
+        // A code not in the company (X9 is in another) or a bad amount: nothing is saved.
+        $upload($sheet('1,Gopal,450', 'X9,Other,100', '2,Ravi,abc'))->assertSessionHas('import_errors', fn ($errors) => count($errors) === 2);
+        $this->assertDatabaseCount('salary_adjustments', 0);
+
+        // Leading zeros dropped by Excel, an amount with a comma, a blank amount and a totals row are fine.
+        $upload($sheet('1,Gopal,"1,250.50"', '0002,Ravi,300', '3,Blank,', ',Total,1550.50'))->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($status) => str_contains($status, 'for 2 employees') && str_contains($status, '1,550.50'));
+        $this->assertSame([$this->employee->id => 1250.5, $second->id => 300.0], $amounts());
+
+        // A corrected sheet replaces the month's canteen entries; other titles and months stay.
+        SalaryAdjustment::create(['company_id' => $this->company->id, 'employee_id' => $this->employee->id, 'title' => 'ARREARS', 'amount' => 99, 'salary_month' => '2026-10-01', 'type' => 'earning']);
+        SalaryAdjustment::create(['company_id' => $this->company->id, 'employee_id' => $this->employee->id, 'title' => 'Canteen Deduction', 'amount' => 77, 'salary_month' => '2026-09-01', 'type' => 'deduction']);
+        $upload($sheet('1,Gopal,400', '3,X,50'))->assertSessionHas('status', fn ($status) => str_contains($status, 'replaced 2 earlier'));
+        $this->assertSame([$this->employee->id => 400.0, $third->id => 50.0], $amounts());
+        $this->assertSame(2, SalaryAdjustment::where('employee_id', $this->employee->id)->whereIn('amount', [77, 99])->count());
+
+        $upload($sheet('1,Gopal,10'), ['salary_month' => 'Oct'])->assertSessionHasErrors('salary_month');
     }
 
     public function test_loans_work_out_repayment_and_number_themselves(): void

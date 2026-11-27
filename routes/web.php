@@ -335,6 +335,8 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::get('/', 'index')->name('payroll.adjustments');
             Route::post('/', 'store')->name('payroll.adjustments.store');
             Route::get('export/{format}', 'export')->name('payroll.adjustments.export');
+            Route::get('template', 'template')->name('payroll.adjustments.template');
+            Route::post('upload', 'upload')->name('payroll.adjustments.upload');
             Route::put('{adjustment}', 'update')->name('payroll.adjustments.update');
             Route::delete('{adjustment}', 'destroy')->name('payroll.adjustments.destroy');
         });

@@ -6,7 +6,11 @@
     <div>
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
             <h2 class="text-2xl font-bold text-gray-900">{{ __('Salary adjustment list') }}</h2>
-            <x-add-button modal="create-adjustment">{{ __('Add adjustment') }}</x-add-button>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" x-data x-on:click="$dispatch('open-modal', 'upload-adjustments')"
+                        class="inline-flex items-center gap-2 rounded-md border border-brand-300 bg-white px-3 py-2 text-sm font-medium text-brand-700 shadow-sm hover:bg-brand-50">{{ __('Bulk upload') }}</button>
+                <x-add-button modal="create-adjustment">{{ __('Add adjustment') }}</x-add-button>
+            </div>
         </div>
         <x-stat-strip :items="[
             ['label' => __('Adjustments'), 'value' => $stats['count']],
@@ -14,6 +18,8 @@
             ['label' => __('Deducted from pay'), 'value' => '₹'.number_format($stats['deductions']), 'tone' => $stats['deductions'] ? 'danger' : null],
             ['label' => __('Net effect'), 'value' => '₹'.number_format($stats['earnings'] - $stats['deductions'])],
         ]" />
+
+        <x-import-errors />
 
         <div class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
 
@@ -66,6 +72,26 @@
     <x-modal name="create-adjustment" :show="old('_modal') === 'create-adjustment'" max-width="2xl">
         @include('payroll._adjustment-form', ['adjustment' => new \App\Models\SalaryAdjustment(['type' => 'deduction']), 'modal' => 'create-adjustment'])
     </x-modal>
+
+    @php $input = 'block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500'; $bulk = old('_modal') === 'upload-adjustments'; @endphp
+    <x-bulk-upload name="upload-adjustments" :title="__('Bulk upload salary adjustments (Excel)')" :action="route('payroll.adjustments.upload')"
+                   :template="route('payroll.adjustments.template')" template-by-company :companies="$companies" :reopen="['salary_month', 'title', 'type']"
+                   :hint="__('One row per employee, found by Employee Code, with the Amount (e.g. each person\'s canteen deduction). A blank or 0 amount is skipped. Uploading again for the same company, month, title and type replaces the earlier amounts, including ones added one by one with that title. The template has the company\'s employees.')">
+        <x-form-row :label="__('Salary month')" for="upload-adjustments-month" required :messages="$bulk ? $errors->get('salary_month') : []">
+            <input type="hidden" name="_modal" value="upload-adjustments">
+            <input type="month" id="upload-adjustments-month" name="salary_month" value="{{ ($bulk ? old('salary_month') : null) ?? now()->subMonthNoOverflow()->format('Y-m') }}" required class="{{ $input }}">
+        </x-form-row>
+        <x-form-row :label="__('Title')" for="upload-adjustments-title" required :messages="$bulk ? $errors->get('title') : []">
+            <input id="upload-adjustments-title" name="title" list="adjustment-titles" value="{{ ($bulk ? old('title') : null) ?? 'Canteen Deduction' }}" required autocomplete="off" class="{{ $input }}">
+        </x-form-row>
+        <x-form-row :label="__('Adjustment type')" for="upload-adjustments-type" required :messages="$bulk ? $errors->get('type') : []">
+            <select id="upload-adjustments-type" name="type" required class="{{ $input }}">
+                @foreach (\App\Models\SalaryAdjustment::TYPES as $value => $label)
+                    <option value="{{ $value }}" @selected((($bulk ? old('type') : null) ?? 'deduction') === $value)>{{ __($label) }}</option>
+                @endforeach
+            </select>
+        </x-form-row>
+    </x-bulk-upload>
 
     <datalist id="adjustment-titles">@foreach ($titles as $title)<option value="{{ $title }}"></option>@endforeach</datalist>
 </x-app-layout>
