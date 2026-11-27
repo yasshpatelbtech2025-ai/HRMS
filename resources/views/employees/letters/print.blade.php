@@ -81,6 +81,10 @@
             [data-push] { margin-top: var(--push) !important; }
             tr[data-push] > td, tr[data-push] > th { padding-top: var(--push) !important; }
         }
+        /* A table row moved to the next sheet: a borderless gap row before it, so the table's lines stop at the page's end
+           and start again under the next page's header instead of running through the letterhead's footer. */
+        tr.page-gap > td { border: none !important; padding: 0 !important; background: none !important; }
+        table.annexure tr { page-break-inside: avoid; }
         @page { size: A4 portrait; margin: 0; }
         @media print {
             body { background: #fff; }
@@ -94,6 +98,7 @@
             .page, body.lh .page { padding-top: 0; padding-bottom: 0; min-height: 0 !important; }
             body.lh .page { background: none; }
             .bar { display: none; }
+            tr.page-gap { display: none; }
             .fill { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; }
             /* Places left empty print as lines to write on. */
             span.fill:empty { border-bottom: 1px solid #000 !important; vertical-align: baseline; height: 1em; }
@@ -218,19 +223,32 @@
             const lh = document.body.classList.contains('lh');
             const top = (lh ? 40 : 14) * mm, bottom = (lh ? 43 : 18) * mm, sheet = 297 * mm;
             document.querySelectorAll('[data-push]').forEach((el) => { el.removeAttribute('data-push'); el.style.removeProperty('--push'); });
+            document.querySelectorAll('tr.page-gap').forEach((gap) => gap.remove());
             document.querySelectorAll('.lh-flow .page').forEach((page) => {
                 page.style.minHeight = '';
-                for (const el of page.querySelectorAll('p, li, h1, h2, h3, tr, .sign, .subject, .head')) {
+                for (const el of page.querySelectorAll('p, li, h1, h2, h3, tr, .sign, .subject, .head, [data-keep]')) {
                     const r = el.getBoundingClientRect();
                     if (! r.height) continue; // hidden
+                    // A block kept together (data-keep: the signatures, the worker's acceptance) moves whole, not its parts.
+                    const keep = el.parentElement && el.parentElement.closest('[data-keep]');
+                    if (keep && page.contains(keep)) continue;
                     // A block holding others (a numbered point with its own list) is not moved whole: its parts are.
-                    if (el.querySelector('p, li, tr, ul, ol, table') && el.tagName !== 'TR') continue;
+                    if (! el.hasAttribute('data-keep') && el.querySelector('p, li, tr, ul, ol, table') && el.tagName !== 'TR') continue;
                     const y = r.top - page.getBoundingClientRect().top;
                     const k = Math.floor(y / sheet), start = k * sheet + top, end = (k + 1) * sheet - bottom;
                     let push = 0;
                     if (y < start - 1) push = start - y; // in a page's top margin
                     else if (y + r.height > end + 1 && r.height <= end - start) push = (k + 1) * sheet + top - y; // over the bottom margin: next page
-                    if (push > 0) {
+                    if (push > 0 && el.tagName === 'TR' && el.closest('table').rows[0] !== el) {
+                        // Inside a ruled table: an empty, borderless row fills the gap (padding the row would stretch its borders across it).
+                        const gap = document.createElement('tr');
+                        gap.className = 'page-gap';
+                        gap.setAttribute('aria-hidden', 'true');
+                        const cell = gap.insertCell();
+                        cell.colSpan = [...el.cells].reduce((n, c) => n + c.colSpan, 0);
+                        cell.style.height = push + 'px';
+                        el.parentNode.insertBefore(gap, el);
+                    } else if (push > 0) {
                         const own = parseFloat(getComputedStyle(el.tagName === 'TR' ? el.cells[0] : el)[el.tagName === 'TR' ? 'paddingTop' : 'marginTop']) || 0;
                         el.style.setProperty('--push', (own + push) + 'px');
                         el.dataset.push = '';

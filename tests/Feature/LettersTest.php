@@ -232,12 +232,14 @@ class LettersTest extends TestCase
         $this->assertSame(['Shri', 'Mistry Hasmukhbhai', '101255088576 / 3712345678', 'Basic Rs. 13,585 per month', 'Dahej'],
             [$values['honorific'], $values['guardian'], $values['uan_esic'], $values['wages'], $values['work_place']]);
         $this->assertStringContainsString('HRA Rs. 5,434 per month', $values['other_allowance_text']);
+        $this->assertSame(['KDMAL1942716000', '35000443640000999'], [$values['pf_code'], $values['esi_code']]);
+        $this->assertSame(['KDMAL1942716000', '35000443640000999'], [Letters::blank('appointment-lc')['pf_code'], Letters::blank('appointment-lc')['esi_code']]);
 
         $this->get(route('employees.letters', ['employee' => $this->employee->uuid, 'letter' => 'appointment-lc']))->assertOk()
             ->assertSee('Letter (New Labour Code)')->assertSee('Work order No.');
         $this->post(route('employees.letters.print'), ['letter' => 'appointment-lc', 'language' => 'en', 'employee' => $this->employee->uuid,
             'v' => ['work_order' => 'WO-4500123', 'skill' => 'Skilled'] + $values])
-            ->assertOk()->assertSeeInOrder(['LETTER OF APPOINTMENT', 'rule 10 of the Gujarat Rules, 2025', 'Shri', 'Himanshu Mistry', 'Work Order No.', 'WO-4500123',
+            ->assertOk()->assertSee('page-gap')->assertSeeInOrder(['PF Code', 'KDMAL1942716000', 'ESI Code', '35000443640000999', 'LETTER OF APPOINTMENT', 'rule 10 of the Gujarat Rules, 2025', 'Shri', 'Himanshu Mistry', 'Work Order No.', 'WO-4500123',
                 'Part A', 'Mistry Hasmukhbhai', '961192784731', '101255088576 / 3712345678', 'Second Class Boiler Operator', 'Skilled', '16/06/2026', 'Basic Rs. 13,585 per month',
                 'Part B', 'plant at', 'Dahej', 'for the duration of the above work order', 'clause 10', '7 days', 'ACCEPTANCE BY WORKER']);
     }

@@ -157,7 +157,7 @@ class Letters
             ->map(fn ($x) => self::elementName($x->element).' Rs. '.self::money($x->{$daily ? 'daily' : 'monthly'}).$per)->implode(', ');
 
         return [
-            'licence_no' => '', 'pf_code' => '', 'esi_code' => '',
+            'licence_no' => '', 'pf_code' => config('letters.pf_code'), 'esi_code' => config('letters.esi_code'),
             'honorific' => $female ? ($husband ? 'Smt.' : 'Kum.') : 'Shri',
             'guardian' => (string) ($husband ?? $father ?? ''),
             'uan_esic' => trim(((string) $employee->uan_code).($employee->ip_number ? ' / '.$employee->ip_number : ''), ' /'),
@@ -336,7 +336,7 @@ class Letters
         $fields = self::LETTERS[$letter]['fields'];
         $values = array_fill_keys($fields, '');
         $values = array_replace($values, array_intersect_key([
-            'lin' => config('letters.lin'), 'notice_days' => 15, 'settled' => true, 'annexure' => $annexure,
+            'lin' => config('letters.lin'), 'pf_code' => config('letters.pf_code'), 'esi_code' => config('letters.esi_code'), 'notice_days' => 15, 'settled' => true, 'annexure' => $annexure,
             'subject' => 'Warning Letter for Misconduct',
         ], $values));
 

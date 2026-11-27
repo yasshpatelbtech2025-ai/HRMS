@@ -60,7 +60,7 @@
         <li><b>Termination:</b> Either party may end the employment by giving 7 days' notice or wages in lieu, subject to the applicable law.</li>
     </ol>
 
-    <table style="width:100%; margin-top:10px; page-break-inside:avoid">
+    <table data-keep style="width:100%; margin-top:10px; page-break-inside:avoid">
         <tr>
             <td style="vertical-align:bottom; width:60%">{!! $sign('For M/s '.$firmName, 'Signature of Employer / Owner / Manager / Authorised Person') !!}
                 <p style="margin:0">Name and designation: ____________________ (Seal / Stamp)</p></td>
@@ -71,7 +71,7 @@
         </tr>
     </table>
 
-    <div style="margin-top:14px; border-top:1px solid #333; padding-top:8px; page-break-inside:avoid">
+    <div data-keep style="margin-top:14px; border-top:1px solid #333; padding-top:8px; page-break-inside:avoid">
         <p class="center" style="margin:0 0 6px"><b>ACCEPTANCE BY WORKER</b></p>
         <p>The contents of this letter have been read over and explained to me in a language I understand. I have received a copy of this letter and I accept the appointment on the above terms.</p>
         <table style="width:100%; margin-top:28px">
