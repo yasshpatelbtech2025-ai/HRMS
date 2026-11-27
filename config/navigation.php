@@ -68,6 +68,7 @@ return [
         'revisions' => 'Salary revision',
         'current' => 'Current Salary',
         'structure' => 'Salary Structure',
+        'calculator' => 'Salary Calculator',
         'loans' => 'Loan',
         'tds' => 'TDS',
         'bonus' => 'Bonus',
