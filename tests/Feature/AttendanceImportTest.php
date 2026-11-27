@@ -85,6 +85,28 @@ class AttendanceImportTest extends TestCase
         return array_filter($grid['totals']) + ['days' => $grid['days']];
     }
 
+    public function test_a_plain_ph_row_marks_the_holidays_and_the_day_row_says_who_worked_them(): void
+    {
+        // Rallis C44 (TOESL), October 2026: the "PH" row marks 2 and 20 Oct for everyone; Mathew worked 2 Oct (P), Mer had both off (PH).
+        $this->post(route('attendance.import'), ['company_id' => $this->company->id, 'file' => $this->sheet([
+            'Oct 26' => ['dates' => self::days('2026-10'), 'rows' => [
+                ['SS1703', 'Day', [0 => 'P', 1 => 'P', 2 => 'P', 19 => 'PH']],
+                ['', 'PH', [1 => 'PH', 19 => 'PH']],
+                ['', 'OT', []],
+                ['SS1704', 'Day', [0 => 'P', 1 => 'PH', 19 => 'PH']],
+                ['', 'PH', [1 => 'PH', 19 => 'PH']],
+                ['', 'OT', []],
+            ]],
+        ])])->assertSessionHasNoErrors();
+
+        $mathew = $this->totals($this->mathew, '2026-10');
+        $this->assertSame(['P', true], [$mathew['days']['2026-10-02']['status'], $mathew['days']['2026-10-02']['offDayWork']], 'P on a holiday: worked');
+        $this->assertSame(['PH', false], [$mathew['days']['2026-10-20']['status'], $mathew['days']['2026-10-20']['offDayWork']], 'PH: the holiday off');
+        $mer = $this->totals($this->mer, '2026-10');
+        $this->assertSame([false, false], [$mer['days']['2026-10-02']['offDayWork'], $mer['days']['2026-10-20']['offDayWork']]);
+        $this->assertSame(['PH', 'PH'], [$mer['days']['2026-10-02']['status'], $mer['days']['2026-10-20']['status']]);
+    }
+
     public function test_the_form_16_sheet_marks_each_day_with_overtime_and_holidays_worked(): void
     {
         $this->flushSession();

@@ -154,6 +154,11 @@ class AttendanceSheet
                     if ($phOt) {
                         $label = is_numeric($value) ? 'OT' : 'PHP';
                     }
+                    if ($label === 'PH' && ($employees[$current]['days'][$date] ?? null) === 'PH') {
+                        // A row labelled just "PH" (Rallis C44) marks the month's holidays for everyone: the day row
+                        // says who worked them (P) and who had the holiday off (PH), so a PH day is not worked.
+                        continue;
+                    }
                     if ($label === 'PHP' || $label === 'PH' || ($label === 'OT' && $value === 'PH')) {
                         // Older months mark a holiday worked with PH in the OT row.
                         $employees[$current]['holidays'][$date] = true;
