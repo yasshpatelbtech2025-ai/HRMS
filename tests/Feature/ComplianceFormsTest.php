@@ -549,6 +549,18 @@ class ComplianceFormsTest extends TestCase
         ]);
     }
 
+    public function test_form_17_has_a_column_for_each_salary_adjustment_deduction(): void
+    {
+        \App\Models\SalarySheet::query()->each(fn ($sheet) => $sheet->payslips()->delete() && $sheet->delete());
+        foreach (['Canteen Deduction' => 35, 'Travelling Deduction' => 25] as $title => $amount) {
+            \App\Models\SalaryAdjustment::create(['company_id' => $this->company->id, 'employee_id' => $this->employee->id, 'title' => $title, 'amount' => $amount, 'salary_month' => '2026-09-01', 'type' => 'deduction']);
+        }
+        $this->post(route('payroll.generate'), ['company_id' => $this->company->id, 'salary_month' => '2026-09'])->assertSessionHasNoErrors();
+
+        $this->form('gj-form-17', ['month' => '2026-09'])->assertOk()
+            ->assertSeeInOrder(['L.W.F', 'Canteen Deduction', 'Travelling Deduction', 'PH OT Hrs (Present)', 'Gopal Bhat', '35.00', '25.00', 'Total', '35.00', '25.00']);
+    }
+
     public function test_print_and_pdf_links_keep_the_form_when_the_address_names_a_company(): void
     {
         // Arriving with ?company=… or company_id=… in the address once sent Print and PDF to a 404.
