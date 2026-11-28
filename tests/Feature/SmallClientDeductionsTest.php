@@ -48,9 +48,8 @@ class SmallClientDeductionsTest extends TestCase
         // PF 12% of basic (under the ₹25,000 ceiling, so Kamlesh's 16,359 too), PT 200 at 12,000 and over.
         $this->assertEquals([1602, 1963], [$line($amesh, 'deductions', 'pf'), $line($kamlesh, 'deductions', 'pf')]);
         $this->assertEquals([200, 200], [$line($amesh, 'deductions', 'pt'), $line($kamlesh, 'deductions', 'pt')]);
-        // ESI on basic for those earning 21,000 or less in gross.
-        $this->assertNotNull($line($amesh, 'deductions', 'esi'));
-        $this->assertNull($line($kamlesh, 'deductions', 'esi'));
+        // ESI on basic (+ PH + OT) for those whose basic is 21,000 or less, however large the gross (Kamlesh: 26,174 gross).
+        $this->assertEquals([101, 123], [$line($amesh, 'deductions', 'esi'), $line($kamlesh, 'deductions', 'esi')]);
 
         // Before October the ceiling was ₹15,000.
         $this->assertSame(15000.0, \App\Services\Payroll\PayrollCalculator::pfWageCeiling(CarbonImmutable::parse('2026-09-01')));

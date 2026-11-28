@@ -36,7 +36,9 @@ use Illuminate\Support\Collection;
  *   PF   12% of earned basic or gross (Configs › Payroll), for organisations
  *        over 20 people, when the full monthly amount is ₹15,000 or less
  *   ESI  0.75% of earned gross + overtime, for organisations over 10 people,
- *        when the full monthly gross is ₹21,000 or less (employer 3.25%)
+ *        when the full monthly gross is ₹21,000 or less (employer 3.25%); on
+ *        basic (Configs › Payroll): earned basic + PH wages + overtime, when
+ *        the monthly basic is ₹21,000 or less
  *   PT   ₹200 when earned gross is ₹12,000 or more, organisations over 20
  *   LWF  ₹6 employee / ₹12 employer in June and December, organisations
  *        over 10 (all ₹18 by the employer when it pays the employee's share)
@@ -358,8 +360,11 @@ class PayrollCalculator
                 $employer[] = $this->line('employer_esi', 'Employer ESI (3.25%)', $daily ? round($esiBase * 0.0325) : $esiBase * 0.0325);
             }
         } else {
-            $esiBase = ($setting->esi_effect_on === 'basic' ? $earnedBasic : $earnedGross) + $overtime;
-            if ($organisationSize > 10 && $fullGross <= 21000 && $esiBase > 0) {
+            // ESI on basic (Configs › Payroll), as the wage sheets since 17 Sep 2026: on basic + PH wages + overtime,
+            // when the monthly basic is ₹21,000 or less, however large the gross. On gross: when the full gross is.
+            $onBasic = $setting->esi_effect_on === 'basic';
+            $esiBase = ($onBasic ? $earnedBasic + $phWages : $earnedGross) + $overtime;
+            if ($organisationSize > 10 && ($onBasic ? $fullBasic : $fullGross) <= 21000 && $esiBase > 0) {
                 $deductions[] = $this->line('esi', 'Employee State Insurance (ESI)', ceil($esiBase * 0.0075));
                 $employer[] = $this->line('employer_esi', 'Employer ESI (3.25%)', ceil($esiBase * 0.0325));
             }
