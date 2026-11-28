@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\Attendance;
 
-use App\Rules\AccessibleEmployee;
 use App\Http\Controllers\Concerns\ListsRecords;
+use App\Http\Controllers\Concerns\PicksCompany;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\AttendanceRequest;
-use App\Models\Company;
 use App\Models\Employee;
+use App\Rules\AccessibleEmployee;
 use App\Services\Attendance\DayPunches;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -23,20 +23,19 @@ use Illuminate\View\View;
  */
 class AttendanceRequestController extends Controller
 {
-    use ListsRecords;
+    use ListsRecords, PicksCompany;
 
     public function __construct(private DayPunches $punches) {}
 
     public function index(Request $request): View
     {
-        $companies = Company::with('parent')->orderBy('establishment_name')->get();
-        $company = $companies->firstWhere('uuid', $request->query('company')) ?? $companies->first();
+        [$companies, $company, $all, $ids] = $this->pickCompany($request);
         $status = in_array($request->query('status'), ['pending', 'approved', 'rejected'], true) ? $request->query('status') : null;
 
-        $requests = $company
-            ? AttendanceRequest::where('company_id', $company->id)
+        $requests = $ids
+            ? AttendanceRequest::whereIn('company_id', $ids)
                 ->when($status, fn ($q) => $q->where('status', $status))
-                ->with(['employee.position', 'employee.shift'])
+                ->with(['employee.position', 'employee.shift', 'employee.company'])
                 ->tap(fn ($q) => $this->sort($q, $request, ['name' => $this->byEmployeeName('attendance_requests'), 'date' => 'work_date', 'status' => 'status'],
                     fn ($q) => $q->latest('work_date')->latest('id')))
                 ->paginate($perPage = $this->perPage($request))->withQueryString()
@@ -52,8 +51,9 @@ class AttendanceRequestController extends Controller
         return view('attendance.requests', [
             'companies' => $companies,
             'company' => $company,
+            'all' => $all,
             'status' => $status,
-            'counts' => $company ? AttendanceRequest::where('company_id', $company->id)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')->all() : [],
+            'counts' => $ids ? AttendanceRequest::whereIn('company_id', $ids)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status')->all() : [],
             'requests' => $requests,
             'current' => $current,
             'perPage' => $perPage ?? 10,

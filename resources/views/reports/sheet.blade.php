@@ -9,7 +9,7 @@
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h2 class="text-2xl font-bold text-gray-900">{{ __('Monthly attendance sheet') }}</h2>
-                <p class="hidden text-sm text-gray-600 print:block">{{ $company?->establishment_name }} · {{ $month->format('F Y') }}</p>
+                <p class="hidden text-sm text-gray-600 print:block">{{ $all ? __('All companies') : $company?->establishment_name }} · {{ $month->format('F Y') }}</p>
             </div>
             @include('reports._exports')
         </div>
@@ -22,6 +22,7 @@
         <form method="GET" action="{{ route('reports.index') }}" class="flex flex-wrap gap-3 border-b border-gray-200 px-5 py-4 print:hidden">
             <input type="month" name="month" value="{{ $month->format('Y-m') }}" onchange="this.form.submit()" class="{{ $select }}" aria-label="{{ __('Month') }}">
             <select name="company" onchange="this.form.submit()" class="{{ $select }}" aria-label="{{ __('Company') }}">
+                <option value="all" @selected($all)>{{ __('All companies') }}</option>
                 @foreach ($companies as $option)
                     <option value="{{ $option->uuid }}" @selected($company?->is($option))>{{ $option->label }}</option>
                 @endforeach
@@ -29,12 +30,13 @@
         </form>
 
         @if ($employees->isEmpty())
-            <p class="px-5 py-10 text-center text-sm text-gray-500">{{ $company ? __('No employees in :month.', ['month' => $month->format('F Y')]) : __('Add a company first.') }}</p>
+            <p class="px-5 py-10 text-center text-sm text-gray-500">{{ $company || $all ? __('No employees in :month.', ['month' => $month->format('F Y')]) : __('Add a company first.') }}</p>
         @else
             <div class="overflow-x-auto">
                 <table class="min-w-full border-collapse text-xs">
                     <thead class="bg-gray-50 text-center font-semibold text-gray-700">
                         <tr>
+                            @if ($all)<th rowspan="2" class="border border-gray-200 px-2 py-1 text-left">{{ __('Company') }}</th>@endif
                             <th rowspan="2" class="border border-gray-200 px-2 py-1 text-left">{{ __('ID') }}</th>
                             <th rowspan="2" class="border border-gray-200 px-2 py-1 text-left">{{ __('Employee Name') }}</th>
                             <th rowspan="2" class="border border-gray-200 px-2 py-1">{{ __('Time') }}</th>
@@ -50,6 +52,7 @@
                         @foreach ($employees as $employee)
                             @php $days = $grid[$employee->id]['days']; @endphp
                             <tr>
+                                @if ($all)<td rowspan="2" class="whitespace-nowrap border border-gray-200 px-2 py-1">{{ $employee->company?->establishment_name }}</td>@endif
                                 <td rowspan="2" class="border border-gray-200 px-2 py-1 font-mono">{{ $employee->employee_code }}</td>
                                 <td rowspan="2" class="whitespace-nowrap border border-gray-200 px-2 py-1 font-medium text-gray-900">{{ $employee->full_name }}</td>
                                 <td class="whitespace-nowrap border border-gray-200 px-2 py-1 text-gray-600">{{ __('In Time') }}</td>

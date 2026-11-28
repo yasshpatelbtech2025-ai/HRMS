@@ -18,8 +18,8 @@
                 <a href="{{ route('attendance.raw-data') }}" class="inline-flex items-center rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Attendance form') }}</a>
             </div>
         </div>
-        @if ($company)
-            @php $link = fn (?string $value) => route('attendance.requests', array_filter(['company' => $company->uuid, 'status' => $value])); @endphp
+        @if ($company || $all)
+            @php $link = fn (?string $value) => route('attendance.requests', array_filter(['company' => $all ? 'all' : $company->uuid, 'status' => $value])); @endphp
             <x-stat-strip :items="[
                 ['label' => __('All requests'), 'value' => array_sum($counts), 'href' => $link(null), 'active' => ! $status],
                 ['label' => __('Pending approval'), 'value' => $counts['pending'] ?? 0, 'tone' => ($counts['pending'] ?? 0) ? 'warn' : null, 'href' => $link('pending'), 'active' => $status === 'pending'],
@@ -32,6 +32,7 @@
 
         <form method="GET" action="{{ route('attendance.requests') }}" class="flex flex-wrap gap-3 border-b border-gray-200 px-5 py-4 print:hidden">
             <select name="company" onchange="this.form.submit()" class="{{ $select }}" aria-label="{{ __('Company') }}">
+                <option value="all" @selected($all)>{{ __('All companies') }}</option>
                 @foreach ($companies as $option)
                     <option value="{{ $option->uuid }}" @selected($company?->is($option))>{{ $option->label }}</option>
                 @endforeach
@@ -50,6 +51,7 @@
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50 text-left font-semibold text-gray-700">
                     <tr>
+                        @if ($all)<th class="px-4 py-3">{{ __('Company') }}</th>@endif
                         <th class="px-4 py-3">{{ __('Employee id') }}</th>
                         <x-sort-header column="name" class="px-4 py-3">{{ __('Name') }}</x-sort-header>
                         <th class="px-4 py-3">{{ __('Designation') }}</th>
@@ -72,6 +74,7 @@
                             $out = $punches->where('type', 'out')->last();
                         @endphp
                         <tr class="hover:bg-gray-50">
+                            @if ($all)<td class="px-4 py-3">{{ $item->employee->company?->establishment_name }}</td>@endif
                             <td class="px-4 py-3 font-mono">{{ $item->employee->employee_code }}</td>
                             <td class="px-4 py-3 font-medium text-gray-900">{{ $item->employee->full_name }}</td>
                             <td class="px-4 py-3">{{ $item->employee->position?->name }}</td>
@@ -111,7 +114,7 @@
                             </td>
                         </tr>
                     @empty
-                        <x-empty-state colspan="12" icon="inbox">{{ $company ? __('No attendance requests.') : __('Add a company first.') }}</x-empty-state>
+                        <x-empty-state colspan="13" icon="inbox">{{ $company || $all ?__('No attendance requests.') : __('Add a company first.') }}</x-empty-state>
                     @endforelse
                 </tbody>
             </table>

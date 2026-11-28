@@ -93,6 +93,7 @@ return [
         'attendance-log' => 'Attendance log',
         'daily-present' => 'Daily present',
         'employees' => 'Employee report',
+        'missing-details' => 'Missing details',
     ],
 
     // Query: questions and change requests about the HRMS (every login).

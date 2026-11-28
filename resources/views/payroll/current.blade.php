@@ -13,13 +13,14 @@
             <h2 class="text-2xl font-bold text-gray-900">{{ __('Current Salary List') }}</h2>
             <form method="GET" action="{{ route('payroll.current') }}">
                 <select name="company" onchange="this.form.submit()" class="rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500" aria-label="{{ __('Company') }}">
+                    <option value="all" @selected($all)>{{ __('All companies') }}</option>
                     @foreach ($companies as $option)
                         <option value="{{ $option->uuid }}" @selected($company?->is($option))>{{ $option->label }}</option>
                     @endforeach
                 </select>
             </form>
         </div>
-        @if ($company)
+        @if ($company || $all)
             <x-stat-strip :items="[
                 ['label' => __('Employees'), 'value' => $stats['all']],
                 ['label' => __('Salary entered'), 'value' => $stats['set'], 'tone' => 'success'],
@@ -33,14 +34,15 @@
             <p class="px-5 py-10 text-center text-sm text-gray-500">{{ __('Add a company first.') }}</p>
         @else
             <x-list-toolbar :action="route('payroll.current')" :per-page="$perPage" allow-all print :exports="[
-                __('CSV') => route('payroll.current.export', ['format' => 'csv', 'company' => $company->uuid]),
-                __('Excel') => route('payroll.current.export', ['format' => 'xlsx', 'company' => $company->uuid]),
+                __('CSV') => route('payroll.current.export', ['format' => 'csv', 'company' => $all ? 'all' : $company->uuid]),
+                __('Excel') => route('payroll.current.export', ['format' => 'xlsx', 'company' => $all ? 'all' : $company->uuid]),
             ]" />
 
             <div class="overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
                     <thead class="bg-gray-50 text-left font-semibold text-gray-700">
                         <tr>
+                            @if ($all)<th class="whitespace-nowrap px-4 py-3">{{ __('Company') }}</th>@endif
                             @foreach (['Card No', 'Employee Name', 'Designation', 'Salary Type', 'Daily Rate', 'Basic', 'HRA', 'Conveyance', 'Bonus', 'CTC'] as $heading)
                                 @if ($sortKey = ['Card No' => 'code', 'Employee Name' => 'name'][$heading] ?? null)
                                     <x-sort-header :column="$sortKey" class="whitespace-nowrap px-4 py-3">{{ __($heading) }}</x-sort-header>
@@ -57,6 +59,7 @@
                                 $ctc = $revisions->yearlyGross($elements->map(fn ($e) => ['yearly' => $e->yearly])->all());
                             @endphp
                             <tr class="hover:bg-gray-50">
+                                @if ($all)<td class="px-4 py-3">{{ $employee->company?->establishment_name }}</td>@endif
                                 <td class="px-4 py-3 font-mono">{{ $employee->employee_code }}</td>
                                 <td class="px-4 py-3 font-medium text-gray-900">{{ $employee->full_name }}</td>
                                 <td class="px-4 py-3">{{ $employee->position?->name }}</td>
@@ -69,7 +72,7 @@
                                 <td class="px-4 py-3 font-semibold">{{ $money($ctc) }}</td>
                             </tr>
                         @empty
-                            <x-empty-state colspan="10" icon="inbox">{{ __('No current employees.') }}</x-empty-state>
+                            <x-empty-state colspan="11" icon="inbox">{{ __('No current employees.') }}</x-empty-state>
                         @endforelse
                     </tbody>
                 </table>

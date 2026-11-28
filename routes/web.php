@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\Attendance\AttendanceImportController;
 use App\Http\Controllers\Attendance\AttendanceRequestController;
 use App\Http\Controllers\Attendance\CompanyHolidayController;
 use App\Http\Controllers\Attendance\EmployeeReportController;
@@ -13,26 +15,33 @@ use App\Http\Controllers\Attendance\RawDataController;
 use App\Http\Controllers\Attendance\ShiftManagementController;
 use App\Http\Controllers\Attendance\SmartAttendanceController;
 use App\Http\Controllers\AttendanceSettingController;
+use App\Http\Controllers\CompanyContextController;
 use App\Http\Controllers\CompanyController;
-use App\Http\Controllers\FirmController;
-use App\Http\Controllers\FinanceInvoiceController;
-use App\Http\Controllers\FullAndFinalController;
-use App\Http\Controllers\ActivityLogController;
-use App\Http\Controllers\RecentlyDeletedController;
-use App\Http\Controllers\SearchController;
-use App\Http\Controllers\UserAccessController;
-use App\Http\Controllers\IdCardFormatController;
+use App\Http\Controllers\CompanyImportController;
 use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\ComplianceTaskController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\EmployeeCodeChangeController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeImportController;
-use App\Http\Controllers\CompanyImportController;
-use App\Http\Controllers\Attendance\AttendanceImportController;
+use App\Http\Controllers\EmployeeTransferController;
+use App\Http\Controllers\FinanceAnnexureController;
+use App\Http\Controllers\FinanceInvoiceController;
+use App\Http\Controllers\FinanceInvoiceImportController;
+use App\Http\Controllers\FinanceStatusController;
+use App\Http\Controllers\FirmController;
+use App\Http\Controllers\FirmDocumentController;
+use App\Http\Controllers\FullAndFinalController;
 use App\Http\Controllers\IdCardController;
+use App\Http\Controllers\IdCardFormatController;
 use App\Http\Controllers\JoiningFormController;
+use App\Http\Controllers\LetterController;
+use App\Http\Controllers\MenuSettingController;
 use App\Http\Controllers\NewJoinerController;
+use App\Http\Controllers\OfficeAttendanceController;
+use App\Http\Controllers\OfficeComputerController;
+use App\Http\Controllers\Payroll\BankTransferController;
 use App\Http\Controllers\Payroll\BonusController;
 use App\Http\Controllers\Payroll\CurrentSalaryController;
 use App\Http\Controllers\Payroll\LoanController;
@@ -44,23 +53,26 @@ use App\Http\Controllers\Payroll\SalaryRevisionController;
 use App\Http\Controllers\Payroll\SalaryStructureController;
 use App\Http\Controllers\Payroll\TdsController;
 use App\Http\Controllers\PayrollSettingController;
+use App\Http\Controllers\PfController;
 use App\Http\Controllers\PositionController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\QueryController;
+use App\Http\Controllers\RecentlyDeletedController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeparationController;
-use App\Http\Controllers\LetterController;
-use App\Http\Controllers\MenuSettingController;
 use App\Http\Controllers\SiteAttendanceController;
 use App\Http\Controllers\SiteAuthController;
 use App\Http\Controllers\SubDepartmentController;
+use App\Http\Controllers\UserAccessController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
 
 Route::get('/dashboard', DashboardController::class)->middleware(['auth', 'verified', 'throttle:app'])->name('dashboard');
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('/context/companies', [\App\Http\Controllers\CompanyContextController::class, 'index'])->name('context.companies');
-    Route::post('/context/company', [\App\Http\Controllers\CompanyContextController::class, 'update'])->name('context.company');
+    Route::get('/context/companies', [CompanyContextController::class, 'index'])->name('context.companies');
+    Route::post('/context/company', [CompanyContextController::class, 'update'])->name('context.company');
 });
 Route::get('/search', SearchController::class)->middleware(['auth', 'verified', 'throttle:60,1'])->name('search');
 
@@ -100,7 +112,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::post('test-mail', 'testMail')->name('firm.test-mail');
     });
     // Firm › Firm documents: the firm's certificates and registrations, kept private.
-    Route::controller(\App\Http\Controllers\FirmDocumentController::class)->prefix('firm/documents')->group(function () {
+    Route::controller(FirmDocumentController::class)->prefix('firm/documents')->group(function () {
         Route::get('/', 'index')->name('firm.documents');
         Route::post('/', 'store')->name('firm.documents.store');
         Route::get('{document}', 'file')->name('firm.documents.file');
@@ -112,13 +124,13 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     // Old addresses.
     Route::redirect('company/firm', '/firm');
     Route::redirect('company/firm/office-attendance', '/firm/office-attendance');
-    Route::controller(\App\Http\Controllers\OfficeAttendanceController::class)->prefix('firm/office-attendance')->group(function () {
+    Route::controller(OfficeAttendanceController::class)->prefix('firm/office-attendance')->group(function () {
         Route::get('/', 'index')->name('firm.office-attendance');
         Route::put('requests/{deviceRequest}/approve', 'approve')->whereNumber('deviceRequest')->name('firm.office-attendance.approve');
         Route::put('requests/{deviceRequest}/reject', 'reject')->whereNumber('deviceRequest')->name('firm.office-attendance.reject');
         Route::delete('computers/{user}', 'reset')->whereNumber('user')->name('firm.office-attendance.reset');
     });
-    Route::controller(\App\Http\Controllers\OfficeComputerController::class)->prefix('company/office-computer')->group(function () {
+    Route::controller(OfficeComputerController::class)->prefix('company/office-computer')->group(function () {
         Route::get('/', 'show')->name('company.office-computer');
         Route::post('/', 'store')->name('company.office-computer.store');
     });
@@ -201,9 +213,9 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         });
 
         // Employee code changes: an admin asks, the director approves (EmployeeCodeChangeController).
-        Route::get('code-changes', [\App\Http\Controllers\EmployeeCodeChangeController::class, 'index'])->name('employees.code-changes');
-        Route::put('code-changes/{change}/approve', [\App\Http\Controllers\EmployeeCodeChangeController::class, 'approve'])->whereNumber('change')->name('employees.code-changes.approve');
-        Route::put('code-changes/{change}/reject', [\App\Http\Controllers\EmployeeCodeChangeController::class, 'reject'])->whereNumber('change')->name('employees.code-changes.reject');
+        Route::get('code-changes', [EmployeeCodeChangeController::class, 'index'])->name('employees.code-changes');
+        Route::put('code-changes/{change}/approve', [EmployeeCodeChangeController::class, 'approve'])->whereNumber('change')->name('employees.code-changes.approve');
+        Route::put('code-changes/{change}/reject', [EmployeeCodeChangeController::class, 'reject'])->whereNumber('change')->name('employees.code-changes.reject');
 
         Route::controller(EmployeeController::class)->prefix('{employee}')->whereUuid('employee')->group(function () {
             Route::get('/', 'show')->name('employees.show');
@@ -214,10 +226,10 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::put('separation', 'separate')->name('employees.separation');
             Route::get('files/{file}', 'file')->name('employees.file');
             Route::get('letters/{letter}', 'letter')->name('employees.letter');
-            Route::get('transfer', [\App\Http\Controllers\EmployeeTransferController::class, 'create'])->name('employees.transfer');
-            Route::post('transfer', [\App\Http\Controllers\EmployeeTransferController::class, 'store'])->name('employees.transfer.store');
+            Route::get('transfer', [EmployeeTransferController::class, 'create'])->name('employees.transfer');
+            Route::post('transfer', [EmployeeTransferController::class, 'store'])->name('employees.transfer.store');
             Route::get('pf-form-11', 'pfDeclaration')->name('employees.pf-form-11');
-            Route::post('code', [\App\Http\Controllers\EmployeeCodeChangeController::class, 'store'])->name('employees.code-changes.store');
+            Route::post('code', [EmployeeCodeChangeController::class, 'store'])->name('employees.code-changes.store');
         });
     });
 
@@ -423,7 +435,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     });
 
     Route::get('reports', [ReportController::class, 'sheet'])->name('reports.index');
-    foreach (['attendance', 'lateness', 'attendance-log', 'daily-present', 'employees'] as $report) {
+    foreach (['attendance', 'lateness', 'attendance-log', 'daily-present', 'employees', 'missing-details'] as $report) {
         Route::get("reports/{$report}", [ReportController::class, 'show'])->defaults('report', $report)->name("reports.{$report}");
     }
 
@@ -447,9 +459,8 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::delete('rules/{rule}', 'destroyRule')->name('configs.payroll.rules.destroy');
     });
 
-
     // Finance › Bank Transfer: the salary bank file (it was Payroll › Bank Transfer).
-    Route::controller(\App\Http\Controllers\Payroll\BankTransferController::class)->prefix('finance/bank')->group(function () {
+    Route::controller(BankTransferController::class)->prefix('finance/bank')->group(function () {
         Route::get('/', 'index')->name('finance.bank');
         Route::get('check', 'check')->name('finance.bank.check');
         Route::post('/', 'store')->name('finance.bank.store');
@@ -460,7 +471,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
 
     // Money › PF: the PF sheet and ECR file of a company for a month.
     // Query: everyone's questions and change requests about the HRMS, read by Claude, approved by the director.
-    Route::controller(\App\Http\Controllers\QueryController::class)->prefix('queries')->group(function () {
+    Route::controller(QueryController::class)->prefix('queries')->group(function () {
         Route::get('/', 'index')->name('queries.index');
         Route::post('/', 'store')->name('queries.store');
         Route::get('{query}', 'show')->name('queries.show');
@@ -471,13 +482,13 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::post('{query}/decide', 'decide')->name('queries.decide');
     });
 
-    Route::get('pf', [\App\Http\Controllers\PfController::class, 'index'])->name('pf.index');
-    Route::get('pf/{company}/download/{format}', [\App\Http\Controllers\PfController::class, 'download'])->whereIn('format', ['xlsx', 'pdf', 'ecr'])->name('pf.download');
+    Route::get('pf', [PfController::class, 'index'])->name('pf.index');
+    Route::get('pf/{company}/download/{format}', [PfController::class, 'download'])->whereIn('format', ['xlsx', 'pdf', 'ecr'])->name('pf.download');
 
     // Finance › Invoice: one invoice for every company (App\Services\Finance\MasterInvoice).
     // Finance › Invoice › Import Invoices: many invoices from one Excel sheet.
     // Finance › Annexure: the annexures sent with invoices.
-    Route::controller(\App\Http\Controllers\FinanceAnnexureController::class)->prefix('finance/annexures')->group(function () {
+    Route::controller(FinanceAnnexureController::class)->prefix('finance/annexures')->group(function () {
         Route::get('/', 'index')->name('finance.annexures');
         Route::get('new', 'create')->name('finance.annexures.create');
         Route::post('/', 'store')->name('finance.annexures.store');
@@ -490,15 +501,15 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     });
 
     // Finance › Status Invoice: the bill tracker (what each invoice was paid).
-    Route::controller(\App\Http\Controllers\FinanceStatusController::class)->prefix('finance/status')->group(function () {
+    Route::controller(FinanceStatusController::class)->prefix('finance/status')->group(function () {
         Route::get('/', 'index')->name('finance.status');
         Route::get('download', 'download')->name('finance.status.download');
         Route::post('import', 'import')->name('finance.status.import');
         Route::put('{invoice}', 'update')->whereNumber('invoice')->name('finance.status.update');
     });
 
-    Route::get('finance/import/template', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'template'])->name('finance.import.template');
-    Route::post('finance/import', [\App\Http\Controllers\FinanceInvoiceImportController::class, 'store'])->name('finance.import');
+    Route::get('finance/import/template', [FinanceInvoiceImportController::class, 'template'])->name('finance.import.template');
+    Route::post('finance/import', [FinanceInvoiceImportController::class, 'store'])->name('finance.import');
     Route::controller(FinanceInvoiceController::class)->prefix('finance')->group(function () {
         Route::get('/', 'index')->name('finance.index');
         Route::get('new', 'create')->name('finance.create');

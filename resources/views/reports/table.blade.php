@@ -9,7 +9,7 @@
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
                 <h2 class="text-2xl font-bold text-gray-900">{{ $title }}</h2>
-                <p class="text-sm text-gray-600">{{ $company?->establishment_name }} · {{ $period }}</p>
+                <p class="text-sm text-gray-600">{{ $all ? __('All companies') : $company?->establishment_name }} · {{ $period }}</p>
             </div>
             @include('reports._exports')
         </div>
@@ -24,6 +24,7 @@
             <label class="text-sm text-gray-700">
                 <span class="mb-1 block font-medium">{{ __('Company') }}</span>
                 <select name="company" class="{{ $select }}">
+                    <option value="all" @selected($all)>{{ __('All companies') }}</option>
                     @foreach ($companies as $option)
                         <option value="{{ $option->uuid }}" @selected($company?->is($option))>{{ $option->label }}</option>
                     @endforeach
@@ -48,6 +49,15 @@
                     <select name="status" class="{{ $select }}">
                         @foreach (['current' => 'Current', 'separated' => 'Separated', 'all' => 'All'] as $value => $label)
                             <option value="{{ $value }}" @selected($status === $value)>{{ __($label) }}</option>
+                        @endforeach
+                    </select></label>
+            @endif
+            @if (in_array('detail', $filters, true))
+                <label class="text-sm text-gray-700"><span class="mb-1 block font-medium">{{ __('Missing') }}</span>
+                    <select name="detail" class="{{ $select }}">
+                        <option value="">{{ __('Any detail') }}</option>
+                        @foreach (\App\Http\Controllers\ReportController::DETAILS as $value => $label)
+                            <option value="{{ $value }}" @selected($detail === $value)>{{ __($label) }}</option>
                         @endforeach
                     </select></label>
             @endif
@@ -77,7 +87,7 @@
                             @endforeach
                         </tr>
                     @empty
-                        <x-empty-state colspan="{{ count($headings) + 1 }}" icon="inbox">{{ $company ? __('Nothing to show for these filters.') : __('Add a company first.') }}</x-empty-state>
+                        <x-empty-state colspan="{{ count($headings) + 1 }}" icon="inbox">{{ $company || $all ? __('Nothing to show for these filters.') : __('Add a company first.') }}</x-empty-state>
                     @endforelse
                 </tbody>
             </table>

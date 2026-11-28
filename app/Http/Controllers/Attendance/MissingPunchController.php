@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Attendance;
 
+use App\Http\Controllers\Concerns\PicksCompany;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
-use App\Models\Company;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -15,21 +15,22 @@ use Illuminate\View\View;
  */
 class MissingPunchController extends Controller
 {
+    use PicksCompany;
+
     public function index(Request $request): View
     {
-        $companies = Company::with('parent')->orderBy('establishment_name')->get();
-        $company = $companies->firstWhere('uuid', $request->query('company')) ?? $companies->first();
+        [$companies, $company, $all, $ids] = $this->pickCompany($request);
         $month = is_string($request->query('month')) && preg_match('/^\d{4}-\d{2}$/', $request->query('month'))
             ? CarbonImmutable::createFromFormat('!Y-m', $request->query('month'))
             : CarbonImmutable::today()->startOfMonth();
 
-        $punches = $company
-            ? Attendance::where('company_id', $company->id)->where('is_missing', true)
+        $punches = $ids
+            ? Attendance::whereIn('company_id', $ids)->where('is_missing', true)
                 ->whereDate('work_date', '>=', $month)->whereDate('work_date', '<=', $month->endOfMonth())
                 ->whereHas('employee', fn ($q) => $q->whereNull('deleted_at'))
-                ->with(['employee.position', 'shift'])->orderBy('work_date')->orderBy('punched_at')->get()
+                ->with(['employee.position', 'employee.company', 'shift'])->orderBy('work_date')->orderBy('punched_at')->get()
             : collect();
 
-        return view('attendance.missing-punch', compact('companies', 'company', 'month', 'punches'));
+        return view('attendance.missing-punch', compact('companies', 'company', 'all', 'month', 'punches'));
     }
 }

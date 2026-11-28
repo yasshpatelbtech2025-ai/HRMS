@@ -90,4 +90,30 @@ class ReportTest extends TestCase
         }
         $this->get(route('reports.employees', ['format' => 'docx']))->assertNotFound();
     }
+
+    public function test_all_companies_and_the_missing_details_report(): void
+    {
+        $other = Company::factory()->create(['establishment_name' => 'Lubi Pumps']);
+        Employee::factory()->create(['company_id' => $other->id, 'first_name' => 'Ramesh', 'last_name' => 'Vasava', 'employee_code' => 'L001', 'email' => null, 'phone' => '9876543210']);
+        $this->employee->update(['email' => 'gopal@example.com']);
+
+        // Every report can show all companies, with the company first.
+        foreach (['reports.index', 'reports.attendance', 'reports.lateness', 'reports.attendance-log', 'reports.daily-present', 'reports.employees'] as $route) {
+            $this->get(route($route, ['company' => 'all']))->assertOk()->assertSee('All companies');
+        }
+        $this->get(route('reports.employees', ['company' => 'all']))->assertSeeInOrder(['Company', 'Employee id'])->assertSee('Lubi Pumps')->assertSee('Ramesh Vasava')->assertSee('Gopal Bhat');
+        $this->get(route('reports.employees', ['company' => $this->company->uuid]))->assertSee('Gopal Bhat')->assertDontSee('Ramesh Vasava');
+
+        // Missing details: who lacks an email, or any detail.
+        $this->get(route('reports.missing-details', ['company' => 'all', 'detail' => 'email']))->assertOk()
+            ->assertSee('Ramesh Vasava')->assertDontSee('Gopal Bhat')->assertSee('No Email');
+        $this->get(route('reports.missing-details', ['company' => 'all', 'detail' => 'email', 'format' => 'xlsx']))->assertOk()->assertDownload();
+        $this->get(route('reports.missing-details', ['company' => $this->company->uuid]))->assertOk()->assertSee('Any detail missing');
+
+        // The other lists offer all companies too.
+        $this->get(route('attendance.missing-punch', ['company' => 'all']))->assertOk()->assertSee('All companies');
+        $this->get(route('attendance.requests', ['company' => 'all']))->assertOk()->assertSee('All companies');
+        $this->get(route('payroll.current', ['company' => 'all']))->assertOk()->assertSee('Lubi Pumps')->assertSee('Ramesh Vasava')->assertSee('Gopal Bhat');
+        $this->get(route('payroll.current.export', ['format' => 'csv', 'company' => 'all']))->assertOk();
+    }
 }

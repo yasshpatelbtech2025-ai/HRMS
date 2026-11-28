@@ -23,6 +23,7 @@
 
         <form method="GET" action="{{ route('attendance.missing-punch') }}" class="flex flex-wrap items-end gap-3 border-b border-gray-200 px-5 py-4 print:hidden">
             <select name="company" onchange="this.form.submit()" class="{{ $select }}" aria-label="{{ __('Company') }}">
+                <option value="all" @selected($all)>{{ __('All companies') }}</option>
                 @foreach ($companies as $option)
                     <option value="{{ $option->uuid }}" @selected($company?->is($option))>{{ $option->label }}</option>
                 @endforeach
@@ -34,6 +35,7 @@
             <table class="min-w-full divide-y divide-gray-200 text-sm">
                 <thead class="bg-gray-50 text-left font-semibold text-gray-700">
                     <tr>
+                        @if ($all)<th class="px-5 py-3">{{ __('Company') }}</th>@endif
                         <th class="px-5 py-3">{{ __('Employee id') }}</th>
                         <th class="px-5 py-3">{{ __('Name') }}</th>
                         <th class="px-5 py-3">{{ __('Designation') }}</th>
@@ -48,6 +50,7 @@
                 <tbody class="divide-y divide-gray-100">
                     @forelse ($punches as $punch)
                         <tr class="hover:bg-gray-50">
+                            @if ($all)<td class="px-5 py-3">{{ $punch->employee->company?->establishment_name }}</td>@endif
                             <td class="px-5 py-3 font-mono">{{ $punch->employee->employee_code }}</td>
                             <td class="px-5 py-3 font-medium text-gray-900">{{ $punch->employee->full_name }}</td>
                             <td class="px-5 py-3">{{ $punch->employee->position?->name }}</td>
@@ -61,7 +64,7 @@
                             </td>
                         </tr>
                     @empty
-                        <x-empty-state colspan="9" icon="inbox">{{ $company ? __('No missing punches in :month.', ['month' => $month->format('F Y')]) : __('Add a company first.') }}</x-empty-state>
+                        <x-empty-state colspan="10" icon="inbox">{{ $company || $all ? __('No missing punches in :month.', ['month' => $month->format('F Y')]) : __('Add a company first.') }}</x-empty-state>
                     @endforelse
                 </tbody>
             </table>
