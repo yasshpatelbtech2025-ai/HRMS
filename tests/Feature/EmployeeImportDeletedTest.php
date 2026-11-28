@@ -11,32 +11,47 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * An import with the EMP code of a deleted employee says who it is and where to restore them,
- * not "already used for someone else" (the code is still theirs until removed for good).
+ * An import with the EMP code of a deleted employee brings that person back (same Aadhaar or name),
+ * or passes the code on to the new person; a code another client's employee has is refused.
  */
 class EmployeeImportDeletedTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_a_deleted_employees_code_is_explained(): void
+    public function test_a_deleted_employees_code_comes_back_with_them_or_passes_to_someone_new(): void
     {
-        $this->actingAs($user = User::factory()->create());
-        $company = Company::factory()->create();
-        $gone = Employee::factory()->create(['company_id' => $company->id, 'employee_code' => 'R020001', 'first_name' => 'Angad', 'last_name' => 'Yadav']);
-        $gone->delete();
-        Employee::factory()->create(['company_id' => $company->id, 'employee_code' => 'R020002']);
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create(['establishment_name' => 'Gopin Semicon - WWSS']);
+        // Deleted to be uploaded again: the same Aadhaar, with an October payslip that stays theirs.
+        $vivek = Employee::factory()->create(['company_id' => $company->id, 'employee_code' => 'SS1821', 'first_name' => 'Vivekkumar', 'last_name' => 'Patel', 'aadhar_card_no' => '490019687210']);
+        $vivek->delete();
+        // Deleted, and the code is now someone else's.
+        $muklesh = Employee::factory()->create(['company_id' => $company->id, 'employee_code' => 'SS1820', 'first_name' => 'Muklesh', 'last_name' => 'Prajapati', 'aadhar_card_no' => '490019685777']);
+        $muklesh->delete();
 
-        $run = EmployeeImportRun::create(['company_id' => $company->id, 'user_id' => $user->id, 'original_name' => 'x.xlsx', 'path' => 'imports/x.xlsx']);
-        $invalid = (fn (array $rows) => $this->invalidRows($rows))->call(new ImportEmployees($run), [
-            2 => ['company_id' => $company->id, 'employee_code' => 'R020001', 'first_name' => 'Angad'],
-            3 => ['company_id' => $company->id, 'employee_code' => 'R020002', 'first_name' => 'Ravi'],
-        ]);
+        $headings = ['EMP Code', 'DOJ', 'Name', 'Guardian Name', 'Gender', 'DOB', 'Aadhar No.', 'Permanent Address', 'Designation', 'Parsonal Contact Number', 'PAN', 'UAN', 'ESIC', 'Bank Name', 'Account', 'IFSC'];
+        $row = fn (string $code, string $name, string $aadhaar) => implode(',', [$code, '2026-08-01', $name, 'ASHOKBHAI', 'M', '15/06/1995', $aadhaar, 'BHARUCH', 'Helper', '93276959'.substr($aadhaar, -2), 'DHGPM'.substr($aadhaar, -4).'G', '1003050'.substr($aadhaar, -5), '35195'.substr($aadhaar, -5), 'ICICI', '1380015'.substr($aadhaar, -5), 'ICIC0001380']);
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('Gopin master.csv', implode("\n", [implode(',', $headings),
+            $row('SS1821', 'Vivekkumar Ashokbhai Patel', '490019687210'), $row('SS1820', 'Rakesh Vasava', '490019681111')]));
+        $this->post(route('employees.import'), ['company_id' => $company->id, 'file' => $file]);
 
-        $this->assertStringContainsString('EMP code R020001 belongs to Angad Yadav, who was deleted on', $invalid[0]);
-        $this->assertStringContainsString('Recently deleted', $invalid[0]);
-        $this->assertStringNotContainsString('already used for someone else', $invalid[0]);
-        $this->assertStringContainsString('already used for someone else', $invalid[1]);
+        $run = EmployeeImportRun::latest('id')->first();
+        $this->assertSame(['status' => 'done', 'imported' => 2], $run->only('status', 'imported'), json_encode($run->errors));
+        $notes = implode("\n", $run->errors);
+        $this->assertStringContainsString('Vivekkumar Patel (SS1821), deleted on', $notes);
+        $this->assertStringContainsString('EMP code SS1820 was Muklesh Prajapati\'s', $notes);
+
+        // The same record back, with the file's details.
+        $this->assertFalse($vivek->fresh()->trashed());
+        $this->assertSame(['SS1821', 'Ashokbhai'], [$vivek->fresh()->employee_code, $vivek->fresh()->middle_name]);
+        $this->assertSame(1, Employee::where('employee_code', 'SS1821')->count());
+        // A new employee with the code; the deleted one keeps another in Recently deleted.
+        $this->assertSame('Rakesh', Employee::where('employee_code', 'SS1820')->sole()->first_name);
+        $this->assertTrue($muklesh->fresh()->trashed());
+        $this->assertSame("SS1820-del{$muklesh->id}", $muklesh->fresh()->employee_code);
     }
+
     public function test_a_code_another_clients_employee_has_is_refused_unless_same_person_or_transferred(): void
     {
         $this->actingAs($user = User::factory()->create());

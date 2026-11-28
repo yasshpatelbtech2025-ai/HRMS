@@ -36,7 +36,23 @@ class ImportEmployees implements ShouldQueue
 
     public int $timeout = 900;
 
+    /** @var array<int, Employee> rows (by number) whose EMP code a deleted employee of the company has */
+    private array $deletedCode = [];
+
     public function __construct(public EmployeeImportRun $run) {}
+
+    /** The deleted employee is the row's person: the same Aadhaar, or the same name when either has no Aadhaar. */
+    private function samePerson(Employee $deleted, array $data): bool
+    {
+        $digits = fn ($v) => preg_replace('/\D/', '', (string) $v);
+        $name = fn (string $v) => preg_replace('/\s+/', ' ', mb_strtolower(trim($v)));
+        [$a, $b] = [$digits($deleted->aadhar_card_no), $digits($data['aadhar_card_no'] ?? null)];
+        if ($a !== '' && $b !== '') {
+            return $a === $b;
+        }
+
+        return $name($deleted->full_name) === $name(implode(' ', array_filter([$data['first_name'] ?? '', $data['middle_name'] ?? '', $data['last_name'] ?? ''])));
+    }
 
     public function handle(SaveEmployee $save): void
     {
@@ -68,12 +84,28 @@ class ImportEmployees implements ShouldQueue
                 return;
             }
 
-            DB::transaction(function () use ($rows, $save, $run) {
-                foreach ($rows as $data) {
-                    $save(new Employee, $this->withIds($data, $run->company_id));
+            $notes = $import->notes ?: [];
+            DB::transaction(function () use ($rows, $save, $run, &$notes) {
+                foreach ($rows as $number => $data) {
+                    $employee = new Employee;
+                    if ($gone = $this->deletedCode[$number] ?? null) {
+                        $date = $gone->deleted_at->format('d-m-Y');
+                        if ($this->samePerson($gone, $data)) {
+                            // The same person, deleted (often to upload them again): back, with this file's details and their salary history.
+                            $gone->restore();
+                            $employee = $gone;
+                            $notes[] = __('Row :row: :name (:code), deleted on :date, was brought back from Recently deleted with this file\'s details.', ['row' => $number, 'name' => $gone->full_name, 'code' => $gone->employee_code, 'date' => $date]);
+                        } else {
+                            // Someone else: the deleted employee gives up the code and stays in Recently deleted under another.
+                            $old = $gone->employee_code;
+                            $gone->forceFill(['employee_code' => "{$old}-del{$gone->id}"])->saveQuietly();
+                            $notes[] = __('Row :row: EMP code :code was :name\'s, who was deleted on :date; it is now this row\'s, and :name stays in Recently deleted as :new.', ['row' => $number, 'code' => $old, 'name' => $gone->full_name, 'date' => $date, 'new' => $gone->employee_code]);
+                        }
+                    }
+                    $save($employee, $this->withIds($data, $run->company_id));
                 }
             });
-            $run->update(['status' => 'done', 'imported' => count($rows), 'errors' => $import->notes ?: null, 'finished_at' => now()]);
+            $run->update(['status' => 'done', 'imported' => count($rows), 'errors' => $notes ?: null, 'finished_at' => now()]);
             Activity::record('bulk', $run, __('Imported :count employee(s) from :file', ['count' => count($rows), 'file' => $run->original_name]));
         } finally {
             @unlink($local);
@@ -127,8 +159,9 @@ class ImportEmployees implements ShouldQueue
             $validator = Validator::make($data, $rules, [], $request->attributes() + ['employee_code' => 'EMP code', 'separation_date' => 'DOL'])->after($request->after());
             $messages = $validator->errors()->all();
             if ($gone = $deleted->get($data['employee_code'] ?? '')) {
+                // A deleted employee's code is no bar: the same person comes back, or the code is passed on (see handle()).
                 $messages = array_values(array_diff($messages, $validator->errors()->get('employee_code')));
-                $messages[] = __('EMP code :code belongs to :name, who was deleted on :date and is in Settings › Recently deleted. An admin can restore them there, or remove them for good and then upload this file again.', ['code' => $gone->employee_code, 'name' => $gone->full_name, 'date' => $gone->deleted_at->format('d-m-Y')]);
+                $this->deletedCode[$number] = $gone;
             }
 
             $key = mb_strtolower(trim((string) ($data['employee_code'] ?? '')));
