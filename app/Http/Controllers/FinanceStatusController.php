@@ -49,18 +49,14 @@ class FinanceStatusController extends Controller
     public function download(Request $request): StreamedResponse
     {
         $rows = $this->rows($request);
-        $sum = fn ($k) => round($rows->sum($k), 2);
-        $lines = $rows->map(fn ($r) => [
-            $r['no'], $r['company'], $r['cp'], $r['invoice_no'], $r['date'], $r['status'], $r['month'], $r['gst_no'], $r['base'], $r['gst_rate'],
-            $r['igst'], $r['cgst'], $r['sgst'], $r['total'], $r['tds_rate'], $r['tds'], $r['credit_note'], $r['receivable'], $r['received_on'], $r['received'], $r['pending'], $r['details'], $r['remarks'],
-        ])->push(['', 'Total', '', '', '', '', '', '', $sum('base'), '', $sum('igst'), $sum('cgst'), $sum('sgst'), $sum('total'), '', $sum('tds'), $sum('credit_note'), $sum('receivable'), '', $sum('received'), $sum('pending'), '', '']);
+        // The financial year in the title ("BILL TRACKER 26-27"): the month's, else this one.
+        $on = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')) ? \Carbon\CarbonImmutable::parse($request->query('month').'-01') : \Carbon\CarbonImmutable::today();
+        $start = $on->month >= 4 ? $on->year : $on->year - 1;
+        $year = sprintf('%02d-%02d', $start % 100, ($start + 1) % 100);
 
-        if ($rows->isEmpty()) {
-            // Not just headings: say why there is nothing.
-            $lines->prepend(['', __('No invoices for the company, month or status chosen. Choose All companies (and no month or status) for every invoice.')]);
-        }
-
-        return TableExport::download('xlsx', 'status-invoice', self::HEADINGS, $lines->all());
+        // In the format of the bill tracker sheet (BillTracker); not just headings when nothing matches.
+        return \App\Support\BillTracker::download($rows, $year, 'status-invoice.xlsx',
+            __('No invoices for the company, month or status chosen. Choose All companies (and no month or status) for every invoice.'));
     }
 
     public function update(Request $request, FinanceInvoice $invoice): RedirectResponse

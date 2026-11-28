@@ -63,6 +63,26 @@ class FinanceStatusTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'st').'.xlsx';
         file_put_contents($path, $this->get(route('finance.status.download', ['company' => $other->uuid]))->streamedContent());
         $this->assertStringContainsString('No invoices for the company', collect(SheetImport::read($path, 'xlsx', ['No', 'Company']))->pluck('Company')->implode(' '));
+
+        // In the bill tracker's format: title, totals above the headings, its headings, dates as dates, formulas.
+        $path = tempnam(sys_get_temp_dir(), 'st').'.xlsx';
+        file_put_contents($path, $this->get(route('finance.status.download', ['company' => '', 'month' => '2026-05']))->streamedContent());
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $this->assertStringContainsString('BILL TRACKER 26-27', $zip->getFromName('xl/sharedStrings.xml'));
+        $this->assertStringContainsString("'INVOICE-26-27'!\$A\$5:\$W\$7", $zip->getFromName('xl/workbook.xml'));
+        $this->assertStringContainsString('<c r="I4" s="18"><f>SUM(I6:I7)</f><v>49969</v></c>', $sheetXml);
+        $this->assertStringContainsString('<c r="E6" s="30"><v>46147</v></c>', $sheetXml); // 05-05-2026
+        $this->assertStringContainsString('<c r="R6" s="34"><f>N6-P6-Q6</f><v>56804.04</v></c>', $sheetXml);
+        $this->assertStringContainsString('<autoFilter ref="A5:W7"/>', $sheetXml);
+        $this->assertStringContainsString('text="Received"', $sheetXml);
+        $rows = collect(SheetImport::read($path, 'xlsx', ['No', 'Company', 'Invoice No', 'Invoice Status', 'Received Amount']))->values();
+        $this->assertSame(['26/27-024', 'Received', '56804.04'], [$rows[0]['Invoice No'], $rows[0]['Invoice Status'], $rows[0]['Received Amount']]);
+
+        // And it uploads back as the status sheet.
+        $this->post(route('finance.status.import'), ['file' => new UploadedFile($path, 'status.xlsx', null, null, true)])->assertSessionHasNoErrors();
+        $this->assertSame('Received', $inv->fresh()->status);
     }
 
     public function test_the_tracker_sheet_fills_the_status_by_invoice_no(): void
