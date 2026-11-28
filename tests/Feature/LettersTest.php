@@ -157,7 +157,7 @@ class LettersTest extends TestCase
             // On screen as A4 sheets: nothing runs over the letterhead's footer.
             ->assertSee('window.paginateLetter', false)->assertSee('size: A4 portrait', false);
         $this->post(route('employees.letters.print'), ['letter' => 'offer', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => $values, 'paper' => 'plain'])
-            ->assertOk()->assertSee('<body class="">', false)->assertSee('class="plain-only"', false);
+            ->assertOk()->assertSee('<body class="">', false)->assertDontSee('class="head"', false);
     }
 
     public function test_a_letter_is_emailed_as_a_pdf_with_what_was_changed_on_the_page(): void

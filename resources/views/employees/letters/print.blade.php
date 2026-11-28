@@ -23,7 +23,7 @@
         .bar { display: flex; gap: 8px; justify-content: flex-end; max-width: 210mm; margin: 16px auto; padding: 0 4px; font-family: system-ui, sans-serif; }
         .bar button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 6px; border: 1px solid #c7c7c7; background: #fff; cursor: pointer; }
         .bar button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-        .page { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: #fff; padding: 14mm 20mm 18mm; font-size: 11pt; line-height: 1.45; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+        .page { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: #fff; padding: 20mm 20mm 20mm; font-size: 11pt; line-height: 1.45; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
         .head { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #1f3a68; padding-bottom: 8px; margin-bottom: 18px; }
         .head img { max-height: 60px; max-width: 200px; }
         .head .firm { margin-left: auto; text-align: right; font-size: 9pt; color: #333; }
@@ -37,6 +37,10 @@
         ol.terms { padding-left: 20px; margin: 0 0 8px; }
         ol.terms > li { margin-bottom: 6px; text-align: justify; }
         ol.terms > li > b:first-child { text-transform: uppercase; }
+        /* A point's heading over its own paragraphs or list stays with them: never alone at the foot of a page. */
+        ol.terms > li:has(> p, > ul, > ol) > b:first-child { display: block; break-after: avoid; page-break-after: avoid; }
+        h1, h2, h3, .subject { break-after: avoid; page-break-after: avoid; }
+        p, ul.points li { orphans: 3; widows: 3; }
         ul.points { margin: 4px 0 8px; padding-left: 22px; }
         ul.points li { margin-bottom: 4px; text-align: justify; }
         .sign { margin-top: 22px; page-break-inside: avoid; }
@@ -90,8 +94,8 @@
             body { background: #fff; }
             body.lh .lh-img { display: block; position: fixed; top: 0; left: 0; width: 210mm; height: 297mm; z-index: 0; }
             body.lh .lh-flow { position: relative; z-index: 1; }
-            .lh-top { display: block; height: 14mm; }
-            .lh-bottom { display: block; height: 18mm; }
+            .lh-top { display: block; height: 20mm; }
+            .lh-bottom { display: block; height: 20mm; }
             body.lh .lh-top { height: 40mm; }
             body.lh .lh-bottom { height: 43mm; }
             /* Stronger than the screen rule body.lh .page (40mm padding), or page 1 gets both that and the 40mm spacer. */
@@ -194,8 +198,8 @@
         };
         // A filled-in value the user can change on the page before printing; the same key changes together.
         $fill = fn ($text, ?string $key = null) => new \Illuminate\Support\HtmlString('<span class="fill" contenteditable="true" spellcheck="false"'.($key ? ' data-key="'.e($key).'"' : '').'>'.e((string) $text).'</span>');
-        // The heading without the letterhead (hidden while the letterhead is on; switched on the page).
-        $head = '<div class="plain-only">'.view('employees.letters._head', ['letterhead' => true, 'logo' => null, 'firmName' => $firmName, 'address' => $address]).'</div>';
+        // Without the letterhead a letter has no heading at all: just the letter, on A4 with 20 mm margins.
+        $head = '';
     @endphp
 
     <img class="lh-img" src="{{ $letterheadSrc ?? asset('images/srympex-letterhead.png') }}" alt="">
@@ -221,7 +225,7 @@
         window.paginateLetter = () => {
             const mm = 96 / 25.4;
             const lh = document.body.classList.contains('lh');
-            const top = (lh ? 40 : 14) * mm, bottom = (lh ? 43 : 18) * mm, sheet = 297 * mm;
+            const top = (lh ? 40 : 20) * mm, bottom = (lh ? 43 : 20) * mm, sheet = 297 * mm;
             document.querySelectorAll('[data-push]').forEach((el) => { el.removeAttribute('data-push'); el.style.removeProperty('--push'); });
             document.querySelectorAll('tr.page-gap').forEach((gap) => gap.remove());
             document.querySelectorAll('.lh-flow .page').forEach((page) => {
