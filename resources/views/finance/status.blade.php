@@ -40,6 +40,7 @@
             <label class="text-sm text-gray-700">{{ __('Company') }}
                 <select name="company" onchange="this.form.submit()" class="{{ $field }}">
                     <option value="">{{ __('All companies') }}</option>
+                    <option value="none" @selected(($filters['company'] ?? null) === 'none')>{{ __('No company linked') }}</option>
                     @foreach ($companies as $option)
                         <option value="{{ $option->uuid }}" @selected(($filters['company'] ?? null) === $option->uuid)>{{ $option->establishment_name }}</option>
                     @endforeach

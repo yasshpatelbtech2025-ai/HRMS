@@ -8,10 +8,12 @@ use App\Models\Invoice;
 use App\Services\Finance\MasterInvoice;
 use App\Services\Finance\PrintedInvoice;
 use App\Support\Activity;
+use App\Support\InvoiceCompany;
 use App\Support\SheetImport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -186,14 +188,15 @@ class FinanceInvoiceImportController extends Controller
         }
 
         $made = [];
-        DB::transaction(function () use ($invoices, $taken, $request, &$made) {
+        DB::transaction(function () use ($invoices, $taken, $request, $companies, &$made) {
             $used = array_merge($taken, array_map(fn ($i) => mb_strtolower($i['number']), array_filter($invoices, fn ($i) => $i['number'] !== '')));
             foreach ($invoices as $invoice) {
                 $number = $invoice['number'] !== '' ? $invoice['number'] : MasterInvoice::nextNumber($invoice['date']->toDateString(), $used);
                 $used[] = mb_strtolower($number);
                 $values = MasterInvoice::normalize(['issuer' => MasterInvoice::firmDetails()] + $invoice['values']);
                 $made[] = FinanceInvoice::create([
-                    'company_id' => $invoice['company']?->id,
+                    // No Company column: the customer's name, GST or site tells it, where it can.
+                    'company_id' => ($invoice['company'] ?? InvoiceCompany::guess($invoice['values'], $companies))?->id,
                     'invoice_no' => $number,
                     'invoice_date' => $invoice['date']->toDateString(),
                     'customer' => Str::limit($values['bill_name'], 250, ''),
@@ -211,14 +214,14 @@ class FinanceInvoiceImportController extends Controller
     /**
      * Invoices as printed for the clients: one per sheet tab, read by PrintedInvoice. The customer, GST, state,
      * PO, charges, service charge and tax come from the sheet, and the sheet's invoice number is kept. The
-     * company is the one named as the customer, if any. Each invoice stands on its own: the right ones are saved and
- * the others listed to fix and upload again.
+     * company is the one the customer's name, GST or site tells (InvoiceCompany), if any. Each invoice stands on its own: the right ones are saved and
+     * the others listed to fix and upload again.
      *
-     * @param  list<\Illuminate\Http\UploadedFile>  $files
+     * @param  list<UploadedFile>  $files
      */
     private function storePrinted(array $files, Request $request): RedirectResponse
     {
-        $byName = Company::orderBy('establishment_name')->get()->keyBy(fn (Company $c) => self::key($c->establishment_name));
+        $companies = Company::orderBy('establishment_name')->get();
         $taken = FinanceInvoice::withTrashed()->pluck('invoice_no')->merge(Invoice::withTrashed()->pluck('invoice_no'))->merge(config('invoice.issued_numbers', []))
             ->map(fn ($no) => mb_strtolower(trim((string) $no)))->all();
         $errors = [];
@@ -253,7 +256,7 @@ class FinanceInvoiceImportController extends Controller
 
                     continue;
                 }
-                $invoices[] = $invoice + ['company' => $byName->get(self::key($invoice['values']['bill_name']))];
+                $invoices[] = $invoice + ['company' => InvoiceCompany::guess($invoice['values'], $companies)];
                 array_push($checks, ...array_map(fn ($w) => "{$where}: {$w}", $invoice['warnings'] ?? []));
             }
         }

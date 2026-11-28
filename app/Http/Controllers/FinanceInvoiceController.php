@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\FinanceInvoice;
 use App\Models\Invoice;
 use App\Services\Finance\MasterInvoice;
+use App\Support\RecentlyDeleted;
 use App\Support\TempFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +33,8 @@ class FinanceInvoiceController extends Controller
 
         $invoices = FinanceInvoice::with('company')
             ->when($company, fn ($query) => $query->where('company_id', $company->id))
+            // Invoices not yet linked to a company (a customer without one, or an import that could not tell).
+            ->when($request->query('company') === 'none', fn ($query) => $query->whereNull('company_id'))
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('invoice_no', 'like', "%{$q}%")->orWhere('customer', 'like', "%{$q}%")))
             ->orderByDesc('invoice_date')->orderByDesc('id')
             ->paginate(25)->withQueryString();
@@ -114,7 +117,7 @@ class FinanceInvoiceController extends Controller
         $invoice->delete();
 
         return redirect()->route('finance.index')->with('status', __('Invoice :no deleted.', ['no' => $invoice->invoice_no]))
-            ->with('undo', \App\Support\RecentlyDeleted::restoreUrl($invoice));
+            ->with('undo', RecentlyDeleted::restoreUrl($invoice));
     }
 
     private function validated(Request $request, ?FinanceInvoice $invoice = null): array

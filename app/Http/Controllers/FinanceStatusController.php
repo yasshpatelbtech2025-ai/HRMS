@@ -165,6 +165,7 @@ class FinanceStatusController extends Controller
 
         return FinanceInvoice::with('company')
             ->when($company, fn ($query) => $query->where('company_id', $company->id))
+            ->when($request->query('company') === 'none', fn ($query) => $query->whereNull('company_id'))
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->query('status')))
             ->when($month, fn ($query) => $query->whereYear('invoice_date', (int) substr($month, 0, 4))->whereMonth('invoice_date', (int) substr($month, 5, 2)))
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('invoice_no', 'like', "%{$q}%")->orWhere('customer', 'like', "%{$q}%")))
