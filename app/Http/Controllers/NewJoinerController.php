@@ -6,6 +6,7 @@ use App\Enums\Gender;
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Models\JoiningForm;
 use App\Models\JoiningLink;
+use App\Services\Compliance\ComplianceForms;
 use App\Support\TableExport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -30,8 +31,8 @@ class NewJoinerController extends Controller
 
         return view('employees.joiners.index', [
             'link' => $link ? route('joining.create', $link->token) : null,
-            'pendingCount' => JoiningForm::pending()->count(),
-            'addedCount' => JoiningForm::whereNotNull('employee_id')->count(),
+            'pendingCount' => JoiningForm::visibleTo($request->user())->pending()->count(),
+            'addedCount' => JoiningForm::visibleTo($request->user())->whereNotNull('employee_id')->count(),
             'forms' => $this->filtered($request)->with('employee')->paginate($perPage)->withQueryString(),
             'perPage' => $perPage,
         ]);
@@ -40,6 +41,7 @@ class NewJoinerController extends Controller
     /** A new link; the old one stops working. */
     public function renewLink(Request $request): RedirectResponse
     {
+        abort_if($request->user()->is_demo, 403);
         $replaced = JoiningLink::current() !== null;
         JoiningLink::renew($request->user()->id);
 
@@ -48,15 +50,17 @@ class NewJoinerController extends Controller
             : __('Joining form link made. Copy it and send it to new employees.'));
     }
 
-    public function disableLink(): RedirectResponse
+    public function disableLink(Request $request): RedirectResponse
     {
+        abort_if($request->user()->is_demo, 403);
         JoiningLink::query()->delete();
 
         return back()->with('status', __('Joining form link turned off. New employees can no longer open it.'));
     }
 
-    public function destroy(JoiningForm $joiner): RedirectResponse
+    public function destroy(Request $request, JoiningForm $joiner): RedirectResponse
     {
+        $this->authorizeForm($request, $joiner);
         $joiner->deleteFiles();
         $joiner->delete();
 
@@ -66,8 +70,9 @@ class NewJoinerController extends Controller
     /**
      * Stream a file sent with a joining form (photo or a document scan).
      */
-    public function file(JoiningForm $joiner, string $file): StreamedResponse
+    public function file(Request $request, JoiningForm $joiner, string $file): StreamedResponse
     {
+        $this->authorizeForm($request, $joiner);
         $path = $joiner->files[$file] ?? abort(404);
         $disk = Storage::disk(config('filesystems.employee_files'));
 
@@ -87,6 +92,9 @@ class NewJoinerController extends Controller
         $group = fn (array $rows, string $list) => collect($rows)->map(fn ($row) => collect($row)->filter()->implode(', '))->filter()
             ->map(fn ($text, $key) => $label($list, $key).': '.$text)->implode('; ');
 
+        // Full ID and bank numbers in a download are for admins only, as on Employees (employees.export-full).
+        $full = $request->user()->isAdmin();
+        $number = fn (?string $value) => $full ? $value : ($value === null || $value === '' ? $value : ComplianceForms::mask($value));
         $columns = [
             'Sent on' => fn (JoiningForm $f) => $f->created_at->format('Y-m-d H:i'),
             'Status' => fn (JoiningForm $f) => $f->employee ? __('Added (:code)', ['code' => $f->employee->employee_code]) : __('Pending'),
@@ -102,16 +110,16 @@ class NewJoinerController extends Controller
             'Country' => fn ($f, $d) => $d['country'] ?? null,
             'Present Address' => fn ($f, $d) => $address($d, 'present'),
             'Permanent Address' => fn ($f, $d) => $address($d, ($d['permanent_address_is_present'] ?? false) ? 'present' : 'permanent'),
-            'Passport No' => fn ($f, $d) => $d['passport_no'] ?? null,
-            'Driving License No' => fn ($f, $d) => $d['driving_license_no'] ?? null,
-            'Aadhar No' => fn ($f, $d) => $d['aadhar_card_no'] ?? null,
-            'PAN No' => fn ($f, $d) => $d['pan_card_no'] ?? null,
+            'Passport No' => fn ($f, $d) => $number($d['passport_no'] ?? null),
+            'Driving License No' => fn ($f, $d) => $number($d['driving_license_no'] ?? null),
+            'Aadhar No' => fn ($f, $d) => $number($d['aadhar_card_no'] ?? null),
+            'PAN No' => fn ($f, $d) => $number($d['pan_card_no'] ?? null),
             'UAN No' => fn ($f, $d) => $d['uan_code'] ?? null,
             'ESIC No' => fn ($f, $d) => $d['ip_number'] ?? null,
             'Nominee Name' => fn ($f, $d) => $d['nominee_name'] ?? null,
             'Nominee Relationship' => fn ($f, $d) => $d['nominee_relationship'] ?? null,
             'Bank Name' => fn ($f, $d) => $d['bank_name'] ?? null,
-            'Account Number' => fn ($f, $d) => $d['account_number'] ?? null,
+            'Account Number' => fn ($f, $d) => $number($d['account_number'] ?? null),
             'IFSC Code' => fn ($f, $d) => $d['ifsc_code'] ?? null,
             'Branch Address' => fn ($f, $d) => $d['branch_address'] ?? null,
             'MICR Code' => fn ($f, $d) => $d['micr_code'] ?? null,
@@ -133,12 +141,18 @@ class NewJoinerController extends Controller
         );
     }
 
+    /** A form the login may not see (JoiningForm::visibleTo) is not found. */
+    private function authorizeForm(Request $request, JoiningForm $joiner): void
+    {
+        abort_unless(JoiningForm::visibleTo($request->user())->whereKey($joiner->getKey())->exists(), 404);
+    }
+
     /**
      * The list with its search and status filter: pending forms first, newest first.
      */
     private function filtered(Request $request): Builder
     {
-        return JoiningForm::query()
+        return JoiningForm::visibleTo($request->user())
             ->tap(fn (Builder $q) => $this->search($q, $request, ['first_name', 'last_name', 'email', 'phone']))
             ->when($request->query('status') === 'pending', fn (Builder $q) => $q->pending())
             ->when($request->query('status') === 'added', fn (Builder $q) => $q->whereNotNull('employee_id'))

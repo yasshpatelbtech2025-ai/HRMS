@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // A changed or reset password signs the account out everywhere else (other browsers, "remember me" cookies),
+        // so a stolen session does not outlive the password it was opened with.
+        $middleware->appendToGroup('web', \Illuminate\Session\Middleware\AuthenticateSession::class);
         // Roles: admin-only pages, no deletes for users, deactivated accounts signed out.
         $middleware->appendToGroup('web', \App\Http\Middleware\EnforceRoleAccess::class);
         // The top-bar company carries across pages (?company=).

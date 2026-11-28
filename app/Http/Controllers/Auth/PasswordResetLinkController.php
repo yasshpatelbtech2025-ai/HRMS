@@ -45,9 +45,8 @@ class PasswordResetLinkController extends Controller
                 ->withErrors(['email' => __('The reset email could not be sent: the HRMS mail account is not working. Ask an admin to check Company › Firm › Mail setup.')]);
         }
 
-        return $status == Password::RESET_LINK_SENT
-                    ? back()->with('status', __($status))
-                    : back()->withInput($request->only('email'))
-                        ->withErrors(['email' => __($status)]);
+        // One answer whether or not the email has a login (or asked a moment ago), so this page cannot be
+        // used to find out who has an HRMS login.
+        return back()->with('status', __('If that email has an HRMS login, a link to reset its password has been sent to it. If nothing arrives in a few minutes, ask an admin.'));
     }
 }

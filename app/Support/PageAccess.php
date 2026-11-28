@@ -76,6 +76,11 @@ class PageAccess
         if (Str::is(config('access.own_computer'), $route) || Str::is(config('access.everyone', []), $route)) {
             return self::WRITE;
         }
+        // The site attendance app is the site managers'; anyone else marks attendance there only as far as
+        // Attendance › Monthly attendance allows them.
+        if (Str::is('site.*', $route) && $route !== 'site.logout') {
+            return $user->isSiteManager() ? self::WRITE : self::levelOnTab($user, 'attendance.index');
+        }
         $tab = self::tabFor($route);
 
         return $tab === null ? self::WRITE : self::levelOnTab($user, $tab);

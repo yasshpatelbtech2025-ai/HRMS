@@ -114,9 +114,12 @@ class FirmController extends Controller
         return redirect()->route('firm.index', ['step' => $request->input('step')])->with('status', __('Firm details saved.'));
     }
 
-    public function image(string $image): StreamedResponse
+    public function image(Request $request, string $image): StreamedResponse
     {
         $column = self::IMAGES[$image][0] ?? abort(404);
+        // The stamp and signature sign letters and ID cards: only for a login with one of those pages (the logo for any).
+        abort_unless($image === 'logo' || collect(['firm.index', 'employees.letters', 'employees.id-cards', 'company.id-card-formats'])
+            ->contains(fn (string $tab) => \App\Support\PageAccess::levelOnTab($request->user(), $tab) !== \App\Support\PageAccess::NONE), 403);
         $firm = Firm::query()->first();
         $disk = Storage::disk(config('filesystems.employee_files'));
         abort_unless($firm?->{$column} && $disk->exists($firm->{$column}), 404);

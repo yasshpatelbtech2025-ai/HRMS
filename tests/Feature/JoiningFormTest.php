@@ -101,12 +101,14 @@ class JoiningFormTest extends TestCase
         $this->get(route('joining.done', $token))->assertOk()->assertSee('Thank you');
     }
 
-    public function test_every_active_login_is_emailed_about_a_new_joiner(): void
+    public function test_the_logins_that_can_open_new_joiners_are_emailed_about_a_new_joiner(): void
     {
         Notification::fake();
         $user = User::factory()->user([Company::factory()->create()])->create();
         $inactive = User::factory()->create(['is_active' => false]);
         $demo = User::factory()->create(['is_demo' => true]);
+        $site = User::factory()->siteManager([Company::factory()->create()])->create();
+        $noJoiners = User::factory()->user([Company::factory()->create()])->create(['permissions' => ['employees.joiners' => 'none']]);
 
         $this->post(route('joining.store', $this->link()), $this->payload())->assertSessionHasNoErrors();
 
@@ -118,7 +120,7 @@ class JoiningFormTest extends TestCase
 
             return true;
         });
-        Notification::assertNotSentTo([$inactive, $demo], NewJoinerSubmitted::class);
+        Notification::assertNotSentTo([$inactive, $demo, $site, $noJoiners], NewJoinerSubmitted::class);
     }
 
     public function test_the_dashboard_shows_how_many_new_joiners_wait(): void

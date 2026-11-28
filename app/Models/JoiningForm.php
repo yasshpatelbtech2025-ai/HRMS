@@ -48,6 +48,24 @@ class JoiningForm extends Model
         $query->whereNull('employee_id');
     }
 
+    /**
+     * The forms a login may see on Employee › New joiners (they hold Aadhar, PAN and bank details): admins and the
+     * director every one; the demo login and site managers none; others the forms still waiting, which belong to no
+     * company yet, and those added as an employee of one of their companies.
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user): void
+    {
+        if (! $user || $user->isAdmin()) {
+            return;
+        }
+        if ($user->is_demo || $user->isSiteManager()) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+        $query->where(fn (Builder $q) => $q->whereNull('employee_id')->orWhereHas('employee'));
+    }
+
     public function getFullNameAttribute(): string
     {
         return trim(implode(' ', array_filter([$this->first_name, $this->data['middle_name'] ?? null, $this->last_name])));

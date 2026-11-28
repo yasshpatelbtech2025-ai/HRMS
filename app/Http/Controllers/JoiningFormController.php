@@ -125,7 +125,9 @@ class JoiningFormController extends Controller
             ->all()]);
         $draft?->deleteWithFiles();
 
-        Notification::send(User::where('is_active', true)->where('is_demo', false)->get(), new NewJoinerSubmitted($form));
+        // Only the logins that can open Employee › New joiners hear of it (not the demo login or site managers).
+        Notification::send(User::where('is_active', true)->where('is_demo', false)->where('role', '!=', 'site')->get()
+            ->filter(fn (User $user) => \App\Support\PageAccess::levelOnTab($user, 'employees.joiners') !== \App\Support\PageAccess::NONE), new NewJoinerSubmitted($form));
 
         // This browser may print the PF nomination it just sent (and nobody else's).
         $request->session()->put('joining.sent', $form->uuid);

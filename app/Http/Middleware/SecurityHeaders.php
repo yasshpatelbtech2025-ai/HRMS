@@ -26,9 +26,21 @@ class SecurityHeaders
             'Cross-Origin-Opener-Policy' => 'same-origin',
         ]);
 
+        // Pages (not PDFs or downloads): no plugins, no <base> that re-points links, no framing by other sites,
+        // and forms post only to the HRMS itself - so injected markup cannot send a form, or the session, elsewhere.
+        if (str_contains((string) $response->headers->get('Content-Type', 'text/html'), 'text/html')) {
+            $response->headers->set('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'");
+        }
+
         if ($request->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
+
+        // Which PHP version runs the HRMS is nobody else's business (it helps an attacker pick an exploit).
+        if (! headers_sent()) {
+            header_remove('X-Powered-By');
+        }
+        $response->headers->remove('X-Powered-By');
 
         return $response;
     }

@@ -28,8 +28,9 @@ class SearchController extends Controller
         $terms = collect(preg_split('/\s+/', mb_strtolower(mb_substr($query, 0, 100))))->filter()->take(5);
         $like = fn (string $term) => '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%';
 
+        // Employees and companies only for a login that may open those pages (CompanyAccess::canOpen).
         // Every word must match one of the employee's fields ("gopal bhat", "0012", "98765").
-        $employees = Employee::query()
+        $employees = ! CompanyAccess::canOpen('employees.show') ? collect() : Employee::query()
             ->tap(function (Builder $q) use ($terms, $like) {
                 foreach ($terms as $term) {
                     $q->where(fn (Builder $w) => $w->whereRaw('lower(first_name) like ?', [$like($term)])->orWhereRaw('lower(middle_name) like ?', [$like($term)])
@@ -45,7 +46,7 @@ class SearchController extends Controller
                 'url' => route('employees.show', $e),
             ]);
 
-        $companies = Company::query()->whereRaw('lower(establishment_name) like ?', [$like($terms->implode(' '))])
+        $companies = ! CompanyAccess::canOpen('company.index') ? collect() : Company::query()->whereRaw('lower(establishment_name) like ?', [$like($terms->implode(' '))])
             ->with('parent')->withCount('employees')->orderBy('establishment_name')->limit(self::LIMIT)->get()
             ->map(fn (Company $c) => [
                 'title' => $c->establishment_name,
