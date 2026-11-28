@@ -19,6 +19,17 @@
         @include('employees._import-status', ['run' => $importRun])
     @endif
 
+    @if ($emailProblems = session('emailUploadProblems'))
+        <div class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+            <p class="font-semibold">{{ trans_choice('{1} 1 email from the upload was not saved:|[2,*] :count emails from the upload were not saved:', count($emailProblems), ['count' => count($emailProblems)]) }}</p>
+            <ul class="mt-1 list-disc space-y-0.5 ps-5">
+                @foreach ($emailProblems as $problem)
+                    <li>{{ $problem }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <div x-data="{ filtersOpen: @js($filtering) }">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
             <h2 class="text-2xl font-bold text-gray-900">{{ __('Employee list') }}</h2>
@@ -39,6 +50,11 @@
                         class="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface text-ink shadow-hairline hover:bg-sunken px-3 py-2 text-sm font-medium">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg>
                     {{ __('Import Employees') }}
+                </button>
+                <button type="button" x-on:click="$dispatch('open-modal', 'upload-emails')"
+                        class="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface text-ink shadow-hairline hover:bg-sunken px-3 py-2 text-sm font-medium">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75" /></svg>
+                    {{ __('Upload emails') }}
                 </button>
                 <a href="{{ route('employees.create') }}"
                    class="inline-flex items-center gap-2 rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">
@@ -317,6 +333,31 @@
             <div class="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
                 <x-secondary-button x-on:click="$dispatch('close')">{{ __('Close') }}</x-secondary-button>
                 <x-primary-button>{{ __('Import') }}</x-primary-button>
+            </div>
+        </form>
+    </x-modal>
+
+    {{-- Upload emails --}}
+    <x-modal name="upload-emails" max-width="lg">
+        <form method="POST" action="{{ route('employees.emails.import') }}" enctype="multipart/form-data">
+            @csrf
+            <div class="border-b border-gray-200 px-6 py-4">
+                <h2 class="text-lg font-semibold text-gray-900">{{ __('Upload emails') }}</h2>
+            </div>
+            <div class="space-y-4 px-6 py-5">
+                <p class="text-sm text-gray-600">{{ __('Fill in the Email column of the list of employees without an email (or of Reports › Missing details downloaded as Excel) and upload it. Each email is saved on the employee with that EMP code (and company). An employee who already has an email keeps it.') }}</p>
+                <a href="{{ route('reports.missing-details', ['company' => 'all', 'detail' => 'email', 'format' => 'xlsx']) }}" class="inline-flex items-center gap-2 rounded-md border border-brand-300 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">
+                    {{ __('Download employees without an email') }}
+                </a>
+                <x-form-row :label="__('Excel File')" for="emails_file" required>
+                    <input type="file" id="emails_file" name="file" accept=".xlsx,.csv" required
+                           class="block w-full text-sm text-gray-700 file:me-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-gray-200">
+                    <p class="mt-1 text-xs text-gray-500">{{ __('Acceptable formats: .xlsx, .csv. Maximum file size: 10MB.') }}</p>
+                </x-form-row>
+            </div>
+            <div class="flex justify-end gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
+                <x-secondary-button x-on:click="$dispatch('close')">{{ __('Close') }}</x-secondary-button>
+                <x-primary-button>{{ __('Upload') }}</x-primary-button>
             </div>
         </form>
     </x-modal>

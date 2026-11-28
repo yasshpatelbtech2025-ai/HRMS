@@ -24,6 +24,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\EmployeeCodeChangeController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\EmployeeEmailImportController;
 use App\Http\Controllers\EmployeeImportController;
 use App\Http\Controllers\EmployeeTransferController;
 use App\Http\Controllers\FinanceAnnexureController;
@@ -173,6 +174,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         });
 
         Route::post('import', [EmployeeImportController::class, 'store'])->name('employees.import');
+        Route::post('emails/import', [EmployeeEmailImportController::class, 'store'])->name('employees.emails.import');
         Route::get('import/template/{company}', [EmployeeImportController::class, 'template'])->name('employees.import.template');
         Route::get('import/{run}', [EmployeeImportController::class, 'status'])->name('employees.import.status');
 
