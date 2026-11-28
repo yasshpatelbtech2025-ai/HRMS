@@ -27,12 +27,12 @@
                     <button class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Regenerate') }}</button>
                 </form>
             @endunless
-            @if ($p->sheet->isApproved() && filled($e->email))
-                <form method="POST" action="{{ route('payroll.payslips.email', $p) }}">
-                    @csrf
-                    <button class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50" title="{{ $e->email }}">{{ $p->emailed_at ? __('Email again') : __('Email to employee') }}</button>
-                </form>
-            @endif
+            {{-- Always shown: greyed out, with the reason, until it can be sent. --}}
+            @php($why = ! $p->sheet->isApproved() ? __('Approve the salary of this month first, then email the payslip.') : (blank(trim((string) $e->email)) ? __('No email on the employee: add it on the employee first.') : null))
+            <form method="POST" action="{{ route('payroll.payslips.email', $p) }}">
+                @csrf
+                <button @disabled($why) class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50" title="{{ $why ?? __('Send to :email', ['email' => $e->email]) }}">{{ $p->emailed_at ? __('Email again') : __('Email to employee') }}</button>
+            </form>
             <button type="button" onclick="window.print()" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Print') }}</button>
             <a href="{{ route('payroll.payslips.pdf', $p) }}" class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Download PDF') }}</a>
         </div>

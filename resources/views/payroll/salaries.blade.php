@@ -74,12 +74,11 @@
                                 <div class="flex flex-wrap gap-1">
                                     <a href="{{ route('payroll.payslips.show', $payslip) }}" class="rounded-md bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">{{ __('Payslip') }}</a>
                                     <a href="{{ route('payroll.payslips.pdf', $payslip) }}" class="rounded-md bg-brand-600 px-2 py-1 text-xs font-semibold text-white hover:bg-brand-700">{{ __('Download PDF') }}</a>
-                                    @if ($payslip->sheet->isApproved() && filled($payslip->employee->email))
-                                        <form method="POST" action="{{ route('payroll.payslips.email', $payslip) }}">
-                                            @csrf
-                                            <button class="rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50" title="{{ $payslip->employee->email }}">{{ $payslip->emailed_at ? __('Email again') : __('Email') }}</button>
-                                        </form>
-                                    @endif
+                                    @php($why = ! $payslip->sheet->isApproved() ? __('Approve the salary of this month first, then email the payslip.') : (blank(trim((string) $payslip->employee->email)) ? __('No email on the employee: add it on the employee first.') : null))
+                                    <form method="POST" action="{{ route('payroll.payslips.email', $payslip) }}">
+                                        @csrf
+                                        <button @disabled($why) class="rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50" title="{{ $why ?? __('Send to :email', ['email' => $payslip->employee->email]) }}">{{ $payslip->emailed_at ? __('Email again') : __('Email') }}</button>
+                                    </form>
                                     @unless ($payslip->sheet->isApproved())
                                         <form method="POST" action="{{ route('payroll.payslips.regenerate', $payslip) }}">
                                             @csrf

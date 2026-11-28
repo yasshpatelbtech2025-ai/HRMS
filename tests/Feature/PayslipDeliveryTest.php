@@ -91,15 +91,20 @@ class PayslipDeliveryTest extends TestCase
     {
         Queue::fake();
         $this->payslip(['first_name' => 'Nagendra', 'last_name' => 'Kumar', 'email' => 'nagendra@example.com']);
-        $this->payslip(['first_name' => 'Gajanan', 'last_name' => 'Patil', 'email' => null]);
+        $gajanan = $this->payslip(['first_name' => 'Gajanan', 'last_name' => 'Patil', 'email' => null]);
+
+        // Each payslip has its Email button; greyed out, with why, until it can go.
+        $this->get(route('payroll.payslips.show', $gajanan))->assertSee('Email to employee')->assertSee('Approve the salary of this month first');
+        $this->get(route('payroll.salaries', ['salary_month' => '2026-10']))->assertSee('Approve the salary of this month first');
 
         $this->post(route('payroll.salaries.email', ['salary_month' => '2026-10']))
             ->assertSessionHas('error', '2 not sent: the salary is not approved yet.');
         Queue::assertNothingPushed();
 
         $this->approve();
+        $this->get(route('payroll.payslips.show', $gajanan))->assertSee('No email on the employee: add it on the employee first.');
         $this->post(route('payroll.salaries.email', ['salary_month' => '2026-10']))
-            ->assertSessionHas('status', 'Emailing the payslip to nagendra@example.com. 1 not sent, no email on the employee: Gajanan Patil.');
+            ->assertSessionHas('status','Emailing the payslip to nagendra@example.com. 1 not sent, no email on the employee: Gajanan Patil.');
         Queue::assertPushed(SendPayslip::class, 1);
     }
 
