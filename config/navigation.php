@@ -83,6 +83,7 @@ return [
         '' => 'Invoice',
         'status' => 'Status Invoice',
         'annexures' => 'Annexure',
+        'expenses' => 'Expense Sheet',
         'bank' => 'Bank Transfer',
     ],
 

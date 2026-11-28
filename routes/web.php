@@ -504,6 +504,13 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     });
 
     // Finance › Status Invoice: the bill tracker (what each invoice was paid).
+    // Finance › Expense Sheet: each client's sales, costs and gross profit for a month, and the office expenses.
+    Route::controller(\App\Http\Controllers\FinanceExpenseController::class)->prefix('finance/expenses')->group(function () {
+        Route::get('/', 'index')->name('finance.expenses');
+        Route::post('/', 'save')->name('finance.expenses.save');
+        Route::get('download', 'download')->name('finance.expenses.download');
+    });
+
     Route::controller(FinanceStatusController::class)->prefix('finance/status')->group(function () {
         Route::get('/', 'index')->name('finance.status');
         Route::get('download', 'download')->name('finance.status.download');

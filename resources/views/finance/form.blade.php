@@ -91,6 +91,11 @@
                 <label class="text-sm font-medium text-gray-700">{{ __('Invoice date') }}
                     <input type="date" name="invoice_date" value="{{ $old('invoice_date', $invoiceDate) }}" required class="{{ $input }}">
                 </label>
+                {{-- Finance › Expense Sheet counts the invoice in this month; empty: the month its charges name, else its date's. --}}
+                <label class="text-sm font-medium text-gray-700">{{ __('For the month of') }}
+                    <input type="month" name="for_month" value="{{ $old('for_month', $forMonth ?? null) }}" class="{{ $input }}">
+                    <span class="mt-0.5 block text-xs font-normal text-gray-500">{{ __('Optional: the month it bills (for the expense sheet).') }}</span>
+                </label>
                 <label class="text-sm font-medium text-gray-700">{{ __('PO number') }}
                     <input name="v[po_no]" value="{{ $old('v.po_no', $values['po_no']) }}" class="{{ $input }}">
                 </label>

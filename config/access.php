@@ -38,6 +38,8 @@ return [
         'finance.annexures',
         // What every client has paid.
         'finance.status',
+        // Every client's sales, costs and margin.
+        'finance.expenses',
         // Every worker's UAN and PF wages.
         'pf.index',
         'configs.recently-deleted', 'configs.activity-log', 'configs.menu',
