@@ -253,8 +253,8 @@ class Letters
 
     /**
      * Annexure-A from the employee's salary elements: Basic + DA, HRA, other gross
-     * allowances and bonus; PF at 12% of Basic + DA, Gujarat professional tax and
-     * ESIC (0.75% up to Rs. 21,000 gross) as a starting point to check.
+     * allowances and bonus; PF, PT and ESIC as payroll deducts them for the site,
+     * as a starting point to check.
      */
     public static function structure(Employee $employee): array
     {
@@ -264,9 +264,16 @@ class Letters
         $other = collect(config('employee.gross_salary_elements'))->reject(fn ($e) => in_array($e, ['basic', 'da', 'hra'], true))->sum(fn ($e) => $elements[$e] ?? 0);
         $bonus = ($elements['bonus_amount'] ?? 0) + ($elements['basic'] ?? 0) * ($elements['bonus'] ?? 0) / 100;
         $gross = $basicDa + $hra + $other;
-        $pf = round($basicDa * 0.12);
-        $pt = $gross >= 12000 ? 200 : 0;
-        $esic = $gross > 0 && $gross <= 21000 ? ceil($gross * 0.0075) : 0;
+        // As payroll deducts them for the site (Configs › Payroll): PF on basic or gross up to the PF wage
+        // ceiling; ESIC on basic or gross, when those ESI wages (wage register) or the gross are ₹21,000 or less;
+        // PT by the site's state.
+        $setting = \App\Models\PayrollSetting::firstOrNew(['company_id' => $employee->company_id]);
+        $month = today()->toImmutable()->startOfMonth();
+        $pf = round(min($setting->pf_effect_on === 'gross' ? $gross : $basicDa, \App\Services\Payroll\PayrollCalculator::pfWageCeiling($month)) * 0.12);
+        $pt = \App\Support\ProfessionalTax::for($employee->company?->state ?: 'Gujarat', $gross, $month, $employee->gender?->value);
+        $esiWages = $setting->esi_effect_on === 'basic' ? $basicDa : $gross;
+        $register = $setting->usesWageRegister() || $employee->pay_frequency === 'daily';
+        $esic = $gross > 0 && ($register ? $esiWages : $gross) <= 21000 ? ($register ? round($esiWages * 0.0075) : ceil($esiWages * 0.0075)) : 0;
         $lines = [
             'category' => '', 'uan' => (string) $employee->uan_code,
             'basic_da' => round($basicDa), 'hra' => round($hra), 'other_allowance' => round($other), 'bonus' => round($bonus),

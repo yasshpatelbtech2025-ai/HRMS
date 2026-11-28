@@ -53,6 +53,18 @@ class LettersTest extends TestCase
             ->assertOk()->assertSee('What happened')->assertSee('class="hidden"', false);
     }
 
+    public function test_the_salary_structure_deducts_esic_as_payroll_does_for_the_site(): void
+    {
+        // Standard method: gross 26,830 is over ₹21,000, so no ESIC.
+        $this->assertSame(0.0, (float) Letters::structure($this->employee->fresh())['lines']['esic']);
+
+        // Wage register with ESIC on basic: basic 13,585 is under ₹21,000, so 0.75% of it.
+        \App\Models\PayrollSetting::updateOrCreate(['company_id' => $this->employee->company_id], ['calculation_method' => 'wage_register', 'esi_effect_on' => 'basic']);
+        $lines = Letters::structure($this->employee->fresh())['lines'];
+        $this->assertEquals(102, $lines['esic']);
+        $this->assertEquals(1630, $lines['pf']);
+    }
+
     public function test_every_letter_prints_in_each_of_its_languages(): void
     {
         foreach (Letters::LETTERS as $letter => $definition) {
