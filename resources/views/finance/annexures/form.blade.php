@@ -28,6 +28,7 @@
             <p class="text-sm text-gray-500">
                 @if ($fromSalary !== null)
                     {{ __(':n employees filled in from the :month salary of :company: check and change what you need.', ['n' => count($fromSalary), 'month' => $month->format('F Y'), 'company' => $company->establishment_name]) }}
+                    @if (\App\Services\Finance\Annexure::wwss($company)){{ __('CTC includes :n% added for WWSS.', ['n' => \App\Services\Finance\Annexure::WWSS_ADD]) }}@endif
                 @elseif ($company && $month && $type === 'manpower' && ! $annexure)
                     {{ __('No salary generated for :month yet: type the employees.', ['month' => $month->format('F Y')]) }}
                 @elseif (! $annexure)

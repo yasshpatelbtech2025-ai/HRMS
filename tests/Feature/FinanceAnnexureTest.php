@@ -35,6 +35,13 @@ class FinanceAnnexureTest extends TestCase
 
         $this->assertSame([['code' => 'SS0001', 'name' => $employee->full_name, 'days' => '27', 'ctc' => '28463.45', 'remarks' => '']], Annexure::fromSalary($company, \Carbon\CarbonImmutable::parse('2026-10-01')));
 
+        // A WWSS company: 4% more on each CTC (28463.45 × 1.04).
+        $company->update(['establishment_name' => 'Micron Semiconductor - WWSS']);
+        $this->assertSame('29601.99', Annexure::fromSalary($company, \Carbon\CarbonImmutable::parse('2026-10-01'))[0]['ctc']);
+        $this->actingAs(User::factory()->create());
+        $this->get(route('finance.annexures.create', ['company' => $company->uuid, 'month' => '2026-10', 'type' => 'manpower']))->assertOk()->assertSee('CTC includes 4% added for WWSS.');
+        $company->update(['establishment_name' => 'Micron Semiconductor Technology India Pvt Ltd, Sanand']);
+
         $this->actingAs(User::factory()->create());
         $this->get(route('finance.index'))->assertOk()->assertSee(route('finance.annexures'), false);
         $this->get(route('finance.annexures.create', ['company' => $company->uuid, 'month' => '2026-10', 'type' => 'manpower']))->assertOk()
