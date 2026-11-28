@@ -16,7 +16,8 @@
         $state = [
             'type' => $type,
             'rows' => $rows ?: [$ax::ROW[$type]],
-            'extras' => array_values(array_map(fn ($r) => array_map('strval', (array) $r + $ax::EXTRA), (array) old('v.extras', $values['extras']))),
+            // The extra lines (arrears …), with blank ones to fill: three at least.
+            'extras' => array_pad(array_values(array_map(fn ($r) => array_map('strval', (array) $r + $ax::EXTRA), (array) old('v.extras', $values['extras']))), $ax::FREE_ROWS, $ax::EXTRA),
             'service_rate' => (string) old('v.service_rate', $values['service_rate'] ?: ''),
         ];
         $action = $annexure ? route('finance.annexures.update', $annexure) : route('finance.annexures.store');

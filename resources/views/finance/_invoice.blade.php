@@ -64,7 +64,7 @@
         <p style="margin-top:8px"><b>Declaration</b><br>{{ config('invoice.sez_declaration') }}</p>
     @endif
 
-    <table class="inv-sign">
+    <table class="inv-sign" data-keep>
         <tr><td><b>{{ $issuer['signatory'] }}</b><div style="height:11mm"></div><b>Authorised Signatory</b></td><td class="seal"><div style="height:11mm"></div><b>Company Seal</b></td></tr>
     </table>
     <p style="margin-top:8px"><b>Terms &amp; Conditions :</b></p>

@@ -26,6 +26,10 @@
                 @foreach ($v['extras'] as $e)
                     <tr><td></td><td>{{ $e['description'] }}</td><td></td><td class="n">{{ $num($e['amount']) !== null ? $money($num($e['amount'])) : $e['amount'] }}</td><td></td></tr>
                 @endforeach
+                {{-- Free rows before the Total, for arrears and the like: three in all with the extra lines. --}}
+                @for ($i = count($v['extras']); $i < \App\Services\Finance\Annexure::FREE_ROWS; $i++)
+                    <tr class="free"><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>
+                @endfor
                 <tr class="sum"><td></td><td>{{ __('Total') }}</td><td class="c">{{ rtrim(rtrim(number_format($t['days'], 2, '.', ''), '0'), '.') }}</td><td class="n">{{ $money($t['total']) }}</td><td></td></tr>
                 @if ($v['service_rate'] > 0)
                     <tr><td></td><td>{{ __('Service Charge@:rate', ['rate' => $rate]) }}</td><td></td><td class="n">{{ $money($t['service']) }}</td><td></td></tr>
@@ -45,5 +49,5 @@
             </tbody>
         @endif
     </table>
-    <table class="inv-sign" style="margin-top: 24px;"><tr><td><strong>{{ config('invoice.issuer.signatory') }}</strong><br><br><br>{{ __('Authorised Signatory') }}</td></tr></table>
+    <table class="inv-sign" data-keep style="margin-top: 24px;"><tr><td><strong>{{ config('invoice.issuer.signatory') }}</strong><br><br><br>{{ __('Authorised Signatory') }}</td></tr></table>
 </div>

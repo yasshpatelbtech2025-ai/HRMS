@@ -132,6 +132,9 @@ class FinanceAnnexureController extends Controller
         foreach ($v['extras'] as $e) {
             $rows[] = ['', $e['description'], '', MasterInvoice::number($e['amount']), ''];
         }
+        for ($i = count($v['extras']); $manpower && $i < Annexure::FREE_ROWS; $i++) {
+            $rows[] = ['', '', '', '', ''];
+        }
         $label = fn (string $text, $amount, $days = '') => $manpower ? ['', $text, $days, $amount, ''] : ['', $text, $amount];
         $rows[] = $label('Total', $money($t['total']), $manpower ? $t['days'] : '');
         if ($v['service_rate'] > 0) {

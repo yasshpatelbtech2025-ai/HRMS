@@ -25,6 +25,9 @@ class Annexure
 
     public const EXTRA = ['description' => '', 'amount' => ''];
 
+    /** Rows before a manpower annexure's Total for arrears and the like: the extra lines, then blank ones up to this many. */
+    public const FREE_ROWS = 3;
+
     /** Employer contributions counted in CTC. */
     private const EMPLOYER = ['employer_eps', 'employer_epf', 'employer_pf_admin', 'employer_esi'];
 
