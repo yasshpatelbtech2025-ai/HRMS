@@ -22,7 +22,8 @@
             @if ($canWrite)
                 <button type="button" x-data x-on:click="$dispatch('open-modal', 'import-status')" class="inline-flex h-9 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink shadow-hairline hover:bg-sunken">{{ __('Upload status sheet') }}</button>
             @endif
-            <a href="{{ route('finance.status.download', $filters) }}" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-white shadow-hairline hover:bg-primary-hover">{{ __('Download Excel') }}</a>
+            {{-- The company always named ("" for all), or the top-bar company would be used instead of the page's. --}}
+            <a href="{{ route('finance.status.download', ['company' => $filters['company'] ?? ''] + $filters) }}" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-white shadow-hairline hover:bg-primary-hover">{{ __('Download Excel') }}</a>
         </div>
     </div>
 
@@ -31,7 +32,7 @@
     @endif
     <x-import-errors />
     @if ($canWrite)
-        <x-bulk-upload name="import-status" :title="__('Upload status sheet (Excel)')" :action="route('finance.status.import')" :template="route('finance.status.download')"
+        <x-bulk-upload name="import-status" :title="__('Upload status sheet (Excel)')" :action="route('finance.status.import')" :template="route('finance.status.download', ['company' => $filters['company'] ?? ''] + $filters)"
                        :hint="__('The bill tracker (or this page downloaded as Excel): each row is matched by its Invoice No and its Invoice Status, TDS (%), Credit Note, Received Date, Received Amount and Remarks are saved. Rows whose invoice was not made at Finance › Invoice are skipped. Statuses: Pending, Received, Partly received, Credit note, Cancelled.')" />
     @endif
 

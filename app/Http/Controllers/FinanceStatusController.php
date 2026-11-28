@@ -55,6 +55,11 @@ class FinanceStatusController extends Controller
             $r['igst'], $r['cgst'], $r['sgst'], $r['total'], $r['tds_rate'], $r['tds'], $r['credit_note'], $r['receivable'], $r['received_on'], $r['received'], $r['pending'], $r['details'], $r['remarks'],
         ])->push(['', 'Total', '', '', '', '', '', '', $sum('base'), '', $sum('igst'), $sum('cgst'), $sum('sgst'), $sum('total'), '', $sum('tds'), $sum('credit_note'), $sum('receivable'), '', $sum('received'), $sum('pending'), '', '']);
 
+        if ($rows->isEmpty()) {
+            // Not just headings: say why there is nothing.
+            $lines->prepend(['', __('No invoices for the company, month or status chosen. Choose All companies (and no month or status) for every invoice.')]);
+        }
+
         return TableExport::download('xlsx', 'status-invoice', self::HEADINGS, $lines->all());
     }
 

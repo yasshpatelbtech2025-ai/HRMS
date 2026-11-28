@@ -45,6 +45,24 @@ class FinanceStatusTest extends TestCase
         $this->get(route('finance.status', ['status' => 'Received']))->assertSee('26/27-024')->assertDontSee('26/27-025');
 
         $this->get(route('finance.status.download'))->assertOk()->assertDownload('status-invoice.xlsx');
+
+        // A company picked in the top bar with no invoices, the page set to All companies: the download has every invoice.
+        $other = Company::factory()->create(['establishment_name' => 'No Invoices Ltd']);
+        $this->get(route('employees.index', ['company' => $other->uuid]));
+        $page = $this->get(route('finance.status', ['company' => '']))->assertOk()->assertSee('26/27-024');
+        preg_match('~href="([^"]*finance/status/download[^"]*)"~', $page->getContent(), $link);
+        $this->assertStringContainsString('company=', $link[1]);
+        $sheet = function (string $url) {
+            $path = tempnam(sys_get_temp_dir(), 'st').'.xlsx';
+            file_put_contents($path, $this->get($url)->streamedContent());
+
+            return collect(SheetImport::read($path, 'xlsx', ['No', 'Company', 'Invoice No']))->pluck('Invoice No')->filter()->values()->all();
+        };
+        $this->assertSame(['26/27-024', '26/27-025'], $sheet(html_entity_decode($link[1])));
+        // That company alone: no invoices, and the file says so.
+        $path = tempnam(sys_get_temp_dir(), 'st').'.xlsx';
+        file_put_contents($path, $this->get(route('finance.status.download', ['company' => $other->uuid]))->streamedContent());
+        $this->assertStringContainsString('No invoices for the company', collect(SheetImport::read($path, 'xlsx', ['No', 'Company']))->pluck('Company')->implode(' '));
     }
 
     public function test_the_tracker_sheet_fills_the_status_by_invoice_no(): void
