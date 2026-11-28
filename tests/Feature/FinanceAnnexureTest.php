@@ -89,4 +89,58 @@ class FinanceAnnexureTest extends TestCase
         $this->actingAs(User::factory()->user()->create());
         $this->get(route('finance.annexures'))->assertForbidden();
     }
+    public function test_an_annexure_uploaded_from_excel_fills_the_form(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $micron = Company::factory()->create(["establishment_name" => "Micron Semiconductor Technology India Pvt Ltd, Sanand"]);
+        $this->get(route("finance.annexures"))->assertOk()->assertSee("Upload Excel")->assertSee("New annexure for…");
+
+        // The WWSS Manpower format: 12 employees, the wage arrears line, Service Charge@4%; the company from its site.
+        $read = Annexure::fromSheet(base_path("tests/fixtures/wwss-manpower-annexure.xlsx"), "xlsx");
+        $this->assertSame("manpower", $read["type"]);
+        $this->assertSame("Annexure -1", $read["title"]);
+        $this->assertSame("Micron Semiconductor Technology India Pvt Ltd, Sanand", $read["site"]);
+        $this->assertCount(12, $read["values"]["rows"]);
+        $this->assertSame(["code" => "", "name" => "Chavda Chetanbhai Shivabhai", "days" => "27", "ctc" => "28463.45", "remarks" => ""], $read["values"]["rows"][0]);
+        $this->assertSame([["description" => "Wage Arrears for the month of Sep 26", "amount" => "250"]], $read["values"]["extras"]);
+        $this->assertSame(4.0, $read["values"]["service_rate"]);
+
+        $file = new \Illuminate\Http\UploadedFile(base_path("tests/fixtures/wwss-manpower-annexure.xlsx"), "micron.xlsx", null, null, true);
+        $this->post(route("finance.annexures.upload"), ["file" => $file, "month" => "2026-10"])->assertOk()
+            ->assertSee("Filled in from micron.xlsx")->assertSee("Chavda Chetanbhai Shivabhai", false)->assertSee($micron->uuid)->assertSee("2026-10");
+
+        // The Guest House format: description and amount, Service Charge@5%.
+        $guest = Annexure::fromSheet(base_path("tests/fixtures/wwss-guest-house-annexure.xlsx"), "xlsx");
+        $this->assertSame("simple", $guest["type"]);
+        $this->assertSame([["description" => "Room rent monthly charges (Month)", "amount" => "0"]], $guest["values"]["rows"]);
+        $this->assertSame(5.0, $guest["values"]["service_rate"]);
+
+        // A saved annexure downloaded, then uploaded again, reads the same.
+        $annexure = FinanceAnnexure::create(["company_id" => $micron->id, "type" => "manpower", "title" => "Annexure - 1", "month" => "2026-10-01", "site" => "Micron",
+            "values" => ["rows" => [["code" => "S1", "name" => "Ramesh", "days" => "26", "ctc" => "20000", "remarks" => "ok"]], "extras" => [["description" => "Arrears", "amount" => "100"]], "service_rate" => 4], "total" => 20904]);
+        $path = tempnam(sys_get_temp_dir(), "ax").".xlsx";
+        file_put_contents($path, $this->get(route("finance.annexures.download", $annexure))->streamedContent());
+        $again = Annexure::fromSheet($path, "xlsx");
+        $this->assertSame([["code" => "", "name" => "Ramesh", "days" => "26", "ctc" => "20000", "remarks" => "ok"]], $again["values"]["rows"]);
+        $this->assertSame([["description" => "Arrears", "amount" => "100"]], $again["values"]["extras"]);
+        $this->assertSame(4.0, $again["values"]["service_rate"]);
+
+        $bad = \Illuminate\Http\UploadedFile::fake()->createWithContent("x.csv", "a,b\n1,2\n");
+        $this->from(route("finance.annexures"))->post(route("finance.annexures.upload"), ["file" => $bad])->assertRedirect(route("finance.annexures"))->assertSessionHas("error");
+    }
+
+    public function test_picking_a_company_fills_the_annexure_from_its_latest_salary(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create();
+        $employee = Employee::factory()->create(["company_id" => $company->id, "first_name" => "Ramesh", "last_name" => "Vasava"]);
+        foreach (["2026-09-01", "2026-10-01"] as $month) {
+            $sheet = SalarySheet::create(["company_id" => $company->id, "month" => $month, "generated_at" => now()]);
+            Payslip::create(["salary_sheet_id" => $sheet->id, "company_id" => $company->id, "employee_id" => $employee->id, "month" => $month, "pay_frequency" => "monthly",
+                "attendance" => ["present" => 20], "gross_earnings" => 10000, "total_deductions" => 0, "net_pay" => 0, "earnings" => [], "deductions" => [], "employer" => []]);
+        }
+
+        $this->get(route("finance.annexures.create", ["company" => $company->uuid]))->assertOk()
+            ->assertSee("1 employees filled in from the October 2026 salary")->assertSee("Ramesh Vasava");
+    }
 }

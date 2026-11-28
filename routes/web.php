@@ -493,6 +493,7 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     Route::controller(FinanceAnnexureController::class)->prefix('finance/annexures')->group(function () {
         Route::get('/', 'index')->name('finance.annexures');
         Route::get('new', 'create')->name('finance.annexures.create');
+        Route::post('upload', 'upload')->name('finance.annexures.upload');
         Route::post('/', 'store')->name('finance.annexures.store');
         Route::get('{annexure}', 'show')->whereNumber('annexure')->name('finance.annexures.show');
         Route::get('{annexure}/print', 'print')->whereNumber('annexure')->name('finance.annexures.print');

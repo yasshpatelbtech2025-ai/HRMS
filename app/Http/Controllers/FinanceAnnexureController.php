@@ -41,9 +41,45 @@ class FinanceAnnexureController extends Controller
         $company = $request->filled('company') ? Company::where('uuid', $request->query('company'))->first() : null;
         $month = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m', (string) $request->query('month')), null, false);
         $type = array_key_exists((string) $request->query('type'), Annexure::TYPES) ? $request->query('type') : 'manpower';
+        // A company picked without a month: its latest generated salary (else last month), so the annexure fills in at once.
+        if ($company && ! $month) {
+            $month = Annexure::latestSalaryMonth($company) ?? CarbonImmutable::now()->subMonthNoOverflow()->startOfMonth();
+        }
         $rows = $company && $month && $type === 'manpower' ? Annexure::fromSalary($company, $month) : null;
 
         return $this->form(null, $company, $month, $type, ['rows' => $rows ?? [], 'extras' => [], 'service_rate' => 0], $company?->establishment_name, $rows);
+    }
+
+    /**
+     * An annexure from an Excel file (the WWSS Manpower or Guest House format, or this page's download): the form
+     * filled in from it, to check and save. The company is the one picked, else the one the file's site names.
+     */
+    public function upload(Request $request): View|RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:10240'],
+            'company' => ['nullable', 'uuid'],
+            'month' => ['nullable', 'date_format:Y-m'],
+        ], ['file.mimes' => __('The file must be an .xlsx or .csv file. Save .xls files as .xlsx first.')]);
+
+        $file = $request->file('file');
+        $read = Annexure::fromSheet($file->getRealPath(), strtolower($file->getClientOriginalExtension()) === 'csv' ? 'csv' : 'xlsx');
+        if (! $read || ! $read['values']['rows']) {
+            return back()->with('error', __('No annexure table was found in the file: it needs a heading row with Employee Name (or Description) and the lines under it.'));
+        }
+
+        $companies = Company::orderBy('establishment_name')->get(['id', 'uuid', 'establishment_name']);
+        $company = $companies->firstWhere('uuid', $request->input('company'));
+        if (! $company && $read['site']) {
+            $site = mb_strtolower($read['site']);
+            // The company named exactly, else the only one whose name contains the site or is contained in it.
+            $near = $companies->filter(fn (Company $c) => str_contains($site, mb_strtolower($c->establishment_name)) || str_contains(mb_strtolower($c->establishment_name), $site));
+            $company = $companies->first(fn (Company $c) => mb_strtolower($c->establishment_name) === $site) ?? ($near->count() === 1 ? $near->first() : null);
+        }
+        $month = rescue(fn () => CarbonImmutable::createFromFormat('!Y-m', (string) $request->input('month')), null, false);
+
+        return $this->form(null, $company, $month, $read['type'], Annexure::normalize($read['values'], $read['type']), $read['site'] ?? $company?->establishment_name, null,
+            $read['title'], $file->getClientOriginalName());
     }
 
     public function store(Request $request): RedirectResponse
@@ -115,11 +151,11 @@ class FinanceAnnexureController extends Controller
         return redirect()->route('finance.annexures')->with('status', __('Annexure deleted.'));
     }
 
-    private function form(?FinanceAnnexure $annexure, ?Company $company, ?CarbonImmutable $month, string $type, array $values, ?string $site, ?array $fromSalary): View
+    private function form(?FinanceAnnexure $annexure, ?Company $company, ?CarbonImmutable $month, string $type, array $values, ?string $site, ?array $fromSalary, ?string $title = null, ?string $uploaded = null): View
     {
         return view('finance.annexures.form', [
             'annexure' => $annexure, 'company' => $company, 'month' => $month, 'type' => $type, 'values' => $values, 'site' => $site,
-            'fromSalary' => $fromSalary, 'title' => $annexure?->title ?? 'Annexure - 1',
+            'fromSalary' => $fromSalary, 'title' => $annexure?->title ?? $title ?? 'Annexure - 1', 'uploaded' => $uploaded,
             'companies' => Company::orderBy('establishment_name')->get(['id', 'uuid', 'establishment_name']),
             'invoices' => FinanceInvoice::when($company, fn ($q) => $q->where('company_id', $company->id))->orderByDesc('invoice_date')->orderByDesc('id')->limit(100)->get(['id', 'invoice_no', 'customer', 'invoice_date']),
             'invoiceId' => $annexure?->finance_invoice_id,

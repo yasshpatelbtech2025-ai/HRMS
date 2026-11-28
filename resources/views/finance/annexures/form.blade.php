@@ -26,23 +26,34 @@
         <div>
             <h2 class="text-2xl font-bold text-gray-900">{{ $annexure ? __('Edit :title', ['title' => $annexure->title]) : __('New annexure') }}</h2>
             <p class="text-sm text-gray-500">
-                @if ($fromSalary !== null)
+                @if ($uploaded ?? null)
+                    {{ __('Filled in from :file: check it, pick the company and month, then save.', ['file' => $uploaded]) }}
+                @elseif ($fromSalary !== null)
                     {{ __(':n employees filled in from the :month salary of :company: check and change what you need.', ['n' => count($fromSalary), 'month' => $month->format('F Y'), 'company' => $company->establishment_name]) }}
                     @if (\App\Services\Finance\Annexure::wwss($company)){{ __('CTC includes :n% added for WWSS.', ['n' => \App\Services\Finance\Annexure::WWSS_ADD]) }}@endif
                 @elseif ($company && $month && $type === 'manpower' && ! $annexure)
                     {{ __('No salary generated for :month yet: type the employees.', ['month' => $month->format('F Y')]) }}
                 @elseif (! $annexure)
-                    {{ __('Pick the company, month and type; a manpower annexure takes its employees from that month\'s salary.') }}
+                    {{ __('Pick the company: a manpower annexure fills in from its latest salary (change the month for another). Or upload an Excel annexure.') }}
                 @endif
             </p>
         </div>
-        <a href="{{ $annexure ? route('finance.annexures.show', $annexure) : route('finance.annexures') }}" class="text-sm text-gray-600 hover:underline">{{ __('Cancel') }}</a>
+        <div class="flex items-center gap-3">
+            @unless ($annexure)
+                <button type="button" x-data x-on:click="$dispatch('open-modal', 'upload-annexure')" class="inline-flex h-9 items-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Upload Excel') }}</button>
+            @endunless
+            <a href="{{ $annexure ? route('finance.annexures.show', $annexure) : route('finance.annexures') }}" class="text-sm text-gray-600 hover:underline">{{ __('Cancel') }}</a>
+        </div>
     </div>
+
+    @unless ($annexure)
+        @include('finance.annexures._upload')
+    @endunless
 
     @unless ($annexure)
         <form method="GET" action="{{ route('finance.annexures.create') }}" class="mb-6 flex flex-wrap items-end gap-3 rounded-lg bg-white p-4 shadow-sm ring-1 ring-gray-200">
             <label class="min-w-[16rem] text-sm font-medium text-gray-700">{{ __('Company') }}
-                <select name="company" class="{{ $input }}">
+                <select name="company" onchange="this.form.month.value = ''; this.form.submit()" class="{{ $input }}">
                     <option value="">{{ __('-- Choose --') }}</option>
                     @foreach ($companies as $option)
                         <option value="{{ $option->uuid }}" @selected($company?->is($option))>{{ $option->establishment_name }}</option>
@@ -50,10 +61,10 @@
                 </select>
             </label>
             <label class="text-sm font-medium text-gray-700">{{ __('Month') }}
-                <input type="month" name="month" value="{{ $month?->format('Y-m') }}" class="{{ $input }}">
+                <input type="month" name="month" value="{{ $month?->format('Y-m') }}" onchange="if (this.form.company.value) this.form.submit()" class="{{ $input }}">
             </label>
             <label class="text-sm font-medium text-gray-700">{{ __('Type') }}
-                <select name="type" class="{{ $input }}">
+                <select name="type" onchange="if (this.form.company.value) this.form.submit()" class="{{ $input }}">
                     @foreach ($ax::TYPES as $key => $label)<option value="{{ $key }}" @selected($type === $key)>{{ __($label) }}</option>@endforeach
                 </select>
             </label>

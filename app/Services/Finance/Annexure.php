@@ -69,6 +69,107 @@ class Annexure
     }
 
     /**
+     * An annexure read from an Excel / CSV file: the WWSS Manpower format (Sr No, Employee Name, Present Days, CTC,
+     * Remarks; lines without a Sr No such as wage arrears; Total; Service Charge@x%; Total), this page's own download,
+     * or the Guest House format (Description, Amount). The title ("Annexure -1") and "Site :- …" above the table are
+     * kept. Null when no table heading is found.
+     *
+     * @return array{type: string, title: ?string, site: ?string, values: array{rows: list<array<string, string>>, extras: list<array<string, string>>, service_rate: float}}|null
+     */
+    public static function fromSheet(string $path, string $extension): ?array
+    {
+        $reader = $extension === 'csv' ? new \OpenSpout\Reader\CSV\Reader : \App\Support\SheetImport::reader();
+        $reader->open($path);
+        $lines = [];
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $lines[] = array_map(function ($cell) {
+                    $value = $cell instanceof \OpenSpout\Common\Entity\Cell\FormulaCell ? $cell->getComputedValue() : $cell->getValue();
+
+                    return match (true) {
+                        $value instanceof \DateTimeInterface => $value->format('Y-m-d'),
+                        is_float($value) => rtrim(rtrim(number_format(round($value, 2), 2, '.', ''), '0'), '.'),
+                        default => trim((string) $value),
+                    };
+                }, $row->cells);
+            }
+            break; // the first sheet
+        }
+        $reader->close();
+
+        $key = fn (string $text) => trim(preg_replace('/[^a-z0-9]+/', ' ', mb_strtolower($text)));
+        $title = $site = null;
+        $columns = null;
+        $type = null;
+        $rows = $extras = [];
+        $rate = 0.0;
+        $totalled = false;
+        foreach ($lines as $cells) {
+            if (collect($cells)->every(fn ($c) => $c === '')) {
+                continue;
+            }
+            if ($columns === null) {
+                $keys = array_map($key, $cells);
+                $find = fn (array $names) => collect($keys)->search(fn ($k) => in_array($k, $names, true));
+                if (($name = $find(['employee name', 'name of employee', 'name'])) !== false) {
+                    $type = 'manpower';
+                    $columns = ['sr' => $find(['sr no', 'sr', 'sl no', 'no']), 'code' => $find(['emp code', 'employee code', 'code', 'employee id']), 'name' => $name,
+                        'days' => $find(['present days', 'days', 'present']), 'ctc' => $find(['ctc', 'amount', 'gross']), 'remarks' => $find(['remarks', 'remark'])];
+                } elseif (($description = $find(['description', 'particulars'])) !== false) {
+                    $type = 'simple';
+                    $columns = ['description' => $description, 'amount' => $find(['amount', 'total', 'rs'])];
+                } else {
+                    // Above the table: the title and the site.
+                    foreach ($cells as $c) {
+                        if ($title === null && preg_match('/annexure/i', $c)) {
+                            $title = trim(preg_replace('/\s+/', ' ', $c));
+                        } elseif ($site === null && preg_match('/^\s*site\s*[:\-]+\s*(.*)$/i', $c, $m)) {
+                            $site = trim($m[1]) ?: null;
+                        }
+                    }
+                }
+
+                continue;
+            }
+
+            $get = fn (string $column) => $columns[$column] === false || $columns[$column] === null ? '' : ($cells[$columns[$column]] ?? '');
+            $label = $get($type === 'manpower' ? 'name' : 'description');
+            $amount = $get($type === 'manpower' ? 'ctc' : 'amount');
+            if (preg_match('/service\s*charge/i', $label)) {
+                $rate = preg_match('/([\d.]+)\s*%/', $label, $m) ? (float) $m[1] : $rate;
+
+                continue;
+            }
+            if (preg_match('/^\s*(grand\s*)?total/i', $label)) {
+                $totalled = true;
+
+                continue;
+            }
+            if ($totalled || $label === '') {
+                continue;
+            }
+            if ($type === 'simple') {
+                $rows[] = ['description' => $label, 'amount' => $amount];
+            } elseif ($get('sr') !== '' || $get('days') !== '' || $columns['sr'] === false) {
+                $rows[] = ['code' => $get('code'), 'name' => $label, 'days' => $get('days'), 'ctc' => $amount, 'remarks' => $get('remarks')];
+            } else {
+                // A line with no Sr No and no days: wage arrears and the like.
+                $extras[] = ['description' => $label, 'amount' => $amount];
+            }
+        }
+
+        return $type ? ['type' => $type, 'title' => $title, 'site' => $site, 'values' => ['rows' => $rows, 'extras' => $extras, 'service_rate' => $rate]] : null;
+    }
+
+    /** The latest month the company's salary was generated for. */
+    public static function latestSalaryMonth(Company $company): ?CarbonImmutable
+    {
+        $month = SalarySheet::where('company_id', $company->id)->max('month');
+
+        return $month ? CarbonImmutable::parse($month)->startOfMonth() : null;
+    }
+
+    /**
      * The month's employees from its salary sheet: name, code, present days and CTC. Null when no salary is generated.
      *
      * @return list<array<string, string>>|null

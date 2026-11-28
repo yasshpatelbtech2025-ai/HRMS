@@ -16,9 +16,23 @@
             <p class="text-sm text-gray-500">{{ __('All the annexures sent with invoices. A manpower annexure can take its employees, present days and CTC (gross with OT, PH wages and arrears, plus employer PF and ESIC) from the month\'s salary; a simple one has description and amount lines. Add the service charge, link it to its invoice, then print it or download it as Excel.') }}</p>
         </div>
         @if ($canWrite)
-            <a href="{{ route('finance.annexures.create', array_filter(['company' => $company?->uuid])) }}" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-white shadow-hairline hover:bg-primary-hover">
-                <x-icon name="plus" class="size-4" />{{ __('New annexure') }}
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+                {{-- Pick a company: its annexure fills in from its latest salary. --}}
+                <form method="GET" action="{{ route('finance.annexures.create') }}">
+                    <select name="company" onchange="if (this.value) this.form.submit()" aria-label="{{ __('New annexure for a company') }}" class="h-9 rounded-md border-gray-300 text-sm shadow-sm focus:border-primary focus:ring-primary">
+                        <option value="">{{ __('New annexure for…') }}</option>
+                        @foreach ($companies as $option)
+                            <option value="{{ $option->uuid }}">{{ $option->establishment_name }}</option>
+                        @endforeach
+                    </select>
+                </form>
+                <button type="button" x-data x-on:click="$dispatch('open-modal', 'upload-annexure')" class="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3.5 text-sm font-medium text-gray-700 shadow-hairline hover:bg-gray-50">
+                    {{ __('Upload Excel') }}
+                </button>
+                <a href="{{ route('finance.annexures.create', array_filter(['company' => $company?->uuid])) }}" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm font-medium text-white shadow-hairline hover:bg-primary-hover">
+                    <x-icon name="plus" class="size-4" />{{ __('New annexure') }}
+                </a>
+            </div>
         @endif
     </div>
 
@@ -60,4 +74,8 @@
         </div>
         <div class="px-4 py-3">{{ $annexures->links() }}</div>
     </section>
+
+    @if ($canWrite)
+        @include('finance.annexures._upload', ['company' => $company])
+    @endif
 </x-app-layout>
