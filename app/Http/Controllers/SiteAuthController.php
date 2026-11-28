@@ -19,6 +19,9 @@ class SiteAuthController extends Controller
     /** Wrong PINs allowed per mobile number before a short wait. */
     private const ATTEMPTS = 5;
 
+    /** Wrong PINs allowed per mobile number from anywhere, before it waits 15 minutes: guessing from many addresses gets no further. */
+    private const ACCOUNT_ATTEMPTS = 10;
+
     public function create(Request $request): View|RedirectResponse
     {
         if ($request->user()?->isSiteManager()) {
@@ -37,16 +40,21 @@ class SiteAuthController extends Controller
         ], ['pin' => 'PIN']);
 
         $key = 'site-login:'.$request->input('mobile').'|'.$request->ip();
-        if (RateLimiter::tooManyAttempts($key, self::ATTEMPTS)) {
-            throw ValidationException::withMessages(['pin' => __('Too many wrong PINs. Try again in :seconds seconds.', ['seconds' => RateLimiter::availableIn($key)])]);
+        $account = 'site-login-mobile:'.$request->input('mobile');
+        foreach ([$key => self::ATTEMPTS, $account => self::ACCOUNT_ATTEMPTS] as $limit => $attempts) {
+            if (RateLimiter::tooManyAttempts($limit, $attempts)) {
+                throw ValidationException::withMessages(['pin' => __('Too many wrong PINs. Try again in :seconds seconds.', ['seconds' => RateLimiter::availableIn($limit)])]);
+            }
         }
 
         $signedIn = Auth::attempt(['mobile' => $request->input('mobile'), 'password' => $request->input('pin'), 'role' => 'site', 'is_active' => true], remember: true);
         if (! $signedIn) {
             RateLimiter::hit($key, 120);
+            RateLimiter::hit($account, 900);
             throw ValidationException::withMessages(['pin' => __('That mobile number and PIN don\'t match. Ask the office to check your login.')]);
         }
         RateLimiter::clear($key);
+        RateLimiter::clear($account);
         $request->session()->regenerate();
         $request->user()->forceFill(['last_login_at' => now()])->saveQuietly();
 

@@ -14,6 +14,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Cache;
@@ -39,6 +40,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->useFirmMailAccount();
+
+        // Live, every link the HRMS makes (password-reset emails, letters, redirects) uses its own address (APP_URL),
+        // never the Host a request claims, so a request sent to the server directly cannot point a reset link elsewhere.
+        if ($this->app->isProduction() && filled(config("app.url"))) {
+            URL::forceRootUrl(config("app.url"));
+            if (str_starts_with((string) config("app.url"), "https://")) {
+                URL::forceScheme("https");
+            }
+        }
 
         // New and changed passwords: at least 10 characters with letters and numbers, and (live) not one
         // found in known data leaks (only the first 5 characters of its SHA-1 hash are sent to the check).

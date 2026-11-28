@@ -186,6 +186,19 @@ class SiteAttendanceTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_wrong_pins_from_many_addresses_lock_the_mobile_number(): void
+    {
+        $this->manager->forceFill(['mobile' => '9876543210', 'password' => '4821'])->save();
+        // Guessing from a new address after every few tries: the number itself locks after 10 wrong PINs.
+        foreach (range(1, 10) as $try) {
+            $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.'.intdiv($try, 3)])
+                ->post(route('site.login.store'), ['mobile' => '9876543210', 'pin' => '0000']);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])
+            ->post(route('site.login.store'), ['mobile' => '9876543210', 'pin' => '4821'])->assertSessionHasErrors('pin');
+        $this->assertGuest();
+    }
+
     public function test_the_app_installs_to_the_home_screen(): void
     {
         $this->get(route('site.manifest'))->assertOk()->assertHeader('Content-Type', 'application/manifest+json')
