@@ -323,6 +323,15 @@
                     }
                     m = measure(page);
                 }
+                // The last (or only) page, when not full, is centred between the header and the footer: as much
+                // space above its first word as below its last.
+                const pageTop = page.getBoundingClientRect().top, start = (m.sheets - 1) * sheet + top;
+                const first = placed(page).find((el) => { const r = el.getBoundingClientRect(); return r.height && r.top - pageTop >= start - 1; });
+                if (first) {
+                    const y = first.getBoundingClientRect().top - pageTop, height = start + m.used - y;
+                    const target = start + (area - height) / 2;
+                    if (target - y > 2 * mm) gap(page, first, target);
+                }
                 page.style.minHeight = m.sheets * 297 + 'mm';
             };
 
