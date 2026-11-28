@@ -73,20 +73,20 @@
         dialog.email .status.ok { color: #047857; }
         dialog.email .status.error { color: #b91c1c; }
         .bar label.toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; background: #fff; border: 1px solid #c7c7c7; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
-        /* The Srympex letterhead: logo at the top, addresses at the foot, on every page. Off: the logo and address heading instead. */
-        .lh-flow { border-collapse: collapse; margin: 0 auto; }
-        .lh-flow > * > tr > td { padding: 0; }
-        .lh-top, .lh-bottom, .lh-img { display: none; }
+        /* The Srympex letterhead: logo at the top, addresses at the foot, on every page. Off: plain A4 with 20 mm margins. */
+        .lh-img { display: none; }
         body.lh .plain-only { display: none; }
         body.lh .page { font-size: 10.5pt; line-height: 1.36; background: url('{{ asset('images/srympex-letterhead.png') }}') top center / 210mm 297mm repeat-y; padding-top: 40mm; padding-bottom: 43mm; }
-        /* On screen the letter shows as A4 sheets, as it prints: a line where one sheet ends, and (paginateLetter) a block that would run over a page's edge starts on the next one. */
+        /* A letter set a little smaller so it ends a page sooner (paginateLetter). */
+        .page > * { zoom: var(--fit, 1); }
+        /* On screen the letter shows as the A4 sheets it prints on: a grey gap where each sheet ends. */
         @media screen {
-            body:not(.lh) .page { background: repeating-linear-gradient(to bottom, #fff 0, #fff calc(297mm - 3px), #d1d5db calc(297mm - 3px), #d1d5db 297mm); }
-            [data-push] { margin-top: var(--push) !important; }
-            tr[data-push] > td, tr[data-push] > th { padding-top: var(--push) !important; }
+            .page { position: relative; }
+            .page::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, transparent 0, transparent calc(297mm - 10px), #e5e7eb calc(297mm - 10px), #e5e7eb 297mm); }
         }
-        /* A table row moved to the next sheet: a borderless gap row before it, so the table's lines stop at the page's end
-           and start again under the next page's header instead of running through the letterhead's footer. */
+        /* The space paginateLetter leaves at a page's foot when the next block starts on the next page. In a table, a
+           borderless row, so the table's lines stop at the page's end and start again under the next page's header. */
+        div.page-gap { display: block; }
         tr.page-gap > td { border: none !important; padding: 0 !important; background: none !important; }
         table.annexure tr { page-break-inside: avoid; }
         @page { size: A4 portrait; margin: 0; }
@@ -94,16 +94,11 @@
             body { background: #fff; }
             body.lh .lh-img { display: block; position: fixed; top: 0; left: 0; width: 210mm; height: 297mm; z-index: 0; }
             body.lh .lh-flow { position: relative; z-index: 1; }
-            .lh-top { display: block; height: 20mm; }
-            .lh-bottom { display: block; height: 20mm; }
-            body.lh .lh-top { height: 40mm; }
-            body.lh .lh-bottom { height: 43mm; }
-            /* Stronger than the screen rule body.lh .page (40mm padding), or page 1 gets both that and the 40mm spacer. */
-            .page, body.lh .page { padding-top: 0; padding-bottom: 0; min-height: 0 !important; }
+            /* Laid out exactly as on screen (paginateLetter placed every block clear of the margins), sheet by sheet. */
+            .page { min-height: 0 !important; }
             body.lh .page { background: none; }
             .bar { display: none; }
-            tr.page-gap { display: none; }
-            .fill { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0; }
+            .fill { background: none !important; border: 0 !important; box-shadow: none !important; }
             /* Places left empty print as lines to write on. */
             span.fill:empty { border-bottom: 1px solid #000 !important; vertical-align: baseline; height: 1em; }
             p.blank-lines:empty { background: repeating-linear-gradient(transparent 0, transparent 1.4em, #000 1.4em, #000 calc(1.4em + 1px)) !important; width: 90mm; }
@@ -203,11 +198,7 @@
     @endphp
 
     <img class="lh-img" src="{{ $letterheadSrc ?? asset('images/srympex-letterhead.png') }}" alt="">
-    <table class="lh-flow">
-        <thead><tr><td><div class="lh-top"></div></td></tr></thead>
-        <tbody><tr><td>@include("employees.letters.{$letter}-{$language}")</td></tr></tbody>
-        <tfoot><tr><td><div class="lh-bottom"></div></td></tr></tfoot>
-    </table>
+    <div class="lh-flow">@include("employees.letters.{$letter}-{$language}")</div>
     <script>
         // Typing in a value updates the same value elsewhere in the letter (the name in the address and in "Dear …").
         document.addEventListener('input', (e) => {
@@ -218,54 +209,131 @@
         // Enter ends the edit instead of adding a line break inside a sentence.
         document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('span.fill')) { e.preventDefault(); e.target.blur(); } });
     </script>
-    @unless ($pdf)
     <script>
-        // On screen, A4 sheets as they print: a paragraph, list item or table row that would run over a page's
-        // bottom margin (the letterhead's footer) starts on the next page, below its top margin.
-        window.paginateLetter = () => {
-            const mm = 96 / 25.4;
-            const lh = document.body.classList.contains('lh');
-            const top = (lh ? 40 : 20) * mm, bottom = (lh ? 43 : 20) * mm, sheet = 297 * mm;
-            document.querySelectorAll('[data-push]').forEach((el) => { el.removeAttribute('data-push'); el.style.removeProperty('--push'); });
-            document.querySelectorAll('tr.page-gap').forEach((gap) => gap.remove());
-            document.querySelectorAll('.lh-flow .page').forEach((page) => {
-                page.style.minHeight = '';
-                for (const el of page.querySelectorAll('p, li, h1, h2, h3, tr, .sign, .subject, .head, [data-keep]')) {
+        // The letter on A4 sheets, laid out the same on screen, in print and in the emailed PDF: a block (paragraph,
+        // point, table row, signature) that would run into a page's bottom margin (the letterhead's footer) starts on
+        // the next page, below its top margin (the letterhead's header), and a heading goes with what it heads.
+        // A letter whose last page would hold only a few lines is set a little smaller (to 88% at most) so it ends a
+        // page sooner; when even that is not enough, the signature takes the paragraph before it to the last page.
+        (() => {
+            const mm = 96 / 25.4, sheet = 297 * mm;
+            const blocks = 'p, li, h1, h2, h3, tr, .sign, .subject, .head, [data-keep], ol.terms > li > b:first-child';
+            const headings = 'h1, h2, h3, .subject, ol.terms > li > b:first-child';
+            const margins = () => document.body.classList.contains('lh') ? [40 * mm, 43 * mm] : [20 * mm, 20 * mm];
+
+            // The blocks that are placed: not one inside a kept-together block, nor one holding other blocks (its parts are placed).
+            const placed = (page) => [...page.querySelectorAll(blocks)].filter((el) => {
+                if (el.classList.contains('page-gap')) return false;
+                const keep = el.parentElement && el.parentElement.closest('[data-keep]');
+                if (keep && page.contains(keep)) return false;
+                return el.tagName === 'TR' || el.hasAttribute('data-keep') || ! el.querySelector('p, li, tr, ul, ol, table');
+            });
+
+            // Space before el so that it starts at target (px from the page's top): an empty block (before the list
+            // item or table it starts, so a list number or a table's top line goes with it), or in a table a
+            // borderless row. In two parts, one ending at the sheet's edge and one starting there, so the printer
+            // breaks the page exactly there.
+            const gap = (page, el, target) => {
+                const part = () => {
+                    if (el.tagName === 'TR' && el.closest('table').rows[0] !== el) {
+                        const row = document.createElement('tr');
+                        const cell = row.insertCell();
+                        cell.colSpan = [...el.cells].reduce((n, c) => n + c.colSpan, 0);
+                        return [row, cell, el];
+                    }
+                    let at = el.tagName === 'TR' ? el.closest('table') : el;
+                    while (at.parentElement && at.parentElement.tagName === 'LI' && at.parentElement.firstElementChild === at) at = at.parentElement;
+                    const div = document.createElement('div');
+                    return [div, div, at];
+                };
+                const y = (node) => node.getBoundingClientRect().top - page.getBoundingClientRect().top;
+                const size = (node, h) => { node.style.height = (Math.max(0, h) / (node.currentCSSZoom || 1)) + 'px'; };
+                const parts = [part(), part()];
+                for (const [g, sized, at] of parts) {
+                    g.className = 'page-gap';
+                    g.setAttribute('aria-hidden', 'true');
+                    at.parentNode.insertBefore(g, at);
+                    size(sized, 0);
+                }
+                const edge = Math.floor(target / sheet) * sheet;
+                size(parts[0][1], edge - 1 - y(parts[0][0]));
+                size(parts[1][1], target - y(el));
+            };
+            const paginate = (page, breakAt = -1) => {
+                page.querySelectorAll('.page-gap').forEach((g) => g.remove());
+                const [top, bottom] = margins();
+                const list = placed(page);
+                let heading = null;
+                list.forEach((el, i) => {
                     const r = el.getBoundingClientRect();
-                    if (! r.height) continue; // hidden
-                    // A block kept together (data-keep: the signatures, the worker's acceptance) moves whole, not its parts.
-                    const keep = el.parentElement && el.parentElement.closest('[data-keep]');
-                    if (keep && page.contains(keep)) continue;
-                    // A block holding others (a numbered point with its own list) is not moved whole: its parts are.
-                    if (! el.hasAttribute('data-keep') && el.querySelector('p, li, tr, ul, ol, table') && el.tagName !== 'TR') continue;
+                    if (! r.height) return; // hidden
                     const y = r.top - page.getBoundingClientRect().top;
                     const k = Math.floor(y / sheet), start = k * sheet + top, end = (k + 1) * sheet - bottom;
                     let push = 0;
                     if (y < start - 1) push = start - y; // in a page's top margin
-                    else if (y + r.height > end + 1 && r.height <= end - start) push = (k + 1) * sheet + top - y; // over the bottom margin: next page
-                    if (push > 0 && el.tagName === 'TR' && el.closest('table').rows[0] !== el) {
-                        // Inside a ruled table: an empty, borderless row fills the gap (padding the row would stretch its borders across it).
-                        const gap = document.createElement('tr');
-                        gap.className = 'page-gap';
-                        gap.setAttribute('aria-hidden', 'true');
-                        const cell = gap.insertCell();
-                        cell.colSpan = [...el.cells].reduce((n, c) => n + c.colSpan, 0);
-                        cell.style.height = push + 'px';
-                        el.parentNode.insertBefore(gap, el);
-                    } else if (push > 0) {
-                        const own = parseFloat(getComputedStyle(el.tagName === 'TR' ? el.cells[0] : el)[el.tagName === 'TR' ? 'paddingTop' : 'marginTop']) || 0;
-                        el.style.setProperty('--push', (own + push) + 'px');
-                        el.dataset.push = '';
+                    else if (y + r.height > end + 1 && r.height <= end - start) push = (k + 1) * sheet + top - y; // over the bottom margin
+                    else if (i === breakAt) push = (k + 1) * sheet + top - y; // asked to start a page
+                    if (push > 0 && heading && y >= start - 1) {
+                        // Its heading, at the foot of the page before, goes with it.
+                        const h = heading.getBoundingClientRect().top - page.getBoundingClientRect().top;
+                        if (Math.floor(h / sheet) === k) { gap(page, heading, (k + 1) * sheet + top); heading = null; return; }
                     }
+                    if (push > 0) gap(page, el, y + push);
+                    heading = el.matches(headings) ? el : null;
+                });
+            };
+
+            // How many sheets the page fills, and how much of the last one is used (px from its top margin).
+            const measure = (page) => {
+                const top = page.getBoundingClientRect().top;
+                let end = 0;
+                for (const el of placed(page)) {
+                    const r = el.getBoundingClientRect();
+                    if (r.height) end = Math.max(end, r.bottom - top);
                 }
-                page.style.minHeight = Math.max(1, Math.ceil((page.scrollHeight - 2) / sheet)) * 297 + 'mm';
-            });
-        };
-        let paginateTimer;
-        document.addEventListener('input', () => { clearTimeout(paginateTimer); paginateTimer = setTimeout(window.paginateLetter, 300); });
-        (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => window.paginateLetter());
-        window.addEventListener('load', () => window.paginateLetter());
+                const sheets = Math.max(1, Math.ceil((end - 1) / sheet));
+                return { sheets, used: end - (sheets - 1) * sheet - margins()[0] };
+            };
+
+            const fit = (page) => {
+                const [top, bottom] = margins(), area = sheet - top - bottom;
+                page.style.removeProperty('--fit');
+                paginate(page);
+                let m = measure(page);
+                if (m.sheets > 1 && m.used < 0.4 * area) {
+                    let fitted = false;
+                    for (const zoom of [0.97, 0.94, 0.91, 0.88]) {
+                        page.style.setProperty('--fit', zoom);
+                        paginate(page);
+                        if (measure(page).sheets < m.sheets) { fitted = true; break; }
+                    }
+                    if (! fitted) {
+                        page.style.removeProperty('--fit');
+                        // Not just the signature (or a line or two) on the last page: the block or two before it go too.
+                        paginate(page);
+                        const list = placed(page), pageTop = page.getBoundingClientRect().top;
+                        const first = list.findIndex((el) => el.getBoundingClientRect().height && el.getBoundingClientRect().top - pageTop >= (m.sheets - 1) * sheet);
+                        let moved = false;
+                        for (let n = 1; n <= 3 && first - n > 0 && ! moved; n++) {
+                            paginate(page, first - n);
+                            const now = measure(page);
+                            moved = now.sheets === m.sheets && now.used >= 0.15 * area;
+                        }
+                        if (! moved) paginate(page);
+                    }
+                    m = measure(page);
+                }
+                page.style.minHeight = m.sheets * 297 + 'mm';
+            };
+
+            window.paginateLetter = () => document.querySelectorAll('.lh-flow .page').forEach(fit);
+            window.paginateLetter();
+            (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => window.paginateLetter());
+            window.addEventListener('load', () => window.paginateLetter());
+            window.addEventListener('beforeprint', () => window.paginateLetter());
+            let timer;
+            document.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(window.paginateLetter, 300); });
+        })();
     </script>
-    @endunless
 </body>
 </html>
