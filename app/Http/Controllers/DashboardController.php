@@ -29,7 +29,11 @@ class DashboardController extends Controller
         $company = CurrentCompany::get();
         $scope = fn ($query) => $query->when($company, fn ($q) => $q->where('company_id', $company->id));
 
-        ($company ? collect([$company]) : Company::all())->each(fn (Company $c) => $compliance->refresh($c));
+        // Every company's tasks are synced in the background every 5 minutes (routes/console.php), so the dashboard
+        // doesn't wait for 50 of them; only the company picked at the top is brought up to date here.
+        if ($company) {
+            $compliance->refresh($company);
+        }
         $tasks = $scope(ComplianceTask::whereHas('company')->with(['company', 'employee']))->orderBy('due_on')->get();
         $due = $tasks->filter(fn (ComplianceTask $t) => $t->due_on->lt(today())); // past their due date (due today is not late yet)
 

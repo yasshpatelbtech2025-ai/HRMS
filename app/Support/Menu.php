@@ -26,6 +26,19 @@ class Menu
     /** @return list<string> hidden route names: "{section}.index" for a whole section, or a tab's route. */
     public static function hidden(): array
     {
+        // Read once per request: the sidebar asks for every item.
+        if (app()->bound(self::MEMO)) {
+            return app(self::MEMO);
+        }
+
+        return tap(self::stored(), fn ($hidden) => app()->instance(self::MEMO, $hidden));
+    }
+
+    private const MEMO = 'menu.hidden.this-request';
+
+    /** @return list<string> */
+    private static function stored(): array
+    {
         return Cache::rememberForever('app-settings:'.self::KEY, function () {
             try {
                 return json_decode((string) DB::table('app_settings')->where('key', self::KEY)->value('value'), true) ?: [];
@@ -52,6 +65,7 @@ class Menu
         $routes = array_values(array_unique(array_filter($routes, fn ($r) => ! str_starts_with($r, self::ALWAYS.'.'))));
         DB::table('app_settings')->updateOrInsert(['key' => self::KEY], ['value' => json_encode($routes), 'updated_at' => now(), 'created_at' => now()]);
         Cache::forget('app-settings:'.self::KEY);
+        app()->forgetInstance(self::MEMO);
     }
 
     /** Every section with its tabs as [route => label], in menu order. */

@@ -55,6 +55,7 @@ class Firm extends Model
     protected static function booted(): void
     {
         static::saved(function () {
+            app()->forgetInstance('firm.this-request');
             Cache::forget('firm-mail');
             // The queue worker read the mail setup when it started: have it restart (as queue:restart does).
             Cache::forever('illuminate:queue:restart', now()->getTimestamp());
@@ -73,7 +74,12 @@ class Firm extends Model
     /** The one firm (unsaved and empty until it is first filled in). */
     public static function current(): self
     {
-        return static::query()->first() ?? new static(['establishment_name' => '']);
+        // Read once per request (an invoice list asks for it on every row); saving it reads it afresh.
+        if (! app()->bound('firm.this-request')) {
+            app()->instance('firm.this-request', static::query()->first() ?? new static(['establishment_name' => '']));
+        }
+
+        return app('firm.this-request');
     }
 
     public function address(): string
