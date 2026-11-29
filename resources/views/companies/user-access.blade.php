@@ -56,7 +56,8 @@
                             <td class="px-5 py-3">
                                 <button type="button" x-data x-on:click="$dispatch('open-modal', @js($modal))"
                                         class="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">{{ __('Edit') }}</button>
-                                @if ($user->role === 'user')
+                                {{-- A user's page access, and (by the director) an admin's. --}}
+                                @if (\App\Support\PageAccess::mayEditPages(auth()->user(), $user))
                                     <a href="{{ route('company.user-access.pages', $user) }}" class="rounded-md px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">{{ __('Page access') }}</a>
                                 @endif
                                 @if (auth()->user()->isDirector() && ! $user->is(auth()->user()))

@@ -10,7 +10,13 @@
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h2 class="text-2xl font-bold text-gray-900">{{ __('Page access: :name', ['name' => $user->name]) }}</h2>
-            <p class="text-sm text-gray-500">{{ __('Choose what :name can open. Read only lets them look and print but not save or change anything. Whatever they can open, they only see the companies ticked for them, and they can never delete.', ['name' => $user->name]) }}</p>
+            <p class="text-sm text-gray-500">
+                @if ($user->isAdmin())
+                    {{ __('Choose what :name can open; as an admin they have every page until you limit them here. Read only lets them look and print but not save, change or delete anything. On the pages they can open they see every company, and what only the director does (approving salary, bonus and bank account changes) stays yours.', ['name' => $user->name]) }}
+                @else
+                    {{ __('Choose what :name can open. Read only lets them look and print but not save or change anything. Whatever they can open, they only see the companies ticked for them, and they can never delete.', ['name' => $user->name]) }}
+                @endif
+            </p>
         </div>
         <a href="{{ route('company.user-access') }}" class="text-sm font-medium text-brand-700 hover:underline">{{ __('Back to User access') }}</a>
     </div>

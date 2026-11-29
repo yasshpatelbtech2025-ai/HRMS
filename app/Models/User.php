@@ -13,8 +13,9 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 /**
- * A login. Admins see and do everything; users see only their assigned
- * companies and cannot delete (config/access.php). The role and active flag
+ * A login. Admins see every company and can delete, on the pages the director lets them
+ * open (every page unless limited); users see only their assigned companies and cannot
+ * delete (config/access.php). The role and active flag
  * are set by an admin in Company › User access, never mass-assigned.
  */
 #[Fillable(['name', 'email', 'password'])]
@@ -74,7 +75,7 @@ class User extends Authenticatable
         return in_array($this->role, config('auth.two_factor.roles', []), true);
     }
 
-    /** Admins and the director: every company and every page. */
+    /** Admins and the director: every company (and every page, unless the director limits an admin's). */
     public function isAdmin(): bool
     {
         return $this->role === 'admin' || $this->role === 'director';

@@ -5,10 +5,11 @@
 | Roles and access
 |--------------------------------------------------------------------------
 |
-| The director and admins see and do everything; only the director sets
-| what each user can open (none / read only / read & write per tab, see
-| App\Support\PageAccess). Users see only the companies assigned to them
-| and cannot delete. Seats are the active accounts allowed per role.
+| The director sees and does everything. Admins see every company and can
+| delete; only the director sets what each user and admin can open (none /
+| read only / read & write per tab, see App\Support\PageAccess), admins
+| having every tab until limited. Users see only the companies assigned to
+| them and cannot delete. Seats are the active accounts allowed per role.
 |
 */
 
@@ -16,7 +17,7 @@ return [
     // Active logins allowed per role; null = no limit.
     'seats' => ['director' => 2, 'admin' => 2, 'user' => null],
 
-    // Company › User access, where the director sets what each user can open (App\Support\PageAccess).
+    // Company › User access, where the director sets what each user and admin can open (App\Support\PageAccess).
     // Admins can open it only while there is no director, to make one.
     'director_only' => ['company.user-access*'],
 

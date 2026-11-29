@@ -10,8 +10,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Role rules on every request (config/access.php):
- * - each page needs the user's access to its tab (App\Support\PageAccess): none is
- *   refused, read only allows looking but not saving; admin-only pages are refused;
+ * - each page needs the login's access to its tab (App\Support\PageAccess), as the director
+ *   has set it for each user and admin: none is refused, read only allows looking but not
+ *   saving; admin-only pages are refused to users;
  * - Company › User access is the director's (admins only while there is none);
  * - site managers only have the site attendance app;
  * - users cannot delete anything: DELETE requests and bulk "delete"
@@ -57,12 +58,9 @@ class EnforceRoleAccess
             return back()->with('error', __('The demo login cannot send emails.'));
         }
 
-        if ($user->isAdmin()) {
-            if ($route && ! PageAccess::adminMay($user, $route)) {
-                abort(403, __('This page is not for your login.'));
-            }
-
-            return $next($request);
+        // Admins and the director: not the pages that are not theirs (the director's own; others' office computers).
+        if ($user->isAdmin() && $route && ! PageAccess::adminMay($user, $route)) {
+            abort(403, __('This page is not for your login.'));
         }
 
         // A site manager only has the site attendance app (and signing out, their password).
@@ -73,6 +71,7 @@ class EnforceRoleAccess
             abort(403, __('Site managers can only mark attendance.'));
         }
 
+        // Each page: the login's access to its tab, users' and admins' alike (the director has every tab).
         if ($route) {
             $level = PageAccess::level($user, $route);
             if ($level === PageAccess::NONE) {
@@ -85,6 +84,10 @@ class EnforceRoleAccess
 
                 return back()->with('error', __('You can only view this page, not change it. Ask the director for write access.'));
             }
+        }
+
+        if ($user->isAdmin()) {
+            return $next($request);
         }
 
         if (($request->isMethod('DELETE') || $request->input('action') === 'delete') && ! in_array($route, self::STAFF_DELETES, true)) {

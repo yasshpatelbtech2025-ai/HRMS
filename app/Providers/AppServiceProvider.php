@@ -65,9 +65,11 @@ class AppServiceProvider extends ServiceProvider
         // so missing eager loads show up in development and the tests.
         Model::preventLazyLoading(! $this->app->isProduction());
 
-        // Roles (config/access.php): admins manage users and companies and can delete; users cannot.
+        // Roles (config/access.php): admins manage users and companies and can delete; users cannot. An admin whose
+        // page the director made read only does not get its Delete buttons either (the delete itself is refused anyway).
         Gate::define('admin', fn (User $user) => $user->isAdmin());
-        Gate::define('delete-records', fn (User $user) => $user->isAdmin());
+        Gate::define('delete-records', fn (User $user) => $user->isAdmin()
+            && \App\Support\PageAccess::level($user, (string) request()->route()?->getName()) === \App\Support\PageAccess::WRITE);
 
         $this->defineRateLimits();
 

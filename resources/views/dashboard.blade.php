@@ -149,14 +149,15 @@
         <section class="card self-start overflow-hidden">
             <header class="border-b border-line px-5 py-3.5"><h2 class="text-sm font-semibold text-ink">{{ __('Quick actions') }}</h2></header>
             <div class="grid grid-cols-2 gap-px bg-line">
-                @foreach ([
-                    ['Add employee', 'users', route('employees.create')],
-                    ['Monthly attendance', 'calendar', route('attendance.index', $scope)],
-                    ['Missing punch', 'clock', route('attendance.missing-punch', $scope)],
-                    ['Generate salary', 'wallet', route('payroll.index')],
-                    ['To Do List', 'shield', route('compliance.to-do', $scope)],
-                    ['Reports', 'chart', route('reports.index', $scope)],
-                ] as [$label, $icon, $href])
+                {{-- Only the ones this login can open (Page access). --}}
+                @foreach (collect([
+                    ['Add employee', 'users', 'employees.create', []],
+                    ['Monthly attendance', 'calendar', 'attendance.index', $scope],
+                    ['Missing punch', 'clock', 'attendance.missing-punch', $scope],
+                    ['Generate salary', 'wallet', 'payroll.index', []],
+                    ['To Do List', 'shield', 'compliance.to-do', $scope],
+                    ['Reports', 'chart', 'reports.index', $scope],
+                ])->filter(fn ($action) => \App\Support\CompanyAccess::canOpen($action[2]))->map(fn ($action) => [$action[0], $action[1], route($action[2], $action[3])]) as [$label, $icon, $href])
                     <a href="{{ $href }}" class="flex items-center gap-2.5 bg-surface px-4 py-3.5 text-sm text-ink-2 transition-colors hover:bg-primary-soft/50 hover:text-ink">
                         <x-icon :name="$icon" class="size-[18px] text-ink-3" />{{ __($label) }}
                     </a>

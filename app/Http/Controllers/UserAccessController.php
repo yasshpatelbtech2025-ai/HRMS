@@ -19,7 +19,8 @@ use Illuminate\View\View;
 /**
  * Company › User access (the director's; admins only while there is no director, to
  * make one): the logins, their role, the companies each user works on, and what each
- * user can open per tab (Page access: none / read only / read & write). Seats are capped per role
+ * user and admin can open per tab (Page access: none / read only / read & write; an admin's
+ * set by the director only). Seats are capped per role
  * (config/access.php); accounts are usually deactivated, which
  * frees the seat and keeps their history; only the director can delete one.
  */
@@ -64,14 +65,17 @@ class UserAccessController extends Controller
         }
         $this->ensureSeat($data['role'], $data['is_active'], $user);
 
-        DB::transaction(function () use ($user, $data) {
+        // Page access is set for a role (a user's defaults differ from an admin's), so a new role starts from its own.
+        $reset = $data['role'] !== $user->role && filled($user->permissions);
+        DB::transaction(function () use ($user, $data, $reset) {
             $user->fill(['name' => $data['name'], 'email' => $data['email']] + array_filter(['password' => $data['password']]));
-            $user->forceFill(['role' => $data['role'], 'is_active' => $data['is_active'], 'mobile' => $data['mobile']])->save();
+            $user->forceFill(['role' => $data['role'], 'is_active' => $data['is_active'], 'mobile' => $data['mobile']] + ($reset ? ['permissions' => null] : []))->save();
             $user->companies()->sync(self::allCompanies($data['role']) ? [] : $data['companies']);
         });
         CompanyAccess::forget();
 
-        return back()->with('status', __('Access updated for :name.', ['name' => $user->name]));
+        return back()->with('status', __('Access updated for :name.', ['name' => $user->name])
+            .($reset ? ' '.__('Their page access is back to the new role\'s defaults; set it again under Page access if needed.') : ''));
     }
 
     private function validated(Request $request, ?User $user = null): array
@@ -141,10 +145,10 @@ class UserAccessController extends Controller
         return in_array($role, ['admin', 'director'], true);
     }
 
-    /** Page access: what this user can open, per tab. */
-    public function pages(User $user): View
+    /** Page access: what this user or admin can open, per tab (an admin's is set by the director only). */
+    public function pages(Request $request, User $user): View
     {
-        abort_unless($user->role === 'user', 404);
+        abort_unless(PageAccess::mayEditPages($request->user(), $user), 404);
 
         return view('companies.user-pages', [
             'user' => $user,
@@ -157,15 +161,15 @@ class UserAccessController extends Controller
 
     public function savePages(Request $request, User $user): RedirectResponse
     {
-        abort_unless($user->role === 'user', 404);
+        abort_unless(PageAccess::mayEditPages($request->user(), $user), 404);
         $tabs = collect(PageAccess::tabs())->flatMap(fn ($tabs) => $tabs)->keys()->reject(fn ($tab) => PageAccess::fixed($tab));
         $data = $request->validate([
             'levels' => ['required', 'array'],
             'levels.*' => [Rule::in(array_keys(PageAccess::LEVELS))],
         ]);
-        // Only what differs from a tab's default is kept, so new tabs get their default.
-        $permissions = $tabs->mapWithKeys(fn ($tab) => [$tab => $data['levels'][$tab] ?? PageAccess::default($tab)])
-            ->reject(fn ($level, $tab) => $level === PageAccess::default($tab))->all();
+        // Only what differs from a tab's default (for this role) is kept, so new tabs get their default.
+        $permissions = $tabs->mapWithKeys(fn ($tab) => [$tab => $data['levels'][$tab] ?? PageAccess::default($tab, $user)])
+            ->reject(fn ($level, $tab) => $level === PageAccess::default($tab, $user))->all();
         $user->forceFill(['permissions' => $permissions ?: null])->save();
 
         return redirect()->route('company.user-access')->with('status', __('Page access updated for :name.', ['name' => $user->name]));

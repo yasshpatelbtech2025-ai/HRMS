@@ -6,10 +6,11 @@ use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
- * What a user may do on each tab of the menu (config/navigation.php): no access, read only,
- * or read & write. The director sets this per user at Company › User access › Page access;
- * a tab the director has not set falls back to its default (config access.restricted:
- * no access; any other tab: read & write). Admins and the director have every tab.
+ * What a login may do on each tab of the menu (config/navigation.php): no access, read only,
+ * or read & write. The director sets this per user and per admin at Company › User access › Page
+ * access; a tab the director has not set falls back to its default: for a user, no access on the
+ * config access.restricted tabs and read & write on the others; for an admin, read & write on every
+ * tab. The director always has every tab.
  *
  * Pages that are not on the menu belong to their section's tab: payroll.loans.store to
  * Payroll › Loan, employees.show to Employees › Employee (the section's first tab).
@@ -31,9 +32,17 @@ class PageAccess
             ->mapWithKeys(fn ($label, $key) => [($key === '' ? "{$section}.index" : "{$section}.{$key}") => $label])->all())->all();
     }
 
+    /** Pages named outside their section that still belong to one of its tabs (route pattern => tab). */
+    private const TAB_OF = ['recently-deleted.*' => 'configs.recently-deleted'];
+
     /** The tab a route belongs to, or null for pages outside the menu sections (dashboard, profile ...). */
     public static function tabFor(string $route): ?string
     {
+        foreach (self::TAB_OF as $pattern => $tab) {
+            if (Str::is($pattern, $route)) {
+                return $tab;
+            }
+        }
         $section = Str::before($route, '.');
         $tabs = self::tabs()[$section] ?? null;
         if ($tabs === null) {
@@ -47,30 +56,52 @@ class PageAccess
         return $match ?? $landing;
     }
 
-    /** A tab's level when the director has not set one. */
-    public static function default(string $tab): string
+    /** A tab's level when the director has not set one: an admin has every tab, a user all but the restricted ones. */
+    public static function default(string $tab, ?User $user = null): string
     {
+        if ($user?->isAdmin()) {
+            return self::WRITE;
+        }
+
         return Str::is(config('access.restricted'), $tab) ? self::NONE : self::WRITE;
     }
 
-    /** The user's level on a tab. */
+    /** Whose page access is set: users' and admins' (the director always has everything). */
+    public static function settable(User $user): bool
+    {
+        return in_array($user->role, ['user', 'admin'], true);
+    }
+
+    /** Whether $editor may set $user's page access: a user's by whoever manages access, an admin's by the director only. */
+    public static function mayEditPages(User $editor, User $user): bool
+    {
+        return self::settable($user) && ($user->role === 'user' || $editor->isDirector());
+    }
+
+    /** The login's level on a tab. */
     public static function levelOnTab(User $user, string $tab): string
     {
-        if ($user->isAdmin()) {
+        if ($user->isDirector()) {
             return self::WRITE;
         }
         $set = $user->permissions[$tab] ?? null;
 
-        return isset(self::LEVELS[$set]) ? $set : self::default($tab);
+        return isset(self::LEVELS[$set]) ? $set : self::default($tab, $user);
     }
 
-    /** The user's level on the page a route opens. */
+    /** The login's level on the page a route opens. */
     public static function level(User $user, string $route): string
     {
         if ($user->isAdmin()) {
-            return self::WRITE;
-        }
-        if (Str::is(config('access.admin_only'), $route) || self::directorOnly($route) || Str::is(config('access.director_strict'), $route)) {
+            // Admin-only pages are theirs, but not the director's own ones (adminMay); then, for an admin,
+            // what the director has set for their tabs.
+            if (! self::adminMay($user, $route)) {
+                return self::NONE;
+            }
+            if ($user->isDirector()) {
+                return self::WRITE;
+            }
+        } elseif (Str::is(config('access.admin_only'), $route) || self::directorOnly($route) || Str::is(config('access.director_strict'), $route)) {
             return self::NONE;
         }
         if (Str::is(config('access.own_computer'), $route) || Str::is(config('access.everyone', []), $route)) {

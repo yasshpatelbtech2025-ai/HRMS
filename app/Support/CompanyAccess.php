@@ -78,20 +78,14 @@ class CompanyAccess
     }
 
     /**
-     * Whether the signed-in user may open a page (route name): their access to its tab
-     * (App\Support\PageAccess); for hiding tabs and links.
+     * Whether the signed-in login may open a page (route name): their access to its tab
+     * (App\Support\PageAccess, which also covers admins); for hiding tabs and links.
      */
     public static function canOpen(string $routeName): bool
     {
         $user = Auth::user();
-        if (! $user instanceof User) {
-            return true;
-        }
-        if ($user->isAdmin()) {
-            return PageAccess::adminMay($user, $routeName);
-        }
 
-        return PageAccess::level($user, $routeName) !== PageAccess::NONE;
+        return ! $user instanceof User || PageAccess::level($user, $routeName) !== PageAccess::NONE;
     }
 
     /** Whether the signed-in user may change things on the page (not read only). */

@@ -74,6 +74,21 @@ class SecurityAuditTest extends TestCase
         $this->assertSame($expected, $open, 'A signed-in page is open to every login: put it under a tab (config/navigation.php) or review it and add it here.');
     }
 
+    public function test_an_admin_the_director_limits_opens_only_their_tabs(): void
+    {
+        User::factory()->create(['role' => 'director']);
+        $none = collect(PageAccess::tabs())->flatMap(fn ($tabs) => array_keys($tabs))->mapWithKeys(fn ($tab) => [$tab => PageAccess::NONE])->all();
+        $admin = User::factory()->create(['permissions' => $none]);
+        $open = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn ($route) => in_array('auth', $route->gatherMiddleware(), true) && $route->getName() && ! str_starts_with($route->getName(), 'generated::'))
+            ->map->getName()->unique()
+            ->filter(fn (string $name) => PageAccess::level($admin, $name) !== PageAccess::NONE)
+            ->sort()->values()->all();
+
+        $this->assertSame(collect(self::OPEN_TO_EVERY_LOGIN)->sort()->values()->all(), $open,
+            'A signed-in page is open to an admin whatever the director has set: put it under a tab (config/navigation.php) or review it.');
+    }
+
     public function test_records_named_in_urls_are_limited_to_the_users_companies_or_reviewed(): void
     {
         $unscoped = [];

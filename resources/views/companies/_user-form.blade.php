@@ -88,8 +88,8 @@
                     </label>
                 @endforeach
             </div>
-            <p class="mt-1 text-xs text-gray-500" x-show="role === 'director'">{{ __('The director sees and does everything, signs in from any computer, and is the only one who sets what each user can open (Page access) and sees the office attendance.') }}</p>
-            <p class="mt-1 text-xs text-gray-500" x-show="role === 'admin'">{{ __('Admins see every company and every section (such as Firm and Invoice) and can delete. They sign in only from their own office computer.') }}</p>
+            <p class="mt-1 text-xs text-gray-500" x-show="role === 'director'">{{ __('The director sees and does everything, signs in from any computer, and is the only one who sets what each user and admin can open (Page access) and sees the office attendance.') }}</p>
+            <p class="mt-1 text-xs text-gray-500" x-show="role === 'admin'">{{ __('Admins see every company and can delete. They have every section (such as Firm and Invoice) unless the director limits their pages (Page access). They sign in only from their own office computer.') }}</p>
             <p class="mt-1 text-xs text-gray-500" x-show="role === 'user'">{{ __('Users see only the companies ticked below, only the pages the director allows (Page access), and cannot delete. They sign in only from their own office computer.') }}</p>
             <p class="mt-1 text-xs text-gray-500" x-show="role === 'site'">{{ __('Site managers only mark the daily attendance of the sites ticked below, from their phone (:url). They see nothing else.', ['url' => route('site.attendance')]) }}</p>
         </x-form-row>

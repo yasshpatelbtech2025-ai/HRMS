@@ -101,6 +101,65 @@ class PageAccessTest extends TestCase
         $this->actingAs($this->admin)->get(route('firm.office-attendance'))->assertForbidden();
     }
 
+    public function test_the_director_sets_an_admins_page_access_too(): void
+    {
+        $employee = \App\Models\Employee::factory()->create(['company_id' => $this->company->id]);
+
+        // Until the director limits them, an admin has every tab.
+        $this->actingAs($this->director)->get(route('company.user-access'))->assertOk()->assertSee(route('company.user-access.pages', $this->admin));
+        $this->get(route('company.user-access.pages', $this->admin))->assertOk()->assertSee('as an admin they have every page until you limit them here');
+        $levels = collect(PageAccess::tabs())->flatMap(fn ($t) => $t)->map(fn ($l, $tab) => PageAccess::levelOnTab($this->admin, $tab))->all();
+        $this->assertSame([], array_filter($levels, fn ($level) => $level !== PageAccess::WRITE));
+
+        $levels['payroll.index'] = 'none';
+        $levels['employees.index'] = 'read';
+        $this->put(route('company.user-access.pages.update', $this->admin), ['levels' => $levels])->assertRedirect(route('company.user-access'));
+        // Only what differs from an admin's defaults is kept.
+        $this->assertEquals(['payroll.index' => 'none', 'employees.index' => 'read'], $this->admin->fresh()->permissions);
+
+        $this->actingAs($this->admin->fresh());
+        // No access: refused and off the menu.
+        $this->get(route('payroll.index'))->assertForbidden();
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('href="'.route('payroll.index').'"', false);
+        // Read only: the page opens without its Delete buttons; deleting and saving are refused.
+        $this->get(route('employees.index'))->assertOk()->assertSee('Read only: you can look and print here')
+            ->assertSee($employee->employee_code)->assertDontSee('Delete employee');
+        $this->from(route('employees.index'))->delete(route('employees.destroy', $employee))
+            ->assertSessionHas('error', 'You can only view this page, not change it. Ask the director for write access.');
+        $this->assertNotSoftDeleted($employee);
+        // The rest as before: every company, every other tab.
+        $this->get(route('attendance.index'))->assertOk();
+        $this->get(route('firm.index'))->assertOk()->assertDontSee('Read only: you can look');
+        $this->get(route('firm.office-attendance'))->assertForbidden();
+
+        // The director keeps every page, and the Delete buttons.
+        $this->actingAs($this->director)->get(route('dashboard'))->assertSee('href="'.route('payroll.index').'"', false);
+        $this->get(route('employees.index'))->assertSee('Delete employee');
+    }
+
+    public function test_only_the_director_sets_an_admins_page_access(): void
+    {
+        // With no director, an admin manages access (to make one) and users' page access, but not an admin's.
+        $this->director->forceFill(['role' => 'admin'])->save();
+        $other = User::factory()->create();
+        $this->actingAs($this->admin)->get(route('company.user-access.pages', $this->user))->assertOk();
+        $this->get(route('company.user-access'))->assertOk()->assertDontSee(route('company.user-access.pages', $other));
+        $this->get(route('company.user-access.pages', $other))->assertNotFound();
+        $this->get(route('company.user-access.pages', $this->admin))->assertNotFound();
+        $this->put(route('company.user-access.pages.update', $other), ['levels' => ['payroll.index' => 'none']])->assertNotFound();
+        $this->assertNull($other->fresh()->permissions);
+    }
+
+    public function test_a_new_role_starts_from_its_own_page_access(): void
+    {
+        $this->user->forceFill(['permissions' => ['payroll.loans' => 'read']])->save();
+        $this->actingAs($this->director)->put(route('company.user-access.update', $this->user), [
+            'name' => $this->user->name, 'email' => $this->user->email, 'role' => 'admin', 'is_active' => '1',
+        ])->assertSessionHas('status', 'Access updated for Jyoti. Their page access is back to the new role\'s defaults; set it again under Page access if needed.');
+        $this->assertNull($this->user->fresh()->permissions);
+        $this->assertSame(PageAccess::WRITE, PageAccess::levelOnTab($this->user->fresh(), 'payroll.loans'));
+    }
+
     public function test_the_old_firm_address_moves_to_the_firm_section(): void
     {
         $this->actingAs($this->admin)->get('/company/firm')->assertRedirect('/firm');
