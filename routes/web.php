@@ -22,6 +22,7 @@ use App\Http\Controllers\ComplianceController;
 use App\Http\Controllers\ComplianceTaskController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\BankDetailChangeController;
 use App\Http\Controllers\EmployeeCodeChangeController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeEmailImportController;
@@ -218,6 +219,11 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::get('code-changes', [EmployeeCodeChangeController::class, 'index'])->name('employees.code-changes');
         Route::put('code-changes/{change}/approve', [EmployeeCodeChangeController::class, 'approve'])->whereNumber('change')->name('employees.code-changes.approve');
         Route::put('code-changes/{change}/reject', [EmployeeCodeChangeController::class, 'reject'])->whereNumber('change')->name('employees.code-changes.reject');
+
+        // Bank account changes: held until the director approves them (BankDetailChangeController).
+        Route::get('bank-changes', [BankDetailChangeController::class, 'index'])->name('employees.bank-changes');
+        Route::put('bank-changes/{change}/approve', [BankDetailChangeController::class, 'approve'])->whereNumber('change')->name('employees.bank-changes.approve');
+        Route::put('bank-changes/{change}/reject', [BankDetailChangeController::class, 'reject'])->whereNumber('change')->name('employees.bank-changes.reject');
 
         Route::controller(EmployeeController::class)->prefix('{employee}')->whereUuid('employee')->group(function () {
             Route::get('/', 'show')->name('employees.show');

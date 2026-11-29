@@ -20,6 +20,7 @@
     @php
         $scope = $company ? ['company' => $company->uuid] : [];
         $attentionItems = collect([
+            ['count' => $attention['bankChanges'], 'label' => __('bank account changes to approve'), 'hint' => __('Salary goes to the old account until you approve'), 'href' => route('employees.bank-changes'), 'tone' => 'text-danger'],
             ['count' => $attention['overdue'], 'label' => __('compliance tasks overdue'), 'hint' => __('Past their due date in the To Do List'), 'href' => route('compliance.to-do', $scope + ['status' => 'overdue']), 'tone' => 'text-danger'],
             ['count' => $attention['missing'], 'label' => __('missing punches this month'), 'hint' => __('Fix them before salary is generated'), 'href' => route('attendance.missing-punch', $scope), 'tone' => 'text-warn'],
             ['count' => $attention['attendanceRequests'], 'label' => __('attendance requests waiting'), 'hint' => __('Approve or reject them'), 'href' => route('attendance.requests', $scope + ['status' => 'pending']), 'tone' => 'text-info'],

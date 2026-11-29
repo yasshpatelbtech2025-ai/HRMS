@@ -313,7 +313,7 @@ class EmployeeRequest extends FormRequest
         $uuid = $this->input('joining_form');
 
         return once(fn () => is_string($uuid) && \Illuminate\Support\Str::isUuid($uuid) && ! $this->route('employee')
-            ? JoiningForm::pending()->where('uuid', $uuid)->first()
+            ? JoiningForm::visibleTo($this->user())->pending()->where('uuid', $uuid)->first()
             : null);
     }
 

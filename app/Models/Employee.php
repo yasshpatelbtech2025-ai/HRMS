@@ -29,6 +29,17 @@ class Employee extends Model
      */
     protected $guarded = ['id', 'uuid', 'employee_code'];
 
+    /** Set when this save's new bank account was held for the director's approval (BankDetailChange::holdBack). */
+    public ?BankDetailChange $heldBankChange = null;
+
+    protected static function booted(): void
+    {
+        // The salary goes to the bank account: a changed one waits for the director (App\Models\BankDetailChange).
+        static::updating(function (Employee $employee): void {
+            BankDetailChange::holdBack($employee);
+        });
+    }
+
     protected function casts(): array
     {
         return [

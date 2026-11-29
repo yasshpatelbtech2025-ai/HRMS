@@ -325,6 +325,13 @@
                 <x-field name="micr_code" :label="__('MICR Code')" :value="$e->micr_code" inputmode="numeric" maxlength="9" />
                 @include('employees._file-field', ['field' => 'bank_passbook', 'label' => 'Bank Passbook (attachment)', 'required' => $needsFile('bank_passbook')])
             </div>
+            {{-- A changed account number or IFSC waits for the director (App\Models\BankDetailChange). --}}
+            @if ($e->exists && filled($e->account_number) && ! auth()->user()?->isDirector())
+                <p class="mt-3 text-xs text-ink-3">{{ __('A new account number or IFSC is used only once the director approves it; until then the salary goes to the current account.') }}</p>
+            @endif
+            @auth
+                @include('employees._bank-change', ['spacing' => 'mt-3'])
+            @endauth
         </x-form-section>
         @endif
 

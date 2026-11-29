@@ -6,6 +6,7 @@ use App\Enums\Gender;
 use App\Models\Employee;
 use App\Models\Firm;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -435,7 +436,8 @@ class Letters
             return $path && $disk->exists($path) ? 'data:'.($disk->mimeType($path) ?: 'image/png').';base64,'.base64_encode($disk->get($path)) : null;
         };
         $stamp = null;
-        foreach (['stamp_signature_path', 'signature_path', 'stamp_path'] as $column) {
+        // Not for the shared demo login (Firm::signsFor).
+        foreach (Firm::signsFor(Auth::user()) ? ['stamp_signature_path', 'signature_path', 'stamp_path'] : [] as $column) {
             if ($stamp = $inline($firm?->{$column})) {
                 break;
             }

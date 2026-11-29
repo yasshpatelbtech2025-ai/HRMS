@@ -26,7 +26,7 @@ class DocumentController extends Controller
             'categories' => DocumentSlots::all(),
             'files' => DocumentFile::latest()->get()->groupBy('slot'),
             'assignments' => DocumentAssignment::pluck('user_id', 'slot'),
-            'users' => User::orderBy('name')->get(['id', 'name']),
+            'users' => User::shownTo(auth()->user())->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

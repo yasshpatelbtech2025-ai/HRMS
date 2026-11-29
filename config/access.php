@@ -20,8 +20,17 @@ return [
     // Admins can open it only while there is no director, to make one.
     'director_only' => ['company.user-access*'],
 
-    // The firm's office attendance and computer approvals: the director alone, always.
-    'director_strict' => ['firm.office-attendance*'],
+    // The director alone, always: the firm's office attendance and computer approvals; approving a month's salary
+    // or a year's bonus and undoing it (so whoever prepares the pay is never the one who approves it); and a changed
+    // employee bank account (App\Models\BankDetailChange), which is where the salary goes.
+    'director_strict' => [
+        'firm.office-attendance*',
+        'payroll.approve', 'payroll.unapprove', 'payroll.bonus.approve', 'payroll.bonus.unapprove',
+        'employees.bank-changes.approve', 'employees.bank-changes.reject',
+    ],
+
+    // What the shared demo login may not do: send email (it would go from the firm's real mail accounts).
+    'not_for_demo' => ['employees.letters.email', 'payroll.payslips.email', 'payroll.salaries.email', 'firm.test-mail'],
 
     // Company › Office computer: every admin and user sets their own (never the director, who signs in anywhere).
     'own_computer' => ['company.office-computer*'],

@@ -103,6 +103,9 @@ class ImportEmployees implements ShouldQueue
                         }
                     }
                     $save($employee, $this->withIds($data, $run->company_id));
+                    if ($employee->heldBankChange) {
+                        $notes[] = __('Row :row: :name\'s new bank account waits for the director\'s approval (Employee › Bank changes); until then the salary goes to the old one.', ['row' => $number, 'name' => $employee->full_name]);
+                    }
                 }
             });
             $run->update(['status' => 'done', 'imported' => count($rows), 'errors' => $notes ?: null, 'finished_at' => now()]);

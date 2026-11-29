@@ -148,6 +148,7 @@
             __('Bank Name') => $e->bank_name, __('Branch') => $e->branch_address, __('Account No.') => $masked($e->account_number),
             __('IFSC Code') => $e->ifsc_code, __('MICR Code') => $e->micr_code,
         ]])
+        @include('employees._bank-change', ['spacing' => '-mt-3 mb-5'])
 
         @include('employees._details-section', ['title' => '8. '.__('Medical Information'), 'rows' => [
             __('Blood Group') => $e->blood_group, __('Health Condition') => $e->health_condition,

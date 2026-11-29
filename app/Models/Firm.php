@@ -61,6 +61,15 @@ class Firm extends Model
         });
     }
 
+    /**
+     * Whether the firm's real stamp and signature may go on what this login sees: not for the shared demo login,
+     * whose letters, slips and ID cards print without them (nobody signed in: the app itself, e.g. an emailed PDF).
+     */
+    public static function signsFor(?User $user): bool
+    {
+        return ! $user?->is_demo;
+    }
+
     /** The one firm (unsaved and empty until it is first filled in). */
     public static function current(): self
     {

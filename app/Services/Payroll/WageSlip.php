@@ -4,6 +4,7 @@ namespace App\Services\Payroll;
 
 use App\Models\Firm;
 use App\Models\Payslip;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -87,6 +88,10 @@ class WageSlip
     /** The firm's stamp and signature (or either) as an inline image, for the PDF and the page alike. */
     private static function signature(Firm $firm): ?string
     {
+        // Not for the shared demo login (Firm::signsFor).
+        if (! Firm::signsFor(Auth::user())) {
+            return null;
+        }
         $disk = Storage::disk(config('filesystems.employee_files'));
         foreach (['stamp_signature_path', 'signature_path', 'stamp_path'] as $column) {
             if ($firm->{$column} && $disk->exists($firm->{$column})) {

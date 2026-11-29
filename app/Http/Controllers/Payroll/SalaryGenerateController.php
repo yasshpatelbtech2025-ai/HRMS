@@ -133,10 +133,11 @@ class SalaryGenerateController extends Controller
     public function destroy(Request $request, SalarySheet $sheet): RedirectResponse
     {
         if ($sheet->isApproved()) {
-            // An approved salary with an error: only the director and admin may delete it. The approval is undone
-            // first, so its advance recoveries and loan installments are reversed; not once it is in a bank file.
-            if (! $request->user()->isAdmin()) {
-                return back()->with('error', __('An approved salary can be deleted only by the director or admin.'));
+            // An approved salary with an error: only the director may delete it, as deleting it undoes the approval
+            // (config access.director_strict), which is first, so its advance recoveries and loan installments are
+            // reversed; not once it is in a bank file.
+            if (! $request->user()->isDirector()) {
+                return back()->with('error', __('An approved salary can be deleted only by the director, who alone can undo its approval.'));
             }
             if ($reference = \App\Services\Payroll\BankTransfer::locks($sheet)) {
                 return back()->with('error', __('This salary is in bank file :ref, so it cannot be deleted. Cancel the bank file first (Finance › Bank Transfer).', ['ref' => $reference]));

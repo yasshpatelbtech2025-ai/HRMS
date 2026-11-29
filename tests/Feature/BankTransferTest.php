@@ -188,9 +188,10 @@ class BankTransferTest extends TestCase
         $this->assertSame(0, $again->viewData('check')['count']);
         $this->assertSame(1, BankPayment::count());
 
-        // The approval cannot be undone while the file stands.
-        $this->put(route('payroll.unapprove', $sheet))->assertSessionHas('error');
+        // The approval cannot be undone while the file stands, even by the director (who alone can undo one).
+        $this->actingAs(User::factory()->create(['role' => 'director']))->put(route('payroll.unapprove', $sheet))->assertSessionHas('error');
         $this->assertTrue($sheet->fresh()->isApproved());
+        $this->actingAs($this->admin);
 
         $payment = BankPayment::sole();
         $this->put(route('finance.bank.cancel', $payment), ['reason' => ''])->assertSessionHasErrors('reason');

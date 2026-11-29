@@ -57,23 +57,27 @@
                 </div>
             @else
                 <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                    {{-- Approving and undoing it: the director only (config access.director_strict). --}}
+                    @php $mayApprove = \App\Support\CompanyAccess::canOpen('payroll.bonus.approve'); @endphp
                     <div class="text-sm">
                         @if ($approved)
                             <span class="inline-flex rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-medium text-success">{{ __('Approved') }}</span>
                             <span class="ms-2 text-gray-600">{{ __('by :name on :date', ['name' => $sheet->approver?->name ?? '-', 'date' => $sheet->approved_at?->format('d M Y')]) }}{{ $sheet->paid_on ? ' · '.__('paid :date', ['date' => $sheet->paid_on->format('d M Y')]) : '' }}</span>
                         @else
                             <span class="inline-flex rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-medium text-warn">{{ __('Draft') }}</span>
-                            <span class="ms-2 text-gray-600">{{ __('Check the amounts, then approve with the date paid.') }}</span>
+                            <span class="ms-2 text-gray-600">{{ $mayApprove ? __('Check the amounts, then approve with the date paid.') : __('Check the amounts; the director approves the bonus.') }}</span>
                         @endif
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <a href="{{ route('payroll.bonus.export', [$sheet, 'xlsx']) }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Excel') }}</a>
                         <a href="{{ route('payroll.bonus.export', [$sheet, 'csv']) }}" class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('CSV') }}</a>
                         @if ($approved)
-                            <form method="POST" action="{{ route('payroll.bonus.unapprove', $sheet) }}" data-confirm="{{ __('Unapprove this bonus sheet?') }}">
-                                @csrf
-                                <button class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Unapprove') }}</button>
-                            </form>
+                            @if ($mayApprove)
+                                <form method="POST" action="{{ route('payroll.bonus.unapprove', $sheet) }}" data-confirm="{{ __('Unapprove this bonus sheet?') }}">
+                                    @csrf
+                                    <button class="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{{ __('Unapprove') }}</button>
+                                </form>
+                            @endif
                         @else
                             <form method="POST" action="{{ route('payroll.bonus.generate') }}" data-confirm="{{ __('Work the bonus out again from the payslips? Amounts you changed will be reset.') }}">
                                 @csrf
@@ -88,11 +92,15 @@
                                     <button class="rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-600 hover:bg-danger-soft">{{ __('Delete') }}</button>
                                 </form>
                             @endcan
-                            <form method="POST" action="{{ route('payroll.bonus.approve', $sheet) }}" class="flex items-center gap-2">
-                                @csrf
-                                <input type="date" name="paid_on" value="{{ today()->toDateString() }}" class="{{ $select }}" aria-label="{{ __('Date paid') }}">
-                                <button class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Approve') }}</button>
-                            </form>
+                            @if ($mayApprove)
+                                <form method="POST" action="{{ route('payroll.bonus.approve', $sheet) }}" class="flex items-center gap-2">
+                                    @csrf
+                                    <input type="date" name="paid_on" value="{{ today()->toDateString() }}" class="{{ $select }}" aria-label="{{ __('Date paid') }}">
+                                    <button class="rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Approve') }}</button>
+                                </form>
+                            @else
+                                <span class="inline-flex items-center rounded-md bg-warn-soft px-3 py-2 text-sm font-medium text-warn">{{ __('Waiting for the director to approve') }}</span>
+                            @endif
                         @endif
                     </div>
                 </div>

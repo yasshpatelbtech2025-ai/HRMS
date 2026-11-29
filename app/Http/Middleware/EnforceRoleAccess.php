@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Support\PageAccess;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -46,6 +47,15 @@ class EnforceRoleAccess
         }
 
         $route = $request->route()?->getName();
+
+        // The demo login sends no email: it would go from the firm's real mail accounts (config access.not_for_demo).
+        if ($user->is_demo && $route && Str::is(config('access.not_for_demo', []), $route)) {
+            if ($request->expectsJson()) {
+                abort(403, __('The demo login cannot send emails.'));
+            }
+
+            return back()->with('error', __('The demo login cannot send emails.'));
+        }
 
         if ($user->isAdmin()) {
             if ($route && ! PageAccess::adminMay($user, $route)) {

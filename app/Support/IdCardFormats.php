@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Firm;
 use App\Services\Compliance\ComplianceForms;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 
 /**
@@ -119,6 +120,10 @@ class IdCardFormats
     /** The issuing authority's stamp and signature (or either). */
     private static function authority(Firm $firm): ?string
     {
+        // Not for the shared demo login (Firm::signsFor).
+        if (! Firm::signsFor(Auth::user())) {
+            return null;
+        }
         foreach (['stamp_signature' => 'stamp_signature_path', 'signature' => 'signature_path', 'stamp' => 'stamp_path'] as $image => $column) {
             if ($firm->{$column}) {
                 return route('firm-image', $image);

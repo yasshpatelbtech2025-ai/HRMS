@@ -51,7 +51,7 @@ class ComplianceTaskController extends Controller
             // Per-employee tasks of a kind are grouped under one row; the rest are listed singly.
             'groups' => $tasks->groupBy(fn (ComplianceTask $t) => $t->employee_id ? $t->type.'|'.$t->company_id : 'task:'.$t->id),
             'types' => collect(config('compliance.tasks'))->map(fn ($d) => $d['title'])->put('custom', __('Added by hand')),
-            'users' => User::orderBy('name')->get(['id', 'name']),
+            'users' => User::shownTo($request->user())->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

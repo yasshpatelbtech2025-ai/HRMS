@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\BankDetailChange;
 use App\Models\Company;
 use App\Models\Concerns\BelongsToCompany;
 use App\Models\Employee;
@@ -12,6 +13,7 @@ use App\Support\PageAccess;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +41,7 @@ class SecurityAuditTest extends TestCase
 
     /** Records a URL can name that are not limited to the user's companies, and why that is right. */
     private const NOT_COMPANY_RECORDS = [
+        'BankDetailChange' => 'only the director approves or rejects one (access.director_strict); the list shows only the user\'s companies',
         'BankPayment' => 'one bank file pays several companies; Finance › Bank Transfer is off until the director allows it',
         'DeviceRequest' => 'office computers: the director only (access.director_strict)',
         'EmployeeCodeChange' => 'admins ask, the director approves (access.admin_only)',
@@ -207,6 +210,137 @@ class SecurityAuditTest extends TestCase
 
         $this->actingAs(User::factory()->user()->create(['permissions' => ['employees.letters' => PageAccess::WRITE]]));
         $this->assertNotSame(403, $this->get(route('firm-image', 'stamp'))->status());
+    }
+
+    public function test_a_changed_bank_account_waits_for_the_director(): void
+    {
+        $company = Company::factory()->create();
+        $employee = Employee::factory()->create(['company_id' => $company->id, 'bank_name' => 'SBI', 'account_number' => '11112222333344', 'ifsc_code' => 'SBIN0001234']);
+        $user = User::factory()->user([$company])->create();
+
+        // Changed on a save (the Edit form, an import - every save goes through the model): the old account stays, a request waits.
+        $this->actingAs($user);
+        $employee->fresh()->update(['bank_name' => 'HDFC', 'account_number' => '99998888777766', 'ifsc_code' => 'HDFC0000001']);
+        $this->assertSame(['SBI', '11112222333344', 'SBIN0001234'], [$employee->fresh()->bank_name, $employee->fresh()->account_number, $employee->fresh()->ifsc_code]);
+        $change = BankDetailChange::sole();
+        $this->assertSame(['pending', 'HDFC', '99998888777766', 'HDFC0000001', $user->id], [$change->status, $change->new['bank_name'], $change->new['account_number'], $change->new['ifsc_code'], $change->requested_by]);
+        $this->assertStringNotContainsString('99998888777766', (string) DB::table('bank_detail_changes')->value('new'), 'stored encrypted');
+
+        // Only the branch, same account: no approval needed.
+        $employee->fresh()->update(['branch_address' => 'Ring Road']);
+        $this->assertSame('Ring Road', $employee->fresh()->branch_address);
+        $this->assertSame(1, BankDetailChange::count());
+
+        // The user sees it waiting, the number masked.
+        $this->get(route('employees.bank-changes'))->assertOk()->assertSee('XXXXXXXXXX7766')->assertDontSee('99998888777766')->assertSee('Waiting for the director');
+        $this->get(route('employees.show', $employee))->assertOk()->assertSee('is waiting for the director');
+        $this->get(route('employees.edit', $employee))->assertOk()->assertSee('is waiting for the director')->assertSee('is used only once the director approves it');
+        $this->get(route('employees.index'))->assertSee('Bank changes (1 waiting)');
+        $this->put(route('employees.bank-changes.approve', $change))->assertForbidden();
+
+        // Nor an admin: the director alone approves.
+        $this->actingAs(User::factory()->create());
+        $this->put(route('employees.bank-changes.approve', $change))->assertForbidden();
+        $this->put(route('employees.bank-changes.reject', $change))->assertForbidden();
+        $this->assertSame('11112222333344', $employee->fresh()->account_number);
+
+        $director = User::factory()->create(['role' => 'director']);
+        $this->actingAs($director)->get(route('dashboard'))->assertOk()->assertSee('bank account changes to approve');
+        $this->get(route('employees.bank-changes'))->assertSee('99998888777766');
+        $this->put(route('employees.bank-changes.approve', $change))->assertSessionHas('status');
+        $this->assertSame(['HDFC', '99998888777766', 'HDFC0000001'], [$employee->fresh()->bank_name, $employee->fresh()->account_number, $employee->fresh()->ifsc_code]);
+        $this->assertSame([$director->id, 'approved'], [$change->fresh()->decided_by, $change->fresh()->status]);
+        $this->put(route('employees.bank-changes.approve', $change))->assertStatus(422);
+    }
+
+    public function test_bank_details_the_director_enters_or_an_employees_first_apply_at_once_and_a_rejection_keeps_the_old(): void
+    {
+        $company = Company::factory()->create();
+        $employee = Employee::factory()->create(['company_id' => $company->id, 'account_number' => '11112222333344', 'ifsc_code' => 'SBIN0001234']);
+        $user = User::factory()->user([$company])->create();
+        $director = User::factory()->create(['role' => 'director']);
+
+        // First bank details (an employee imported without them): like adding an employee, no approval.
+        $this->actingAs($user);
+        $first = Employee::factory()->create(['company_id' => $company->id]);
+        $first->update(['account_number' => '55556666777788', 'ifsc_code' => 'SBIN0004321']);
+        $this->assertSame('55556666777788', $first->fresh()->account_number);
+
+        // Asked, then rejected: the old account stays.
+        $employee->fresh()->update(['account_number' => '99998888777766']);
+        $this->actingAs($director)->put(route('employees.bank-changes.reject', BankDetailChange::sole()))->assertSessionHas('status');
+        $this->assertSame('11112222333344', $employee->fresh()->account_number);
+
+        // The director's own change applies at once.
+        $employee->fresh()->update(['account_number' => '12121212121212']);
+        $this->assertSame('12121212121212', $employee->fresh()->account_number);
+        $this->assertSame(1, BankDetailChange::count());
+
+        // A request asked from an account that has changed since is refused, not applied over the newer one.
+        $this->actingAs($user);
+        $employee->fresh()->update(['account_number' => '34343434343434']);
+        $stale = BankDetailChange::pending()->sole();
+        $this->actingAs($director);
+        $employee->fresh()->update(['account_number' => '56565656565656']);
+        $this->from(route('employees.bank-changes'))->put(route('employees.bank-changes.approve', $stale))->assertSessionHasErrors('change');
+        $this->assertSame('56565656565656', $employee->fresh()->account_number);
+    }
+
+    public function test_bank_changes_are_listed_only_for_the_users_companies(): void
+    {
+        [$mine, $other] = [Company::factory()->create(), Company::factory()->create()];
+        $a = Employee::factory()->create(['company_id' => $mine->id, 'first_name' => 'Mine', 'account_number' => '11112222333344', 'ifsc_code' => 'SBIN0001234']);
+        $b = Employee::factory()->create(['company_id' => $other->id, 'first_name' => 'Elsewhere', 'account_number' => '11112222333355', 'ifsc_code' => 'SBIN0001234']);
+        $this->actingAs(User::factory()->create());
+        $a->update(['account_number' => '99990000111122']);
+        $b->update(['account_number' => '99990000111133']);
+        $this->assertSame(2, BankDetailChange::count());
+
+        $this->actingAs(User::factory()->user([$mine])->create());
+        $this->get(route('employees.bank-changes'))->assertOk()->assertSee('Mine')->assertDontSee('Elsewhere');
+    }
+
+    public function test_salary_and_bonus_are_approved_and_unapproved_by_the_director_only(): void
+    {
+        foreach (['payroll.approve', 'payroll.unapprove', 'payroll.bonus.approve', 'payroll.bonus.unapprove'] as $route) {
+            $this->assertTrue(PageAccess::adminMay(User::factory()->make(['role' => 'director']), $route), $route);
+            $this->assertFalse(PageAccess::adminMay(User::factory()->make(['role' => 'admin']), $route), $route);
+            $this->assertSame(PageAccess::NONE, PageAccess::level(User::factory()->user()->make(['permissions' => ['payroll.index' => PageAccess::WRITE, 'payroll.bonus' => PageAccess::WRITE]]), $route), $route);
+        }
+    }
+
+    public function test_the_demo_login_sees_only_demo_data_and_sends_no_email(): void
+    {
+        Storage::fake('local');
+        $demoCompany = Company::factory()->create();
+        $employee = Employee::factory()->create(['company_id' => $demoCompany->id]);
+        Storage::disk('local')->put('firm/stamp.png', 'REAL-STAMP-BYTES');
+        $firm = \App\Models\Firm::create(['establishment_name' => 'Srympex Staffing Pvt Ltd']);
+        $firm->forceFill(['stamp_path' => 'firm/stamp.png'])->save();
+        $joiner = JoiningForm::create(['first_name' => 'Real', 'last_name' => 'Joiner', 'email' => 'real@example.com', 'phone' => '9000000000', 'data' => ['first_name' => 'Real']]);
+        User::factory()->create(['name' => 'Office Staff Member']);
+        $demo = User::factory()->user([$demoCompany])->create(['is_demo' => true, 'name' => 'Demo Viewer']);
+        $letter = ['letter' => 'offer', 'language' => 'en', 'employee' => $employee->uuid, 'v' => \App\Support\Letters::defaults($employee, 'offer'), 'stamp' => 1];
+
+        // A real login: the stamp is on the letter and the image opens.
+        $this->actingAs(User::factory()->user([$demoCompany])->create());
+        $this->assertStringContainsString(base64_encode('REAL-STAMP-BYTES'), $this->post(route('employees.letters.print'), $letter)->assertOk()->getContent());
+        $this->get(route('firm-image', 'stamp'))->assertOk();
+
+        $this->actingAs($demo);
+        // No email from the firm's real mail accounts.
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->postJson(route('employees.letters.email'), $letter + ['to' => ['someone@example.com']])->assertForbidden();
+        $this->from(route('payroll.salaries'))->post(route('payroll.salaries.email'))->assertSessionHas('error', 'The demo login cannot send emails.');
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        // Not the firm's real stamp and signature, on the page or by URL.
+        $this->assertStringNotContainsString(base64_encode('REAL-STAMP-BYTES'), $this->post(route('employees.letters.print'), $letter)->assertOk()->getContent());
+        $this->get(route('firm-image', 'stamp'))->assertForbidden();
+        // No real joiner: not counted, not opened.
+        $this->get(route('dashboard'))->assertOk()->assertViewHas('pendingJoiners', 0);
+        $this->get(route('employees.create', ['joining' => $joiner->uuid]))->assertNotFound();
+        // No staff names to pick from.
+        $this->get(route('documents.index'))->assertOk()->assertDontSee('Office Staff Member')->assertSee('Demo Viewer');
     }
 
     public function test_pages_carry_a_content_security_policy(): void

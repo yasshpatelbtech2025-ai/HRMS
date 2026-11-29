@@ -108,7 +108,13 @@ class SalaryGenerationTest extends TestCase
 
         $this->put(route('payroll.paid-date', $sheet), ['paid_date' => '2026-10-07'])->assertSessionHas('error');
 
-        $this->get(route('payroll.approval', $sheet))->assertOk()
+        // Approving is the director's alone (config access.director_strict): the admin who generated it sees it waiting.
+        $this->get(route('payroll.approval', $sheet))->assertOk()->assertSee('Waiting for the director to approve')->assertDontSee('Approve salary');
+        $this->put(route('payroll.approve', $sheet))->assertForbidden();
+        $this->assertFalse($sheet->fresh()->isApproved());
+
+        $director = User::factory()->create(['name' => 'Jatin', 'role' => 'director']);
+        $this->actingAs($director)->get(route('payroll.approval', $sheet))->assertOk()
             ->assertSeeInOrder(['Approve salary', 'Salary Approval', 'PI Industry', 'September 2026'])
             ->assertSeeInOrder(['Net Salary', 'Other earnings', 'Total Earnings(K+L+M+N+O+P)', 'PF Ded', 'ESIC Ded', 'PT Ded', 'Other deductions', 'Tot Deduction'])
             ->assertSeeInOrder(['Gopal Bhat', '28', '2', '11,200.00', '15,232.96', '1,344.00', '105.00', '200.00', '1,650.00', '3,299.00', '11,933.96']);
@@ -119,7 +125,7 @@ class SalaryGenerationTest extends TestCase
         $this->assertSame(1, Loan::sole()->installments_cleared);
 
         $this->generate()->assertSessionHasErrors('salary_month');
-        // Staff cannot delete an approved salary (only the director and admin can, below).
+        // Staff cannot delete an approved salary (only the director can, below).
         $staff = User::factory()->user([$sheet->company_id])->create();
         $this->actingAs($staff)->delete(route('payroll.destroy', $sheet))->assertSessionHas('error');
         $this->assertTrue($sheet->fresh()->isApproved());
@@ -129,21 +135,31 @@ class SalaryGenerationTest extends TestCase
         $this->put(route('payroll.paid-date', $sheet), ['paid_date' => '2026-10-07'])->assertSessionHasNoErrors();
         $this->assertSame('2026-10-07', $sheet->fresh()->paid_date->toDateString());
 
-        // Undoing the approval reverses the recoveries.
-        $this->put(route('payroll.unapprove', $sheet))->assertSessionHas('status');
+        // Undoing the approval: the director's alone too; it reverses the recoveries.
+        $this->put(route('payroll.unapprove', $sheet))->assertForbidden();
+        $this->assertTrue($sheet->fresh()->isApproved());
+        $this->actingAs($director)->put(route('payroll.unapprove', $sheet))->assertSessionHas('status');
         $this->assertEquals(0, SalaryAdvance::sole()->released_amount);
         $this->assertSame(0, Loan::sole()->installments_cleared);
         $this->assertNull($sheet->fresh()->paid_date);
     }
 
-    public function test_the_director_or_admin_can_delete_an_approved_salary_with_an_error(): void
+    public function test_only_the_director_can_delete_an_approved_salary_with_an_error(): void
     {
         $this->generate();
         $sheet = SalarySheet::sole();
-        $this->put(route('payroll.approve', $sheet))->assertSessionHas('status');
+        $director = User::factory()->create(['role' => 'director']);
+        $this->actingAs($director)->put(route('payroll.approve', $sheet))->assertSessionHas('status');
         $this->assertEquals(1000, SalaryAdvance::sole()->released_amount);
 
-        $this->get(route('payroll.index'))->assertOk()->assertSee('Approved')->assertSee('This salary is approved. Delete it');
+        // Not an admin: deleting it undoes the approval, which is the director's.
+        $this->actingAs(User::where('name', 'Srympex')->sole());
+        $this->get(route('payroll.index'))->assertOk()->assertSee('Approved')->assertDontSee('This salary is approved. Delete it');
+        $this->delete(route('payroll.destroy', $sheet))->assertSessionHas('error');
+        $this->assertTrue($sheet->fresh()->isApproved());
+
+        $this->actingAs($director);
+        $this->get(route('payroll.index'))->assertOk()->assertSee('This salary is approved. Delete it');
         $this->delete(route('payroll.destroy', $sheet))->assertRedirect(route('payroll.index'))->assertSessionHas('status', 'Salary sheet deleted.');
         $this->assertSame(0, SalarySheet::count());
         $this->assertSame(0, Payslip::count());

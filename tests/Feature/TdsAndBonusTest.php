@@ -123,8 +123,15 @@ class TdsAndBonusTest extends TestCase
             ->assertSeeInOrder(['Draft', 'Gopal Bhat', '312', '120,000.00', '84,000.00', '8.33%', 'Yes', '6,997.00', 'Ravi Shah', 'No', 'Salary over 21,000 a month', 'Total']);
 
         $this->put(route('payroll.bonus.update', $sheet), ['amounts' => [$entries[$worker->id]->id => 7000]])->assertSessionHasNoErrors();
-        $this->post(route('payroll.bonus.approve', $sheet), ['paid_on' => '2026-04-10'])->assertSessionHasNoErrors();
+        // Approving (and undoing it) is the director's alone (config access.director_strict), not the admin who worked it out.
+        $admin = auth()->user();
+        $this->get(route('payroll.bonus', ['company' => $this->company->uuid, 'fy' => 2025]))->assertSee('Waiting for the director to approve');
+        $this->post(route('payroll.bonus.approve', $sheet), ['paid_on' => '2026-04-10'])->assertForbidden();
+        $this->assertFalse($sheet->fresh()->isApproved());
+        $director = User::factory()->create(['role' => 'director']);
+        $this->actingAs($director)->post(route('payroll.bonus.approve', $sheet), ['paid_on' => '2026-04-10'])->assertSessionHasNoErrors();
         $this->assertTrue($sheet->fresh()->isApproved());
+        $this->actingAs($admin);
         $this->post(route('payroll.bonus.generate'), ['company' => $this->company->uuid, 'fy' => 2025])->assertStatus(422);
 
         // Bonus Form C and D use the approved sheet; TDS counts it as income.
@@ -134,8 +141,9 @@ class TdsAndBonusTest extends TestCase
         $this->assertEquals(7000, app(IncomeTax::class)->project($worker, CarbonImmutable::parse('2026-03-01'))['bonus']);
 
         $this->get(route('payroll.bonus.export', [$sheet, 'csv']))->assertOk();
-        $this->post(route('payroll.bonus.unapprove', $sheet))->assertSessionHas('status');
-        $this->delete(route('payroll.bonus.destroy', $sheet))->assertSessionHas('status');
+        $this->post(route('payroll.bonus.unapprove', $sheet))->assertForbidden();
+        $this->actingAs($director)->post(route('payroll.bonus.unapprove', $sheet))->assertSessionHas('status');
+        $this->actingAs($admin)->delete(route('payroll.bonus.destroy', $sheet))->assertSessionHas('status');
         $this->assertSame(0, BonusSheet::count());
     }
 }

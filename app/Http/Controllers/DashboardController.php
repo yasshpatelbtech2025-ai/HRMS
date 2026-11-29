@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Attendance;
 use App\Models\AttendanceRequest;
+use App\Models\BankDetailChange;
 use App\Models\Company;
 use App\Models\ComplianceTask;
 use App\Models\Employee;
@@ -58,8 +59,8 @@ class DashboardController extends Controller
 
         return view('dashboard', [
             'company' => $company,
-            // Joining forms waiting for HR; they have no company yet, so not filtered by it.
-            'pendingJoiners' => JoiningForm::pending()->count(),
+            // Joining forms waiting for HR that this login may see (JoiningForm::visibleTo); no company yet, so not filtered by it.
+            'pendingJoiners' => JoiningForm::visibleTo(auth()->user())->pending()->count(),
             // "Needs attention": real counts only, each opening the list behind it.
             'attention' => [
                 'overdue' => $counts['overdue'],
@@ -69,6 +70,8 @@ class DashboardController extends Controller
                     ->whereHas('employee', fn ($q) => $q->whereNull('deleted_at'))->count(),
                 'attendanceRequests' => $scope(AttendanceRequest::where('status', 'pending'))->count(),
                 'leaveRequests' => $scope(LeaveApplication::where('status', LeaveApplication::PENDING))->count(),
+                // New bank accounts only the director can approve (App\Models\BankDetailChange).
+                'bankChanges' => auth()->user()?->isDirector() ? BankDetailChange::pending()->count() : 0,
             ],
             'stats' => [
                 'total' => $employees->count(),

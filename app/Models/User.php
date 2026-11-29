@@ -48,6 +48,14 @@ class User extends Authenticatable
         ];
     }
 
+    /** The logins a picker (assign to ...) lists for $viewer: the shared demo login sees only itself, not the staff. */
+    public function scopeShownTo(\Illuminate\Database\Eloquent\Builder $query, ?self $viewer): void
+    {
+        if ($viewer?->is_demo) {
+            $query->whereKey($viewer->getKey());
+        }
+    }
+
     /** The reset email goes out from the queue. */
     public function sendPasswordResetNotification($token): void
     {

@@ -91,8 +91,8 @@
                                     @endif
                                     <a href="{{ route('payroll.chart', $sheet) }}" class="rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50">{{ __('Employee Salary Chart') }}</a>
                                     <a href="{{ route('payroll.wage-sheet', $sheet) }}" class="rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-50">{{ __('Wage sheet') }}</a>
-                                    {{-- Approved: the director and admin only, to correct an error. --}}
-                                    @if (! $sheet->isApproved() || auth()->user()->isAdmin())
+                                    {{-- Approved: the director only (deleting it undoes the approval), to correct an error. --}}
+                                    @if (! $sheet->isApproved() || auth()->user()->isDirector())
                                         @can('delete-records')
                                             <form method="POST" action="{{ route('payroll.destroy', $sheet) }}" data-confirm="{{ $sheet->isApproved() ? __('This salary is approved. Delete it and its payslips? Its advance recoveries and loan installments are reversed; generate the month again after correcting it.') : __('Delete this salary sheet and its payslips?') }}">
                                                 @csrf

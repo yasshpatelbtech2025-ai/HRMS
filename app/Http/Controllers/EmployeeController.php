@@ -76,7 +76,7 @@ class EmployeeController extends Controller
      */
     public function create(Request $request): View
     {
-        $joining = $request->filled('joining') ? JoiningForm::pending()->where('uuid', (string) $request->query('joining'))->firstOrFail() : null;
+        $joining = $request->filled('joining') ? JoiningForm::visibleTo($request->user())->pending()->where('uuid', (string) $request->query('joining'))->firstOrFail() : null;
 
         // Their details show as the form's old input, under whatever HR entered if the form came back with errors.
         if ($joining) {
@@ -119,7 +119,10 @@ class EmployeeController extends Controller
     {
         $save($employee, $request->safe()->except('joining_form'), $request->uploads());
 
-        return redirect()->route('employees.index')->with('status', __('Employee :name updated.', ['name' => $employee->full_name]));
+        // A new bank account waits for the director (App\Models\BankDetailChange).
+        $held = $employee->heldBankChange ? ' '.__('The new bank account goes to the director for approval; until then the salary goes to the current account.') : '';
+
+        return redirect()->route('employees.index')->with('status', __('Employee :name updated.', ['name' => $employee->full_name]).$held);
     }
 
     public function destroy(Employee $employee): RedirectResponse
