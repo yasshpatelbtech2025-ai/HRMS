@@ -17,6 +17,7 @@ use App\Models\LeaveType;
 use App\Models\Loan;
 use App\Models\MedicalExamination;
 use App\Models\PayrollRule;
+use App\Models\Resume;
 use App\Models\Position;
 use App\Models\SalaryAdjustment;
 use App\Models\SalaryAdvance;
@@ -53,6 +54,7 @@ class RecentlyDeleted
         'register-entry' => [ComplianceRegisterEntry::class, 'Register row'],
         'compliance-task' => [ComplianceTask::class, 'Compliance task'],
         'invoice' => [FinanceInvoice::class, 'Invoice'],
+        'resume' => [Resume::class, 'Resume'],
     ];
 
     public static function type(Model $model): ?string
@@ -93,6 +95,7 @@ class RecentlyDeleted
             $model instanceof MedicalExamination => __('Examination on :date', ['date' => $model->examined_on?->format('d M Y')]),
             $model instanceof ComplianceRegisterEntry => __(':form row for :month', ['form' => strtoupper($model->form), 'month' => $model->month?->format('M Y')]),
             $model instanceof FinanceInvoice => __('Invoice :no (:customer)', ['no' => $model->invoice_no, 'customer' => $model->customer]),
+            $model instanceof Resume => __('Resume of :name', ['name' => $model->name ?: $model->original_name]),
             $model instanceof Holiday => trim($model->name.' · '.$model->start_date?->format('d M Y')),
             default => (string) ($model->full_name ?? $model->establishment_name ?? $model->title ?? $model->original_name ?? $model->loan_no ?? $model->name ?? '#'.$model->getKey()),
         };

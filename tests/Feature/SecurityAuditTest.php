@@ -51,6 +51,7 @@ class SecurityAuditTest extends TestCase
         'Holiday' => 'one holiday master for every company; changing it is admin only',
         'JoiningForm' => 'not a company\'s yet; JoiningForm::visibleTo decides who sees one',
         'Query' => 'QueryController checks the owner (and the director)',
+        'Resume' => "candidates are the firm's own, not a company's: Recruitment is off for users until allowed (access.restricted), the demo login sees only its own (Resume::scopeVisibleTo)",
         'User' => 'User access: the director only',
     ];
 

@@ -52,6 +52,8 @@ return [
         'finance.expenses',
         // Every worker's UAN and PF wages.
         'pf.index',
+        // Candidates' resumes: their phone numbers, addresses and dates of birth.
+        'recruitment.index',
         'configs.recently-deleted', 'configs.activity-log', 'configs.menu',
     ],
 

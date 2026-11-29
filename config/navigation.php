@@ -50,6 +50,11 @@ return [
         'full-final' => 'Full & Final',
     ],
 
+    // Candidates' resumes, before they join (users only if the director allows).
+    'recruitment' => [
+        '' => 'Resume',
+    ],
+
     'compliance' => [
         'to-do' => 'To Do List',
         '' => 'Forms',

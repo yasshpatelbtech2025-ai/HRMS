@@ -61,6 +61,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QueryController;
 use App\Http\Controllers\RecentlyDeletedController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ResumeController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeparationController;
 use App\Http\Controllers\SiteAttendanceController;
@@ -488,6 +489,19 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
         Route::post('{query}/detail', 'detail')->name('queries.detail');
         Route::post('{query}/retry', 'retry')->name('queries.retry');
         Route::post('{query}/decide', 'decide')->name('queries.decide');
+    });
+
+    // Recruitment › Resume: candidates' resumes, read into their details and found again by any of them.
+    Route::controller(ResumeController::class)->prefix('recruitment')->group(function () {
+        Route::get('/', 'index')->name('recruitment.index');
+        Route::post('/', 'store')->name('recruitment.store');
+        Route::post('bulk', 'bulk')->name('recruitment.bulk');
+        Route::get('{resume}', 'show')->whereUuid('resume')->name('recruitment.show');
+        Route::get('{resume}/edit', 'edit')->whereUuid('resume')->name('recruitment.edit');
+        Route::put('{resume}', 'update')->whereUuid('resume')->name('recruitment.update');
+        Route::get('{resume}/file', 'file')->whereUuid('resume')->name('recruitment.file');
+        Route::post('{resume}/read-again', 'reread')->whereUuid('resume')->name('recruitment.reread');
+        Route::delete('{resume}', 'destroy')->whereUuid('resume')->name('recruitment.destroy');
     });
 
     Route::get('pf', [PfController::class, 'index'])->name('pf.index');

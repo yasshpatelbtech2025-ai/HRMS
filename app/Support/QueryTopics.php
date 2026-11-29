@@ -12,7 +12,7 @@ class QueryTopics
     /** Sidebar sections, in the sidebar's order, with the label people know them by. */
     public const SECTIONS = [
         'dashboard' => 'Dashboard', 'company' => 'Company', 'firm' => 'Firm', 'attendance' => 'Attendance', 'employees' => 'Employees',
-        'compliance' => 'Compliance', 'documents' => 'Documents', 'payroll' => 'Payroll', 'pf' => 'PF', 'finance' => 'Finance',
+        'recruitment' => 'Recruitment', 'compliance' => 'Compliance', 'documents' => 'Documents', 'payroll' => 'Payroll', 'pf' => 'PF', 'finance' => 'Finance',
         'reports' => 'Reports', 'configs' => 'Settings',
     ];
 

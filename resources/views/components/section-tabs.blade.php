@@ -22,7 +22,7 @@
     {{-- Section pages: the tabs live in the sidebar sub-menu, so the top shows where you are. --}}
     @php
         $sectionLabel = [
-            'company' => 'Company', 'firm' => 'Firm', 'attendance' => 'Attendance', 'employees' => 'Employees', 'compliance' => 'Compliance',
+            'company' => 'Company', 'firm' => 'Firm', 'attendance' => 'Attendance', 'employees' => 'Employees', 'recruitment' => 'Recruitment', 'compliance' => 'Compliance',
             'documents' => 'Documents', 'payroll' => 'Payroll', 'finance' => 'Finance', 'reports' => 'Reports', 'configs' => 'Settings',
         ][$section] ?? \Illuminate\Support\Str::headline($section);
         $current = $tabs[$activeTab] ?? null;

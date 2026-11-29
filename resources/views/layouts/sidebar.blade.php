@@ -12,7 +12,7 @@
         null => [['dashboard', 'Dashboard', 'home']],
         // Order is fixed (tests/Feature/SidebarTest): Company, Attendance, Employee, ...
         'Organisation' => [['company', 'Company', 'building'], ['firm', 'Firm', 'briefcase']],
-        'People' => [['attendance', 'Attendance', 'calendar'], ['employees', 'Employees', 'users']],
+        'People' => [['attendance', 'Attendance', 'calendar'], ['employees', 'Employees', 'users'], ['recruitment', 'Recruitment', 'user-plus']],
         'Compliance' => [['compliance', 'Compliance', 'shield'], ['documents', 'Documents', 'document']],
         'Money' => [['payroll', 'Payroll', 'wallet'], ['pf', 'PF', 'receipt'], ['finance', 'Finance', 'banknotes']],
         'Insights' => [['reports', 'Reports', 'chart']],
@@ -72,7 +72,8 @@
                             $base = 'flex w-full items-center gap-2.5 rounded-md px-2.5 py-[7px] text-sm transition-colors';
                             $state = $active ? 'relative bg-surface font-medium text-ink shadow-hairline ring-1 ring-line before:absolute before:inset-y-2 before:-start-2.5 before:w-[3px] before:rounded-e-full before:bg-srympex' : 'text-ink-2 hover:bg-sunken hover:text-ink';
                         @endphp
-                        @if ($subs->count() > 1)
+                        {{-- A section with one tab is a plain link, unless the tab has a name of its own (Recruitment › Resume). --}}
+                        @if ($subs->count() > 1 || ($subs->count() === 1 && $subs->first()['label'] !== $label))
                             <li x-data="{ expanded: $persist({{ $active ? 'true' : 'false' }}).as('nav:{{ $section }}') }" @if ($active) x-init="expanded = true" @endif>
                                 {{-- Icon rail: the section icon links straight to its landing page. --}}
                                 <a href="{{ route($route) }}" title="{{ __($label) }}" class="rail-show hidden justify-center {{ $base }} {{ $state }}">

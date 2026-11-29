@@ -4,7 +4,7 @@
     filters when the page size or search changes. Views, columns and density are
     remembered per list in this browser (resources/js/ui/table-tools.js).
 --}}
-@props(['action', 'perPage', 'exports' => [], 'print' => false, 'allowAll' => false, 'copy' => false])
+@props(['action', 'perPage', 'exports' => [], 'print' => false, 'allowAll' => false, 'copy' => false, 'placeholder' => null])
 
 @php
     $toolId = str_replace('.', '-', request()->route()?->getName() ?? 'list');
@@ -22,9 +22,9 @@
             @endif
         @endforeach
 
-        <div class="relative w-full sm:w-72" role="search">
+        <div class="relative w-full {{ $placeholder ? 'sm:w-96' : 'sm:w-72' }}" role="search">
             <x-icon name="search" class="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <input type="search" name="search" value="{{ request('search') }}" placeholder="{{ __('Search this list…') }}" aria-label="{{ __('Search:') }}"
+            <input type="search" name="search" value="{{ request('search') }}" placeholder="{{ $placeholder ?? __('Search this list…') }}" aria-label="{{ __('Search:') }}"
                    class="block h-8 w-full rounded-md border-line-strong bg-surface py-1 pe-3 ps-8 text-13 placeholder:text-ink-3 focus:border-primary focus:ring-2 focus:ring-primary/20">
         </div>
         @if (request('search'))
