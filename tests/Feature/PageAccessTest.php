@@ -60,7 +60,7 @@ class PageAccessTest extends TestCase
     public function test_the_director_sets_no_access_read_only_and_read_write_per_tab(): void
     {
         $this->actingAs($this->director)->get(route('company.user-access.pages', $this->user))->assertOk()
-            ->assertSeeInOrder(['Page access: Jyoti', 'Firm', 'Firm details', 'Payroll', 'Loan'])->assertDontSee('levels[firm.office-attendance]', false);
+            ->assertSeeInOrder(['Page access: Jyoti', 'All pages', 'Firm', 'Whole section', 'Firm details', 'Payroll', 'Whole section', 'Loan'])->assertDontSee('levels[firm.office-attendance]', false);
 
         $levels = collect(PageAccess::tabs())->flatMap(fn ($t) => $t)->map(fn ($l, $tab) => PageAccess::default($tab))->all();
         $levels['payroll.loans'] = 'read';

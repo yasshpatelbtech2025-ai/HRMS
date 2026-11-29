@@ -7,6 +7,11 @@
 
     <x-section-tabs section="company" />
 
+    @php
+        $on = ['none' => 'border-transparent bg-gray-700 text-white', 'read' => 'border-transparent bg-amber-500 text-white', 'write' => 'border-transparent bg-emerald-600 text-white'];
+        $allTabs = collect($tabs)->flatMap(fn ($t) => array_keys($t))->values()->all();
+    @endphp
+
     <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
             <h2 class="text-2xl font-bold text-gray-900">{{ __('Page access: :name', ['name' => $user->name]) }}</h2>
@@ -21,20 +26,36 @@
         <a href="{{ route('company.user-access') }}" class="text-sm font-medium text-brand-700 hover:underline">{{ __('Back to User access') }}</a>
     </div>
 
-    <form method="POST" action="{{ route('company.user-access.pages.update', $user) }}" x-data="{ levels: @js($levels) }" class="space-y-4">
+    <form method="POST" action="{{ route('company.user-access.pages.update', $user) }}" x-data="{ levels: @js($levels),
+                  setAll(tabs, level) { tabs.forEach((t) => this.levels[t] = level) },
+                  allAre(tabs, level) { return tabs.every((t) => this.levels[t] === level) } }" class="space-y-4">
         @csrf
         @method('PUT')
+
+        {{-- Every page at once. --}}
+        <div class="flex flex-wrap items-center gap-2 rounded-lg bg-white px-4 py-3 shadow-sm ring-1 ring-gray-200">
+            <span class="me-1 text-sm font-semibold text-gray-900">{{ __('All pages') }}</span>
+            @foreach (\App\Support\PageAccess::LEVELS as $level => $label)
+                <button type="button" x-on:click="setAll(@js($allTabs), @js($level))" :aria-pressed="allAre(@js($allTabs), @js($level))"
+                        :class="allAre(@js($allTabs), @js($level)) ? @js($on[$level]) : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
+                        class="rounded-md border px-3 py-1.5 text-sm font-semibold shadow-sm">{{ __($label) }}</button>
+            @endforeach
+            <span class="text-xs text-gray-500">{{ __('Then change single pages below, and save.') }}</span>
+        </div>
 
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             @foreach ($tabs as $section => $sectionTabs)
                 <section class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
                     <header class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 px-4 py-2.5">
                         <h3 class="font-semibold text-gray-900">{{ __($sections[$section] ?? \Illuminate\Support\Str::headline($section)) }}</h3>
-                        <div class="flex gap-1 text-xs">
-                            <span class="py-1 text-gray-500">{{ __('Whole section:') }}</span>
+                        {{-- The whole section at once; lit when every page of it has that level. --}}
+                        <div class="flex items-center gap-1" role="group" aria-label="{{ __('Whole section') }}">
+                            <span class="me-1 text-xs font-medium text-gray-500">{{ __('Whole section') }}</span>
                             @foreach (\App\Support\PageAccess::LEVELS as $level => $label)
-                                <button type="button" class="rounded px-2 py-1 font-medium text-brand-700 hover:bg-brand-50"
-                                        x-on:click="@js(array_keys($sectionTabs)).forEach((t) => levels[t] = @js($level))">{{ __($label) }}</button>
+                                <button type="button" x-on:click="setAll(@js(array_keys($sectionTabs)), @js($level))"
+                                        :aria-pressed="allAre(@js(array_keys($sectionTabs)), @js($level))"
+                                        :class="allAre(@js(array_keys($sectionTabs)), @js($level)) ? @js($on[$level]) : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'"
+                                        class="rounded-md border px-2.5 py-1 text-xs font-semibold shadow-sm">{{ __($label) }}</button>
                             @endforeach
                         </div>
                     </header>
