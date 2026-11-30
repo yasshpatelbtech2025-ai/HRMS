@@ -72,6 +72,13 @@ class FinanceInvoiceTest extends TestCase
             ->assertSee('padding: 36mm 14mm 12mm', false); // plain paper keeps the letterhead's blank top
         $this->get(route('finance.print', [$invoice, 'paper' => 'plain']))->assertOk()->assertSee('<body class="">', false);
 
+        // The firm's stamp and signature print under the signatory, on the letterhead (hidden without it).
+        \Illuminate\Support\Facades\Storage::fake(config('filesystems.employee_files'));
+        \Illuminate\Support\Facades\Storage::disk(config('filesystems.employee_files'))->put('firm/stamp.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='));
+        \App\Models\Firm::current()->forceFill(['stamp_signature_path' => 'firm/stamp.png'])->save();
+        $this->get(route('finance.print', $invoice))->assertOk()->assertSee('<img class="inv-stamp" src="data:image/png;base64,', false)
+            ->assertSee('body.lh .inv-stamp { display: block; }', false);
+
         $file = $this->get(route('finance.download', $invoice))->assertOk()->baseResponse->getFile()->getPathname();
         $reader = new Reader;
         $reader->open($file);

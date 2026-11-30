@@ -82,6 +82,8 @@ class FinanceInvoiceController extends Controller
         return view('finance.print', [
             'invoice' => $invoice, 'v' => MasterInvoice::normalize($invoice->values), 't' => MasterInvoice::totals($invoice->values),
             'letterhead' => $request->query('paper') !== 'plain',
+            // The firm's stamp and signature (as on the letters; not for the demo login), shown on the letterhead.
+            'stamp' => \App\Support\Letters::images(\App\Models\Firm::current())['stamp'],
         ]);
     }
 

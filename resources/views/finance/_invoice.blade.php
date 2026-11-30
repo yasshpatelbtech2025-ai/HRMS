@@ -65,7 +65,8 @@
     @endif
 
     <table class="inv-sign" data-keep>
-        <tr><td><b>{{ $issuer['signatory'] }}</b><div style="height:11mm"></div><b>Authorised Signatory</b></td><td class="seal"><div style="height:11mm"></div><b>Company Seal</b></td></tr>
+        {{-- On the letterhead the firm's stamp and signature print here ($stamp, from Company › Firm); else the space to sign by hand. --}}
+        <tr><td><b>{{ $issuer['signatory'] }}</b>@if (! empty($stamp))<img class="inv-stamp" src="{{ $stamp }}" alt="">@endif<div class="inv-sign-space" style="height:11mm"></div><b>Authorised Signatory</b></td><td class="seal"><div style="height:11mm"></div><b>Company Seal</b></td></tr>
     </table>
     <p style="margin-top:8px"><b>Terms &amp; Conditions :</b></p>
     @foreach (config('invoice.terms') as $term)

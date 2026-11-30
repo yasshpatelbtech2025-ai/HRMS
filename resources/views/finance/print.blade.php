@@ -14,6 +14,10 @@
         .bar button, .bar label { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 6px; border: 1px solid #c7c7c7; background: #fff; cursor: pointer; display: flex; align-items: center; gap: 6px; }
         .bar button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
         .page { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: #fff; padding: 36mm 14mm 12mm; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+        /* The stamp and signature: on the letterhead only, in place of the space to sign. */
+        .inv-stamp { display: none; max-height: 26mm; max-width: 60mm; margin: 1mm 0; }
+        body.lh .inv-stamp { display: block; }
+        body.lh .inv-stamp + .inv-sign-space { display: none; }
         body.lh .page { background: url('{{ asset('images/srympex-letterhead.png') }}') top center / 210mm 297mm repeat-y; padding-top: 36mm; padding-bottom: 41mm; }
         @page { size: A4 portrait; margin: 0; }
         @media print {
