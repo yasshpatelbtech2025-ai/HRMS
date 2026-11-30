@@ -39,6 +39,11 @@ class ExpenseSheet
 
     public const GROUPS = ['Contract', 'Toesl', 'WWSS'];
 
+    /** Cost columns added on the sheet (Add a column): their keys, and how many a sheet may have. */
+    public const COLUMN_KEY = '/^x[a-z0-9]{1,15}$/';
+
+    public const MAX_COLUMNS = 15;
+
     /** The office expenses on a new sheet (the firm's list); a later month starts from the month before's. */
     public const OFFICE = ['Office Salary', 'Courier', 'Electricity bill office', 'Office Mobile Bill', 'Office Rent', 'Water bill', 'Fuel exp', 'OD Interest', 'Srympex Guest House'];
 
@@ -68,15 +73,23 @@ class ExpenseSheet
         $typed = $saved?->values ?? [];
         $fetched = self::fetched($month);
 
+        // Cost columns added on the sheet: as saved, else the month before's (headings only), else none.
+        $columns = $typed['columns'] ?? null;
+        if ($columns === null) {
+            $columns = FinanceExpenseSheet::whereDate('month', '<', $month)->orderByDesc('month')->first()?->values['columns'] ?? [];
+        }
+        $columns = self::columns($columns);
+        $extra = array_column($columns, 'key');
+
         $rows = [];
         foreach ($fetched as $key => $f) {
             $t = $typed['rows'][$key] ?? [];
-            $rows[] = self::row($key, $t['name'] ?? $f['name'], $t['group'] ?? $f['group'], $f['values'], $t);
+            $rows[] = self::row($key, $t['name'] ?? $f['name'], $t['group'] ?? $f['group'], $f['values'], $t, $extra);
         }
         // Clients typed in (not in the HRMS, or no longer with figures this month).
         foreach ($typed['rows'] ?? [] as $key => $t) {
             if (! isset($fetched[$key]) && filled($t['name'] ?? null)) {
-                $rows[] = self::row((string) $key, $t['name'], $t['group'] ?? 'Contract', [], $t);
+                $rows[] = self::row((string) $key, $t['name'], $t['group'] ?? 'Contract', [], $t, $extra);
             }
         }
         $order = array_flip(self::GROUPS);
@@ -93,32 +106,32 @@ class ExpenseSheet
         $office = array_values(array_map(fn ($o) => ['label' => (string) ($o['label'] ?? ''), 'amount' => (string) ($o['amount'] ?? '')], $office));
 
         $totals = [];
-        foreach ([...self::FIELDS, 'net_sales', 'total', 'profit'] as $field) {
+        foreach ([...self::FIELDS, ...$extra, 'net_sales', 'total', 'profit'] as $field) {
             $totals[$field] = round(collect($rows)->sum(fn ($r) => $r['amounts'][$field]), 2);
         }
         $officeTotal = round(collect($office)->sum(fn ($o) => self::number($o['amount'])), 2);
 
-        return ['month' => $month, 'rows' => $rows, 'office' => $office, 'totals' => $totals, 'office_total' => $officeTotal,
+        return ['month' => $month, 'rows' => $rows, 'columns' => $columns, 'office' => $office, 'totals' => $totals, 'office_total' => $officeTotal,
             'net' => round($totals['profit'] - $officeTotal, 2), 'saved' => $saved, 'office_from' => $officeFrom];
     }
 
     /** One client's row: the HRMS figure, or what was typed instead; net sales, total expense and gross profit. */
-    private static function row(string $key, string $name, string $group, array $fetched, array $typed): array
+    private static function row(string $key, string $name, string $group, array $fetched, array $typed, array $extra = []): array
     {
         $amounts = [];
-        foreach (self::FIELDS as $field) {
+        foreach ([...self::FIELDS, ...$extra] as $field) {
             $value = $typed[$field] ?? '';
             $amounts[$field] = $value !== '' && self::number($value) !== null ? self::number($value) : (float) ($fetched[$field] ?? 0);
         }
         $amounts['net_sales'] = round($amounts['sales'] - $amounts['credit'], 2);
-        $amounts['total'] = round(collect(array_keys(self::COSTS))->sum(fn ($k) => $amounts[$k]), 2);
+        $amounts['total'] = round(collect([...array_keys(self::COSTS), ...$extra])->sum(fn ($k) => $amounts[$k]), 2);
         $amounts['profit'] = round($amounts['net_sales'] - $amounts['total'], 2);
 
         return [
             'key' => $key, 'name' => $name, 'group' => in_array($group, self::GROUPS, true) ? $group : 'Contract',
             'position' => (int) ($typed['position'] ?? 0),
             'fetched' => array_map(fn ($v) => round((float) $v, 2), array_intersect_key($fetched, array_flip(self::FETCHED))),
-            'typed' => array_map('strval', array_intersect_key($typed, array_flip(self::FIELDS))),
+            'typed' => array_map('strval', array_intersect_key($typed, array_flip([...self::FIELDS, ...$extra]))),
             'amounts' => $amounts,
         ];
     }
@@ -195,6 +208,19 @@ class ExpenseSheet
         }
 
         return $out;
+    }
+
+    /**
+     * The cost columns added on a sheet, checked: a key ("x" and a few letters) and a heading each, at most MAX_COLUMNS.
+     *
+     * @return list<array{key: string, label: string}>
+     */
+    public static function columns(mixed $columns): array
+    {
+        return collect(is_array($columns) ? $columns : [])
+            ->filter(fn ($c) => is_array($c) && preg_match(self::COLUMN_KEY, (string) ($c['key'] ?? '')) && trim((string) ($c['label'] ?? '')) !== '')
+            ->map(fn ($c) => ['key' => (string) $c['key'], 'label' => mb_substr(trim((string) $c['label']), 0, 60)])
+            ->unique('key')->take(self::MAX_COLUMNS)->values()->all();
     }
 
     /** A typed amount as a number ("1,20,000" too), null when it is not one. */

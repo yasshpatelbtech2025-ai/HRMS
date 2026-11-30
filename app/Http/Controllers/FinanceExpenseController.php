@@ -33,18 +33,24 @@ class FinanceExpenseController extends Controller
             'rows.*.name' => ['nullable', 'string', 'max:255'],
             'rows.*.group' => ['nullable', 'in:'.implode(',', ExpenseSheet::GROUPS)],
             'rows.*.*' => ['nullable', 'string', 'max:100'],
+            'columns' => ['array', 'max:'.ExpenseSheet::MAX_COLUMNS],
+            'columns.*.key' => ['required', 'string', 'regex:'.ExpenseSheet::COLUMN_KEY],
+            'columns.*.label' => ['nullable', 'string', 'max:60'],
             'office' => ['array', 'max:50'],
             'office.*.label' => ['nullable', 'string', 'max:100'],
             'office.*.amount' => ['nullable', 'string', 'max:100'],
         ]);
 
         $fetched = ExpenseSheet::fetched($month);
+        // Added cost columns: a heading left empty drops the column (and what was typed in it).
+        $columns = ExpenseSheet::columns($data['columns'] ?? []);
+        $fields = [...ExpenseSheet::FIELDS, ...array_column($columns, 'key')];
         $rows = [];
         $errors = [];
         foreach ($data['rows'] ?? [] as $key => $row) {
             $key = (string) $key;
             $keep = [];
-            foreach (ExpenseSheet::FIELDS as $field) {
+            foreach ($fields as $field) {
                 $value = trim((string) ($row[$field] ?? ''));
                 if ($value === '') {
                     continue;
@@ -86,7 +92,7 @@ class FinanceExpenseController extends Controller
         $office = collect($data['office'] ?? [])->map(fn ($o) => ['label' => trim((string) ($o['label'] ?? '')), 'amount' => trim((string) ($o['amount'] ?? ''))])
             ->filter(fn ($o) => $o['label'] !== '' || $o['amount'] !== '')->values()->all();
 
-        FinanceExpenseSheet::updateOrCreate(['month' => $month->toDateString()], ['values' => ['rows' => $rows, 'office' => $office], 'updated_by' => $request->user()->id]);
+        FinanceExpenseSheet::updateOrCreate(['month' => $month->toDateString()], ['values' => ['rows' => $rows, 'columns' => $columns, 'office' => $office], 'updated_by' => $request->user()->id]);
 
         return redirect()->route('finance.expenses', ['month' => $month->format('Y-m')])->with('status', __('Expense sheet for :month saved.', ['month' => $month->format('F Y')]));
     }

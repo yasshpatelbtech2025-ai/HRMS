@@ -43,41 +43,50 @@ class ExpenseSheetExcel
             $zip = new ZipArchive;
             $zip->open($path);
             $month = $sheet['month'];
+            // The sheet's columns, with any added cost columns after Room rent (the last ones moved along).
+            $added = $sheet['columns'] ?? [];
+            $columns = self::layout($added);
+            $spans = '1:'.count($columns);
+            $letter = array_flip(array_map(fn ($c) => (string) $c[0], $columns));
+            [$T, $U] = [$letter['total'], $letter['profit']];
             $rows = '';
             $n = 3;
             foreach ($sheet['rows'] as $i => $row) {
-                $rows .= self::clientRow($row, $i + 1, ++$n);
+                $rows .= self::clientRow($row, $i + 1, ++$n, $columns, $spans);
             }
             $first = 4;
             $last = max($first, $n);
             // The totals row.
             $total = ++$n;
             $cells = '<c r="A'.$total.'" s="20"/><c r="B'.$total.'" s="20"/><c r="C'.$total.'" s="20"/>';
-            foreach (array_slice(array_keys(self::COLUMNS), 3) as $col) {
-                $field = self::COLUMNS[$col][0];
+            foreach (array_slice(array_keys($columns), 3) as $col) {
+                $field = $columns[$col][0];
                 $cells .= $field ? "<c r=\"{$col}{$total}\" s=\"21\"><f>SUM({$col}{$first}:{$col}{$last})</f><v>".round($sheet['totals'][$field] ?? 0, 2).'</v></c>' : "<c r=\"{$col}{$total}\" s=\"21\"/>";
             }
-            $rows .= "<row r=\"{$total}\" spans=\"1:21\" s=\"22\" customFormat=\"1\">{$cells}</row>";
+            $rows .= "<row r=\"{$total}\" spans=\"{$spans}\" s=\"22\" customFormat=\"1\">{$cells}</row>";
 
             // Office expenses, under the gross profit column, with their total and the month's net.
             $n += 3;
             $title = $n;
-            $rows .= "<row r=\"{$title}\" spans=\"1:21\"><c r=\"T{$title}\" s=\"24\" t=\"inlineStr\"><is><t>".self::xml('Office Exp -'.$month->format('M y')).'</t></is></c><c r="U'.$title.'" s="25"/></row>';
+            $rows .= "<row r=\"{$title}\" spans=\"{$spans}\"><c r=\"{$T}{$title}\" s=\"24\" t=\"inlineStr\"><is><t>".self::xml('Office Exp -'.$month->format('M y')).'</t></is></c><c r="'.$U.$title.'" s="25"/></row>';
             $from = $n + 1;
             foreach ($sheet['office'] as $o) {
                 $n++;
-                $rows .= "<row r=\"{$n}\" spans=\"1:21\"><c r=\"T{$n}\" s=\"26\" t=\"inlineStr\"><is><t>".self::xml($o['label']).'</t></is></c>'.self::amount('U'.$n, 14, $o['amount']).'</row>';
+                $rows .= "<row r=\"{$n}\" spans=\"{$spans}\"><c r=\"{$T}{$n}\" s=\"26\" t=\"inlineStr\"><is><t>".self::xml($o['label']).'</t></is></c>'.self::amount($U.$n, 14, $o['amount']).'</row>';
             }
             $to = max($from, $n);
             $n += 2;
             $officeTotal = $n;
-            $rows .= "<row r=\"{$n}\" spans=\"1:21\"><c r=\"T{$n}\" s=\"33\" t=\"inlineStr\"><is><t>Total Exp</t></is></c><c r=\"U{$n}\" s=\"34\"><f>SUM(U{$from}:U{$to})</f><v>".round($sheet['office_total'], 2).'</v></c></row>';
+            $rows .= "<row r=\"{$n}\" spans=\"{$spans}\"><c r=\"{$T}{$n}\" s=\"33\" t=\"inlineStr\"><is><t>Total Exp</t></is></c><c r=\"{$U}{$n}\" s=\"34\"><f>SUM({$U}{$from}:{$U}{$to})</f><v>".round($sheet['office_total'], 2).'</v></c></row>';
             $n += 2;
-            $rows .= "<row r=\"{$n}\" spans=\"1:21\"><c r=\"U{$n}\" s=\"35\"><f>U{$total}-U{$officeTotal}</f><v>".round($sheet['net'], 2).'</v></c></row>';
+            $rows .= "<row r=\"{$n}\" spans=\"{$spans}\"><c r=\"{$U}{$n}\" s=\"35\"><f>{$U}{$total}-{$U}{$officeTotal}</f><v>".round($sheet['net'], 2).'</v></c></row>';
 
             $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
-            $xml = str_replace(['<!--ROWS-->', '<!--MERGE-->'], [$rows, "<mergeCell ref=\"T{$title}:U{$title}\"/>"], $xml);
-            $xml = preg_replace('~<dimension ref="[^"]*"/>~', '<dimension ref="A1:U'.$n.'"/>', $xml);
+            if ($added) {
+                $xml = self::widen($xml, $added);
+            }
+            $xml = str_replace(['<!--ROWS-->', '<!--MERGE-->'], [$rows, "<mergeCell ref=\"{$T}{$title}:{$U}{$title}\"/>"], $xml);
+            $xml = preg_replace('~<dimension ref="[^"]*"/>~', '<dimension ref="A1:'.$U.$n.'"/>', $xml);
             $zip->addFromString('xl/worksheets/sheet1.xml', $xml);
             $zip->addFromString('xl/sharedStrings.xml', str_replace('EXP Sheet - Oct 2026', self::xml('EXP Sheet - '.$month->format('M Y')), $zip->getFromName('xl/sharedStrings.xml')));
             $zip->addFromString('xl/workbook.xml', preg_replace('~<sheet name="[^"]*"~', '<sheet name="'.$month->format('M y').'"', $zip->getFromName('xl/workbook.xml')));
@@ -90,11 +99,14 @@ class ExpenseSheetExcel
     }
 
     /** One client: its group, number, name, the amounts (typed ones as typed) and the sheet's formulas. */
-    private static function clientRow(array $row, int $no, int $n): string
+    private static function clientRow(array $row, int $no, int $n, array $columns, string $spans): string
     {
         $wwss = $row['group'] === 'WWSS';
         $xml = '';
-        foreach (self::COLUMNS as $col => [$field, $style, $wwssStyle]) {
+        $letter = array_flip(array_map(fn ($c) => (string) $c[0], $columns));
+        // Total EXP: every cost column, Salary (H) up to the gap before it.
+        $costs = collect($columns)->filter(fn ($c, $col) => $c[0] !== null && self::index($col) >= self::index('H') && self::index($col) < self::index($letter['total']))->keys();
+        foreach ($columns as $col => [$field, $style, $wwssStyle]) {
             $s = $wwss ? $wwssStyle : $style;
             $ref = $col.$n;
             $xml .= match ($field) {
@@ -102,13 +114,78 @@ class ExpenseSheetExcel
                 'group', 'name' => "<c r=\"{$ref}\" s=\"{$s}\" t=\"inlineStr\"><is><t>".self::xml($row[$field]).'</t></is></c>',
                 'no' => "<c r=\"{$ref}\" s=\"{$s}\"><v>{$no}</v></c>",
                 'net_sales' => "<c r=\"{$ref}\" s=\"{$s}\"><f>D{$n}-E{$n}</f><v>".$row['amounts']['net_sales'].'</v></c>',
-                'total' => "<c r=\"{$ref}\" s=\"{$s}\"><f>H{$n}+I{$n}+J{$n}+K{$n}+L{$n}+M{$n}+N{$n}+O{$n}+P{$n}+Q{$n}+R{$n}</f><v>".$row['amounts']['total'].'</v></c>',
-                'profit' => "<c r=\"{$ref}\" s=\"{$s}\"><f>F{$n}-T{$n}</f><v>".$row['amounts']['profit'].'</v></c>',
+                'total' => "<c r=\"{$ref}\" s=\"{$s}\"><f>".$costs->map(fn ($c) => $c.$n)->implode('+').'</f><v>'.$row['amounts']['total'].'</v></c>',
+                'profit' => "<c r=\"{$ref}\" s=\"{$s}\"><f>F{$n}-{$letter['total']}{$n}</f><v>".$row['amounts']['profit'].'</v></c>',
                 default => self::amount($ref, $s, ($row['typed'][$field] ?? '') !== '' ? $row['typed'][$field] : $row['amounts'][$field]),
             };
         }
 
-        return "<row r=\"{$n}\" spans=\"1:21\">{$xml}</row>";
+        return "<row r=\"{$n}\" spans=\"{$spans}\">{$xml}</row>";
+    }
+
+    /**
+     * The columns, by letter: the sheet's own, with the added cost columns after Room rent (R), then the gap,
+     * Total EXP and Gross Profit after them.
+     *
+     * @param  list<array{key: string, label: string}>  $added
+     * @return array<string, array{?string, int, int}>
+     */
+    private static function layout(array $added): array
+    {
+        $own = array_values(self::COLUMNS);
+        $cut = self::index('S') - 1;
+        $all = [...array_slice($own, 0, $cut), ...array_map(fn ($c) => [$c['key'], 11, 11], $added), ...array_slice($own, $cut)];
+        $out = [];
+        foreach ($all as $i => $column) {
+            $out[self::letter($i + 1)] = $column;
+        }
+
+        return $out;
+    }
+
+    /** The template's title, headings and column widths with the added columns put in after Room rent. */
+    private static function widen(string $xml, array $added): string
+    {
+        $k = count($added);
+        $from = self::index('S');
+        $shift = fn (string $col) => self::index($col) >= $from ? self::letter(self::index($col) + $k) : $col;
+        // Cells, and the title's merge, from column S on move along.
+        $xml = preg_replace_callback('~ (r|ref)="([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?"~',
+            fn ($m) => ' '.$m[1].'="'.$shift($m[2]).$m[3].(($m[4] ?? '') !== '' ? ':'.$shift($m[4]).$m[5] : '').'"', $xml);
+        $xml = preg_replace_callback('~<col min="(\d+)" max="(\d+)"~', fn ($m) => (int) $m[1] >= $from ? '<col min="'.($m[1] + $k).'" max="'.($m[2] + $k).'"' : $m[0], $xml);
+        $xml = preg_replace_callback('~spans="1:(\d+)"~', fn ($m) => 'spans="1:'.($m[1] + $k).'"', $xml);
+        $widths = $heads = $title = '';
+        foreach ($added as $i => $c) {
+            $col = self::letter($from + $i);
+            $widths .= '<col min="'.($from + $i).'" max="'.($from + $i).'" width="14" customWidth="1"/>';
+            $heads .= "<c r=\"{$col}3\" s=\"9\" t=\"inlineStr\"><is><t>".self::xml($c['label']).'</t></is></c>';
+            $title .= "<c r=\"{$col}2\" s=\"5\"/>";
+        }
+        $xml = preg_replace('~<col min="'.($from + $k).'"~', $widths.'$0', $xml, 1);
+        $xml = str_replace('<c r="R3" s="9" t="s"><v>16</v></c>', '<c r="R3" s="9" t="s"><v>16</v></c>'.$heads, $xml);
+
+        return str_replace('<c r="R2" s="5"/>', '<c r="R2" s="5"/>'.$title, $xml);
+    }
+
+    /** A column's number from its letters (A = 1), and back. */
+    private static function index(string $col): int
+    {
+        $n = 0;
+        foreach (str_split($col) as $ch) {
+            $n = $n * 26 + ord($ch) - 64;
+        }
+
+        return $n;
+    }
+
+    private static function letter(int $n): string
+    {
+        $s = '';
+        for (; $n > 0; $n = intdiv($n - 1, 26)) {
+            $s = chr(65 + ($n - 1) % 26).$s;
+        }
+
+        return $s;
     }
 
     /** An amount: a number, or a sum as typed ("166581+23674+11200") as that formula; blank when none. */

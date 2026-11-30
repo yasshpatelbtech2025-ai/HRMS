@@ -122,6 +122,55 @@ class FinanceExpenseSheetTest extends TestCase
         $this->assertMatchesRegularExpression('~<f>U8-U\d+</f>~', $xml);
     }
 
+    public function test_columns_added_on_the_sheet_are_costs_carried_to_the_next_month_and_into_the_excel(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $daramic = Company::factory()->create(['establishment_name' => 'Daramic', 'contract' => 'Direct']);
+        $this->invoice('26/27-1', '2026-11-02', [['description' => 'Manpower - Oct 26', 'amount' => '1000']], ['company_id' => $daramic->id]);
+        $this->salary($daramic, 600, [], []);
+        $key = 'c'.$daramic->id;
+
+        $this->get(route('finance.expenses', ['month' => '2026-10']))->assertOk()->assertSee('Add a column');
+
+        // Two columns added: Transport (typed 150) and Insurance (50); a third left without a heading is dropped.
+        $this->post(route('finance.expenses.save'), ['month' => '2026-10',
+            'columns' => [['key' => 'xtr', 'label' => 'Transport'], ['key' => 'xin', 'label' => 'Insurance'], ['key' => 'xno', 'label' => '']],
+            'rows' => [$key => ['xtr' => '100+50', 'xin' => '50', 'xno' => '999'], 'nx1' => ['name' => 'Other client', 'xtr' => '10']],
+        ])->assertSessionHasNoErrors();
+
+        $sheet = ExpenseSheet::build(CarbonImmutable::parse('2026-10-01'));
+        $this->assertSame([['key' => 'xtr', 'label' => 'Transport'], ['key' => 'xin', 'label' => 'Insurance']], $sheet['columns']);
+        $rows = collect($sheet['rows'])->keyBy('name');
+        $this->assertSame(['xtr' => '100+50', 'xin' => '50'], $rows['Daramic']['typed']);
+        $this->assertEquals(600 + 150 + 50, $rows['Daramic']['amounts']['total']);
+        $this->assertEquals(1000 - 800, $rows['Daramic']['amounts']['profit']);
+        $this->assertEquals(160, $sheet['totals']['xtr']);
+        $this->get(route('finance.expenses', ['month' => '2026-10']))->assertOk()->assertSee('Transport')->assertSee('Insurance');
+
+        // An amount that isn't one is refused in an added column too.
+        $this->post(route('finance.expenses.save'), ['month' => '2026-10', 'columns' => [['key' => 'xtr', 'label' => 'Transport']], 'rows' => [$key => ['xtr' => 'abc']]])->assertSessionHasErrors();
+        $this->post(route('finance.expenses.save'), ['month' => '2026-10', 'columns' => [['key' => 'bad key', 'label' => 'X']]])->assertSessionHasErrors();
+
+        // The next month starts with the same columns, empty.
+        $next = ExpenseSheet::build(CarbonImmutable::parse('2026-11-01'));
+        $this->assertSame(['Transport', 'Insurance'], array_column($next['columns'], 'label'));
+
+        // Excel: the columns after Room rent (S, T), the gap, Total EXP and Gross Profit moved along to U–W, Total EXP including them.
+        $path = tempnam(sys_get_temp_dir(), 'exp').'.xlsx';
+        file_put_contents($path, $this->get(route('finance.expenses.download', ['month' => '2026-10']))->assertOk()->streamedContent());
+        $zip = new \ZipArchive;
+        $zip->open($path);
+        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $this->assertStringContainsString('<c r="S3" s="9" t="inlineStr"><is><t>Transport</t></is></c><c r="T3" s="9" t="inlineStr"><is><t>Insurance</t></is></c><c r="U3" s="9"/>', $xml);
+        $this->assertStringContainsString('<c r="V3" s="9" t="s"><v>17</v></c><c r="W3" s="9" t="s"><v>18</v></c>', $xml);
+        $this->assertStringContainsString('<mergeCell ref="C2:W2"/>', $xml);
+        $this->assertStringContainsString('<f>100+50</f><v>150</v>', $xml);
+        $this->assertStringContainsString('<f>H4+I4+J4+K4+L4+M4+N4+O4+P4+Q4+R4+S4+T4</f><v>800</v>', $xml);
+        $this->assertStringContainsString('<f>F4-V4</f><v>200</v>', $xml);
+        $this->assertMatchesRegularExpression('~<f>W6-W\d+</f>~', $xml);
+        $this->assertStringContainsString('<dimension ref="A1:W', $xml);
+    }
+
     public function test_users_need_access(): void
     {
         $this->actingAs(User::factory()->user()->create());

@@ -16,6 +16,7 @@
         $state = [
             'rows' => array_map(fn ($r) => ['key' => $r['key'], 'name' => $r['name'], 'group' => $r['group'], 'fetched' => (object) $r['fetched'],
                 'typed' => (object) $r['typed'], 'added' => $r['fetched'] === [] && ! str_starts_with($r['key'], 'c')], $rows),
+            'columns' => $columns,
             'office' => $office,
             'fetchedFields' => $ax::FETCHED,
         ];
@@ -58,6 +59,20 @@
                             <th class="px-2 py-2 text-right">{{ __('Credit Notes') }}</th>
                             <th class="px-2 py-2 text-right">{{ __('Net Sales') }}</th>
                             @foreach ($ax::COSTS as [$label])<th class="whitespace-nowrap px-2 py-2 text-right">{{ __($label) }}</th>@endforeach
+                            {{-- Cost columns added on the sheet: the heading can be changed; cleared, or ✕, the column goes on Save. --}}
+                            <template x-for="(col, c) in columns" :key="col.key">
+                                <th class="whitespace-nowrap px-1 py-1 text-right">
+                                    <input type="hidden" :name="`columns[${c}][key]`" :value="col.key">
+                                    @if ($canWrite)
+                                        <div class="flex items-center justify-end gap-0.5">
+                                            <input :name="`columns[${c}][label]`" x-model="col.label" placeholder="{{ __('Column name') }}" class="block w-24 rounded border-gray-300 px-1.5 py-1 text-right text-xs font-semibold">
+                                            <button type="button" @click="columns.splice(c, 1)" title="{{ __('Remove this column') }}" class="rounded p-0.5 font-normal text-red-600 hover:bg-red-50">✕</button>
+                                        </div>
+                                    @else
+                                        <input type="hidden" :name="`columns[${c}][label]`" :value="col.label"><span x-text="col.label"></span>
+                                    @endif
+                                </th>
+                            </template>
                             <th class="px-2 py-2 text-right">{{ __('Total EXP') }}</th>
                             <th class="px-2 py-2 text-right">{{ __('Gross Profit') }}</th>
                             <th></th>
@@ -86,6 +101,9 @@
                                         <td class="whitespace-nowrap px-2 py-1 text-right tabular-nums text-gray-700" x-text="fmt(netSales(row))"></td>
                                     @endif
                                 @endforeach
+                                <template x-for="col in columns" :key="col.key">
+                                    <td class="px-1 py-1"><input :name="`rows[${row.key}][${col.key}]`" x-model="row.typed[col.key]" inputmode="decimal" @disabled(! $canWrite) class="{{ $cell }}"></td>
+                                </template>
                                 <td class="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums" x-text="fmt(total(row))"></td>
                                 <td class="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums" :class="profit(row) < 0 ? 'text-red-700' : 'text-gray-900'" x-text="fmt(profit(row))"></td>
                                 <td class="px-1 py-1">
@@ -101,6 +119,7 @@
                                 <td class="whitespace-nowrap px-2 py-2 text-right tabular-nums" x-text="fmt(sum('{{ $f }}'))"></td>
                                 @if ($f === 'credit')<td class="whitespace-nowrap px-2 py-2 text-right tabular-nums" x-text="fmt(rows.reduce((s, r) => s + netSales(r), 0))"></td>@endif
                             @endforeach
+                            <template x-for="col in columns" :key="col.key"><td class="whitespace-nowrap px-2 py-2 text-right tabular-nums" x-text="fmt(sum(col.key))"></td></template>
                             <td class="whitespace-nowrap px-2 py-2 text-right tabular-nums" x-text="fmt(rows.reduce((s, r) => s + total(r), 0))"></td>
                             <td class="whitespace-nowrap px-2 py-2 text-right tabular-nums" x-text="fmt(grossProfit())"></td>
                             <td></td>
@@ -112,6 +131,8 @@
                 <div class="border-t border-gray-200 px-4 py-3">
                     <button type="button" @click="addRow()" class="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"><x-icon name="plus" class="size-4" />{{ __('Add a client row') }}</button>
                     <span class="ml-2 text-xs text-gray-500">{{ __('For a client not in the HRMS (e.g. TOESL PT).') }}</span>
+                    <button type="button" @click="addColumn()" x-show="columns.length < {{ $ax::MAX_COLUMNS }}" class="ml-4 inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"><x-icon name="plus" class="size-4" />{{ __('Add a column') }}</button>
+                    <span class="ml-2 text-xs text-gray-500">{{ __('A cost column, counted in Total EXP. Next month starts with the same columns.') }}</span>
                 </div>
             @endif
         </section>
@@ -155,8 +176,9 @@
     <script>
         function expenseSheet(state) {
             const costs = @js(array_keys($ax::COSTS));
+            state.rows.forEach((r) => { if (Array.isArray(r.typed)) r.typed = {}; });
             return {
-                rows: state.rows, office: state.office, fetchedFields: state.fetchedFields,
+                rows: state.rows, columns: state.columns, office: state.office, fetchedFields: state.fetchedFields,
                 // A typed amount ("1,20,000" or "166581+23674+11200"), null when it isn't one.
                 num(v) {
                     const t = String(v ?? '').replace(/[,₹\s]/g, '').replace(/^=/, '');
@@ -167,12 +189,16 @@
                 changed(row, f) { return ! row.added && this.fetchedFields.includes(f) && this.num(row.typed[f]) !== null && Math.abs(this.num(row.typed[f]) - Number(row.fetched[f] || 0)) > 0.004; },
                 hint(row, f) { return this.fetchedFields.includes(f) ? 'HRMS: ' + this.fmt(row.fetched[f] || 0) : ''; },
                 netSales(row) { return this.amount(row, 'sales') - this.amount(row, 'credit'); },
-                total(row) { return costs.reduce((s, f) => s + this.amount(row, f), 0); },
+                total(row) { return [...costs, ...this.columns.map((c) => c.key)].reduce((s, f) => s + this.amount(row, f), 0); },
                 profit(row) { return this.netSales(row) - this.total(row); },
                 sum(f) { return this.rows.reduce((s, r) => s + this.amount(r, f), 0); },
                 grossProfit() { return this.rows.reduce((s, r) => s + this.profit(r), 0); },
                 officeTotal() { return this.office.reduce((s, o) => s + (this.num(o.amount) || 0), 0); },
                 fmt(n) { return n === '' || n === null ? '' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 }); },
+                addColumn() {
+                    this.columns.push({ key: 'x' + Date.now().toString(36), label: '' });
+                    this.$nextTick(() => { const inputs = this.$root.querySelectorAll('thead input[placeholder]'); inputs[inputs.length - 1]?.focus(); });
+                },
                 addRow() { this.rows.push({ key: 'n' + Date.now().toString(36), name: '', group: 'Contract', fetched: {}, typed: {}, added: true }); },
             };
         }
