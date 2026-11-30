@@ -27,9 +27,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Sl No, name, Emp ID, payable days, LOP, OT hours, PH present days, then the earnings
  * (Basic, HRA, Conveyance, Gross = H+I+J, Bonus, Leave, Overtime wages, PH present wages,
  * Total earnings), the deductions (PF, ESIC, PT, total), net salary and the employer's
- * contributions. Lines outside these columns (allowance, round off, adjustments, LWF,
- * advances, loans, TDS...) go in "Other earnings" / "Other deductions", shown only when a
- * month has them, so the totals always match the payslips.
+ * contributions. A salary adjustment deducted (Payroll › Salary adjustments) gets a column headed with its own
+ * name; other lines outside these columns (allowance, round off, LWF, advances, loans, TDS...) go in
+ * "Other earnings" / "Other deductions", shown only when a month has them, so the totals always match the payslips.
  */
 class SalaryStatement
 {
@@ -43,10 +43,12 @@ class SalaryStatement
     /**
      * The columns in order: key => [heading, group, kind]; kind is days, money, or a formula over other keys.
      *
+     * @param  array<string, string>  $adjustments  the month's salary adjustments deducted: column key => their name
      * @return array<string, array{0: string, 1: string, 2: string|list<string>}>
      */
-    public static function columns(bool $otherEarnings = false, bool $otherDeductions = false, bool $daramic = false): array
+    public static function columns(bool $otherEarnings = false, bool $otherDeductions = false, bool $daramic = false, array $adjustments = []): array
     {
+        $adjustmentColumns = array_map(fn (string $name) => [$name, 'Deductions', 'money'], $adjustments);
         // Daramic's sheet has Canteen, Travelling and LWF after ESIC (the canteen and travelling salary adjustments, and LWF).
         $daramicColumns = $daramic ? [
             'canteen' => ['Canteen', 'Deductions', 'money'],
@@ -76,8 +78,8 @@ class SalaryStatement
             'esi' => ['ESIC Ded', 'Deductions', 'money'],
         ] + $daramicColumns + [
             'pt' => ['PT Ded', 'Deductions', 'money'],
-        ] + ($otherDeductions ? ['other_deductions' => ['Other deductions', 'Deductions', 'money']] : []) + [
-            'total_deductions' => ['Tot Deduction', 'Deductions', ['pf', 'esi', ...array_keys($daramicColumns), 'pt', ...($otherDeductions ? ['other_deductions'] : [])]],
+        ] + $adjustmentColumns + ($otherDeductions ? ['other_deductions' => ['Other deductions', 'Deductions', 'money']] : []) + [
+            'total_deductions' => ['Tot Deduction', 'Deductions', ['pf', 'esi', ...array_keys($daramicColumns), 'pt', ...array_keys($adjustmentColumns), ...($otherDeductions ? ['other_deductions'] : [])]],
             'net' => ['Net Salary', '', 'net'],
             'eps' => ['Employer EPS (8.33%)', 'Employer Contribution', 'money'],
             'epf' => ['Employer EPF (3.67%)', 'Employer Contribution', 'money'],
@@ -100,7 +102,16 @@ class SalaryStatement
             explode(':', $line['key'])[0] === 'adjustment' && stripos((string) $line['label'], 'canteen') !== false => 'canteen',
             explode(':', $line['key'])[0] === 'adjustment' && stripos((string) $line['label'], 'travel') !== false => 'travelling',
             default => null,
-        };
+        } ?? (explode(':', $line['key'])[0] === 'adjustment' && trim((string) $line['label']) !== '' ? 'adjustment:'.mb_strtolower(trim((string) $line['label'])) : null);
+        // Each salary adjustment deducted: its column, headed with its name as first written.
+        $adjustments = [];
+        foreach ($sheet->payslips as $p) {
+            foreach ($p->deductions as $line) {
+                if (str_starts_with((string) $deductionColumn($line), 'adjustment:') && (float) $line['amount'] != 0) {
+                    $adjustments[$deductionColumn($line)] ??= trim((string) $line['label']);
+                }
+            }
+        }
         $rows = $sheet->payslips->sortBy(fn (Payslip $p) => $p->employee->employee_code)->values()->map(function (Payslip $p, int $i) use ($deductionColumn) {
             $row = ['sl' => $i + 1, 'uuid' => $p->uuid, 'name' => $p->employee->full_name, 'code' => $p->employee->employee_code,
                 'paid_days' => (float) ($p->attendance['paid_days'] ?? 0),
@@ -125,7 +136,7 @@ class SalaryStatement
             return $row;
         });
 
-        $columns = self::columns($rows->contains(fn ($r) => ($r['other_earnings'] ?? 0) != 0), $rows->contains(fn ($r) => ($r['other_deductions'] ?? 0) != 0), $daramic);
+        $columns = self::columns($rows->contains(fn ($r) => ($r['other_earnings'] ?? 0) != 0), $rows->contains(fn ($r) => ($r['other_deductions'] ?? 0) != 0), $daramic, $adjustments);
         $totals = [];
         foreach ($columns as $key => [, , $kind]) {
             if (! in_array($kind, ['sl', 'text'], true)) {

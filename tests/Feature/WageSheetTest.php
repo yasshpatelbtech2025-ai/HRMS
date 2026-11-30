@@ -173,4 +173,28 @@ class WageSheetTest extends TestCase
         $this->assertEquals(650, $table['totals'][$at('Canteen Deduction')]);
         $this->get(route('payroll.wage-sheet', $sheet))->assertOk();
     }
+
+    public function test_the_salary_generate_sheet_names_each_salary_adjustment_too(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create(['establishment_name' => 'DCM Shriram - WWSS']);
+        $sheet = SalarySheet::create(['company_id' => $company->id, 'month' => '2026-10-01', 'generated_at' => now()]);
+        $employee = Employee::factory()->create(['company_id' => $company->id, 'first_name' => 'Haresh', 'last_name' => 'P']);
+        Payslip::create([
+            'salary_sheet_id' => $sheet->id, 'company_id' => $company->id, 'employee_id' => $employee->id, 'month' => '2026-10-01', 'pay_frequency' => 'monthly',
+            'attendance' => ['paid_days' => 30], 'earnings' => [['key' => 'basic', 'label' => 'BASIC', 'amount' => 15000]],
+            'deductions' => [['key' => 'pf', 'label' => 'PF', 'amount' => 1800], ['key' => 'adjustment:a', 'label' => 'Uniform Recovery', 'amount' => 300], ['key' => 'loan', 'label' => 'Loan', 'amount' => 1000]],
+            'employer' => [], 'gross_earnings' => 15000, 'total_deductions' => 3100, 'net_pay' => 11900,
+        ]);
+
+        $statement = \App\Services\Payroll\SalaryStatement::for($sheet);
+        $headings = array_column($statement['columns'], 0);
+        // After PT: the adjustment by its name, then what is left (the loan) as Other deductions; all in the total.
+        $this->assertSame(['PF Ded', 'ESIC Ded', 'PT Ded', 'Uniform Recovery', 'Other deductions', 'Tot Deduction'], array_values(array_filter($headings, fn ($h) => in_array($h, ['PF Ded', 'ESIC Ded', 'PT Ded', 'Uniform Recovery', 'Other deductions', 'Tot Deduction'], true))));
+        $this->assertSame('Other deductions', $headings[array_search('Uniform Recovery', $headings, true) + 1]);
+        $this->assertEquals([300, 1000], [$statement['rows'][0]['adjustment:uniform recovery'], $statement['rows'][0]['other_deductions']]);
+        $this->assertContains('adjustment:uniform recovery', $statement['columns']['total_deductions'][2]);
+        $this->get(route('payroll.chart', $sheet))->assertOk()->assertSeeInOrder(['PT Ded', 'Uniform Recovery', 'Other deductions', 'Tot Deduction']);
+        $this->get(route('payroll.chart.export', $sheet))->assertOk();
+    }
 }
