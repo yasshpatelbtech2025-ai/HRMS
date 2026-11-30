@@ -43,6 +43,15 @@ class SidebarTest extends TestCase
         }
     }
 
+    public function test_the_sections_are_red_and_their_pages_grey(): void
+    {
+        $html = $this->actingAs(User::factory()->create())->get(route('payroll.index'))->assertOk()->getContent();
+        // A section not open (Employees) and the open one (Payroll) in red; the open section's pages stay grey.
+        $this->assertMatchesRegularExpression('~text-srympex hover:bg-sunken[^"]*"[^>]*>\s*<x?[^>]*>?.*?Employees~s', $html);
+        $this->assertStringContainsString('font-semibold text-srympex', $html);
+        $this->assertMatchesRegularExpression('~text-ink-2 hover:bg-sunken hover:text-ink[^"]*"[^>]*>\s*'.preg_quote(__('Manage Employee Salary'), '~').'~', $html);
+    }
+
     public function test_section_pages_require_login(): void
     {
         $this->get('/company')->assertRedirect('/login');

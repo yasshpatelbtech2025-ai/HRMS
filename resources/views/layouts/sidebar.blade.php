@@ -70,7 +70,8 @@
                             $active = $section === 'dashboard' ? request()->routeIs('dashboard') : request()->routeIs("{$section}.*");
                             $subs = $section === 'dashboard' ? collect() : $children($section);
                             $base = 'flex w-full items-center gap-2.5 rounded-md px-2.5 py-[7px] text-sm transition-colors';
-                            $state = $active ? 'relative bg-surface font-medium text-ink shadow-hairline ring-1 ring-line before:absolute before:inset-y-2 before:-start-2.5 before:w-[3px] before:rounded-e-full before:bg-srympex' : 'text-ink-2 hover:bg-sunken hover:text-ink';
+                            // The sections in red, to find them at a glance (their pages below them stay grey).
+                            $state = $active ? 'relative bg-surface font-semibold text-srympex shadow-hairline ring-1 ring-line before:absolute before:inset-y-2 before:-start-2.5 before:w-[3px] before:rounded-e-full before:bg-srympex' : 'text-srympex hover:bg-sunken hover:text-srympex-ink';
                         @endphp
                         {{-- A section with one tab is a plain link, unless the tab has a name of its own (Recruitment › Resume). --}}
                         @if ($subs->count() > 1 || ($subs->count() === 1 && $subs->first()['label'] !== $label))
@@ -80,7 +81,7 @@
                                     <x-icon :name="$icon" class="size-[18px]" /><span class="sr-only">{{ __($label) }}</span>
                                 </a>
                                 <button type="button" @click="expanded = !expanded" :aria-expanded="expanded" aria-controls="nav-{{ $section }}"
-                                        class="rail-hide {{ $base }} {{ $active ? 'font-medium text-ink' : 'text-ink-2 hover:bg-sunken hover:text-ink' }}">
+                                        class="rail-hide {{ $base }} {{ $active ? 'font-semibold text-srympex' : 'text-srympex hover:bg-sunken hover:text-srympex-ink' }}">
                                     <x-icon :name="$icon" class="size-[18px] {{ $active ? 'text-srympex' : '' }}" />
                                     <span class="flex-1 truncate text-start">{{ __($label) }}</span>
                                     <x-icon name="chevron-down" class="size-3.5 text-ink-3 transition-transform" ::class="expanded || '-rotate-90'" />
