@@ -45,11 +45,28 @@ class CompanyContextController extends Controller
     {
         $previous = url()->previous();
         parse_str(parse_url($previous, PHP_URL_QUERY) ?? '', $query);
-        unset($query['company'], $query['page']);
-        if ($uuid) {
-            $query['company'] = $uuid;
+        $hadId = array_key_exists('company_id', $query);
+        unset($query['company'], $query['company_id'], $query['page']);
+        $path = strtok($previous, '?');
+
+        // A page with the company in its address (Compliance › Forms): open the same page for the new company.
+        try {
+            $old = app('router')->getRoutes()->match(Request::create($path))->parameter('company');
+            if ($uuid && is_string($old) && $old !== $uuid) {
+                $path = preg_replace('~/'.preg_quote($old, '~').'(?=/|$)~', '/'.$uuid, $path, 1);
+            }
+        } catch (\Throwable) {
+            // Not one of the app's pages: just go back to it.
         }
 
-        return strtok($previous, '?').($query ? '?'.http_build_query($query) : '');
+        if ($uuid) {
+            $query['company'] = $uuid;
+            // Pages that filter by id (the employee list) follow the new company too.
+            if ($hadId) {
+                $query['company_id'] = (string) Company::where('uuid', $uuid)->value('id');
+            }
+        }
+
+        return $path.($query ? '?'.http_build_query($query) : '');
     }
 }

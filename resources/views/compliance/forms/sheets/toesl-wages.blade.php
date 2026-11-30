@@ -1,4 +1,5 @@
-{{-- TOESL: Wages Sheet (TOESL Wage sheet.xlsx): the month's payslips with the fixed rates, earnings, deductions and employer share. --}}
+{{-- TOESL: Wages Sheet (TOESL Wage sheet.xlsx): the month's payslips with the fixed rates, earnings, deductions and employer share.
+     Employer PF is the full 13% of Basic + DA: EPS + EPF (12%) plus the admin & EDLI charge (1%), as on the Excel sheet. --}}
 @php
     $paid = $rows->filter(fn ($r) => $r['payslip'])->values()->map(fn ($r, $i) => ['n' => $i + 1] + $r);
     $from = $month->startOfMonth()->format('d-m-Y');
@@ -31,7 +32,7 @@
         ['PF', 'pf', 'money', true], ['ESIC', 'esi', 'money', true], ['Society', null], ['P tax', 'pt', 'money', true], ['LWF', 'lwf', 'money', true],
         ['Other (Ex. Canteen)', 'other_deductions', 'money', true], ['Recov. Adv.', 'advance', 'money', true], ['Total Deduction', 'total_deductions', 'money', true],
         ['Net Payment', 'net', 'money', true],
-        ['PF', 'employer_pf', 'money', true], ['ESIC', 'employer_esi', 'money', true], ['Welfare Fund', 'employer_lwf', 'money', true],
+        ['PF', fn ($r) => $r['payslip'] ? round((float) $r['employer_pf'] + (float) $r['employer_pf_admin'], 2) : '', 'money', true], ['ESIC', 'employer_esi', 'money', true], ['Welfare Fund', 'employer_lwf', 'money', true],
         ['Receipt by Employee / Bank Transaction ID', fn ($r) => $r['account'] ? 'A/c '.$r['account'] : ''], ['Date of Payment', 'paid_on'], ['Remarks', null],
     ],
     'rows' => $paid,

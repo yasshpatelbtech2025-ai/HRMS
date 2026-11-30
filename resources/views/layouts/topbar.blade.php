@@ -13,7 +13,21 @@
             async load() { if (this.companies) return; const r = await fetch(@js(route('context.companies')), { headers: { Accept: 'application/json' } }); this.companies = r.ok ? await r.json() : []; },
             get list() { const q = this.q.trim().toLowerCase(); return [{ id: '', name: @js(__('All companies')), all: true, current: {{ $currentCompany ? 'false' : 'true' }} }, ...(this.companies ?? [])].filter(c => !q || (!c.all && c.name.toLowerCase().includes(q))); },
             toggle() { this.open = !this.open; this.q = ''; this.active = 0; if (this.open) { this.load(); this.$nextTick(() => { this.pos = placeBelow(this.$refs.trigger, this.$refs.panel); this.$refs.filter.focus(); }); } },
-            pick(c) { if (c) { this.$refs.value.value = c.id; this.$refs.form.submit(); } },
+            pick(c) { if (c) { this.share(c.id); this.$refs.value.value = c.id; this.$refs.form.submit(); } },
+            current: @js($currentCompany?->uuid ?? ''), dirty: false,
+            share(id) { try { localStorage.setItem('hrms:company', id); } catch (e) {} },
+            init() {
+                // Tell the other open tabs which company this one is on; when another tab changes it, switch and refresh
+                // this page too, unless something is being typed into a form here (that would be lost).
+                this.share(this.current);
+                document.addEventListener('input', (e) => { const f = e.target.form; if (f && (f.getAttribute('method') || 'get').toLowerCase() !== 'get') this.dirty = true; });
+                window.addEventListener('storage', (e) => { if (e.key === 'hrms:company' && e.newValue !== null && e.newValue !== this.current && !this.dirty) { this.current = e.newValue; this.$refs.value.value = e.newValue; this.$refs.form.submit(); } });
+                // A page's own company filter reloads the page for that company as soon as it is picked.
+                document.addEventListener('change', (e) => {
+                    const s = e.target, f = s.form;
+                    if (s.tagName === 'SELECT' && (s.name === 'company' || s.name === 'company_id') && f && (f.getAttribute('method') || 'get').toLowerCase() === 'get' && !s.hasAttribute('onchange') && !f.closest('[role=dialog]') && (s.value || !s.required)) f.submit();
+                });
+            },
          }"
          class="relative min-w-0" @keydown.escape.stop="open = false; $refs.trigger.focus()" @click.outside="open = false">
         <button type="button" x-ref="trigger" @click="toggle()" @pointerenter.once="load()" @focus.once="load()" :aria-expanded="open" aria-haspopup="listbox"
