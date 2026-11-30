@@ -74,6 +74,18 @@ class SalaryGenerateController extends Controller
         $company = Company::findOrFail($data['company_id']);
         $result = $this->generator->generate($company, CarbonImmutable::createFromFormat('!Y-m', $data['salary_month']), $request->user(), $data['payable_days'] ?? []);
 
+        $sheet = $result['sheet'];
+        \App\Support\Intimate::approvers(
+            __('Salary for approval: :company — :month', ['company' => $company->establishment_name, 'month' => $sheet->month->format('F Y')]),
+            [
+                __(':user generated the :month salary of :company for :count employee(s).', ['user' => $request->user()->name, 'month' => $sheet->month->format('F Y'), 'company' => $company->establishment_name, 'count' => $sheet->payslips()->count()]),
+                __('Total net pay: ₹:net', ['net' => number_format((float) $sheet->payslips()->sum('net_pay'), 2)]),
+                $result['skipped'] ? __('Not included (no salary structure): :names', ['names' => implode(', ', $result['skipped'])]) : null,
+                __('It is waiting for approval by the director or an admin.'),
+            ],
+            route('payroll.approval', $sheet), __('Review and approve'),
+        );
+
         $redirect = redirect()->route('payroll.approval', $result['sheet'])->with('status', __(':month salary generated for :count employee(s) of :company.', [
             'month' => $data['salary_month'], 'count' => $result['sheet']->payslips()->count(), 'company' => $company->establishment_name,
         ]));
@@ -103,6 +115,11 @@ class SalaryGenerateController extends Controller
     {
         abort_if($sheet->isApproved(), 404);
         $this->generator->approve($sheet, $request->user());
+        \App\Support\Intimate::approvers(
+            __('Salary approved: :company — :month', ['company' => $sheet->company->establishment_name, 'month' => $sheet->month->format('F Y')]),
+            [__(':user approved the :month salary of :company.', ['user' => $request->user()->name, 'month' => $sheet->month->format('F Y'), 'company' => $sheet->company->establishment_name])],
+            route('payroll.approval', $sheet), __('View the salary'),
+        );
 
         return back()->with('status', __('Salary approved.'));
     }
@@ -114,6 +131,11 @@ class SalaryGenerateController extends Controller
             return back()->with('error', __('This salary is in bank file :ref, so its approval cannot be undone. Cancel the bank file first (Finance › Bank Transfer).', ['ref' => $reference]));
         }
         $this->generator->unapprove($sheet);
+        \App\Support\Intimate::approvers(
+            __('Salary approval undone: :company — :month', ['company' => $sheet->company->establishment_name, 'month' => $sheet->month->format('F Y')]),
+            [__(':user undid the approval of the :month salary of :company. It is waiting for approval again.', ['user' => auth()->user()?->name, 'month' => $sheet->month->format('F Y'), 'company' => $sheet->company->establishment_name])],
+            route('payroll.approval', $sheet), __('Review and approve'),
+        );
 
         return back()->with('status', __('Approval undone; advance recoveries and loan installments reversed.'));
     }
@@ -146,6 +168,11 @@ class SalaryGenerateController extends Controller
         }
 
         $sheet->delete();
+        \App\Support\Intimate::approvers(
+            __('Salary deleted: :company — :month', ['company' => $sheet->company->establishment_name, 'month' => $sheet->month->format('F Y')]),
+            [__(':user deleted the :month salary of :company.', ['user' => $request->user()->name, 'month' => $sheet->month->format('F Y'), 'company' => $sheet->company->establishment_name])],
+            route('payroll.index'), __('Open Salary Generate'),
+        );
 
         return redirect()->route('payroll.index')->with('status', __('Salary sheet deleted.'));
     }

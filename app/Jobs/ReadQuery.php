@@ -70,6 +70,7 @@ class ReadQuery implements ShouldQueue
         $query->update($reading['decision'] === 'ask'
             ? ['status' => 'needs_answer']
             : ['status' => 'awaiting_approval', 'summary' => $reading['summary'], 'proposed_change' => $reading['proposed_change'], 'category' => $reading['category']]);
+        $this->intimate($query);
     }
 
     public function failed(?Throwable $e): void
@@ -84,5 +85,23 @@ class ReadQuery implements ShouldQueue
     {
         $query->messages()->create(['role' => 'note', 'body' => ['text' => $text]]);
         $query->update(['status' => $status]);
+        $this->intimate($query);
+    }
+
+    /** A query waiting for the director: email the director and the admins. */
+    private function intimate(Query $query): void
+    {
+        if ($query->status !== 'awaiting_approval') {
+            return;
+        }
+        $text = (string) ($query->summary ?: $query->description);
+        \App\Support\Intimate::approvers(
+            __('Query for approval: :title', ['title' => \Illuminate\Support\Str::limit($text, 80)]),
+            [
+                __(':user asked: :text', ['user' => $query->user?->name, 'text' => \Illuminate\Support\Str::limit($text, 400)]),
+                __("It is waiting for the director's approval."),
+            ],
+            route('queries.show', $query), __('Open the query'),
+        );
     }
 }

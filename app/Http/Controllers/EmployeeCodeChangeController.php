@@ -51,6 +51,16 @@ class EmployeeCodeChangeController extends Controller
             return back()->with('status', __('Employee code changed from :old to :new.', ['old' => $change->old_code, 'new' => $code]));
         }
 
+        \App\Support\Intimate::approvers(
+            __('Employee code change for approval: :name', ['name' => $employee->full_name]),
+            [
+                __(':user asked to change the employee code of :name (:company) from :old to :new.', ['user' => $request->user()->name, 'name' => $employee->full_name, 'company' => $employee->company?->establishment_name, 'old' => $change->old_code, 'new' => $code]),
+                $change->reason ? __('Reason: :reason', ['reason' => $change->reason]) : null,
+                __('It is waiting for the director\'s approval.'),
+            ],
+            route('employees.code-changes'), __('Review code changes'),
+        );
+
         return back()->with('status', __('Code change :old → :new sent to the director for approval.', ['old' => $change->old_code, 'new' => $code]));
     }
 

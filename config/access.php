@@ -21,12 +21,13 @@ return [
     // Admins can open it only while there is no director, to make one.
     'director_only' => ['company.user-access*'],
 
-    // The director alone, always: the firm's office attendance and computer approvals; approving a month's salary
-    // or a year's bonus and undoing it (so whoever prepares the pay is never the one who approves it); and a changed
-    // employee bank account (App\Models\BankDetailChange), which is where the salary goes.
+    // The director alone, always: the firm's office attendance and computer approvals; undoing a month's salary
+    // approval, and approving a year's bonus and undoing it; and a changed employee bank account
+    // (App\Models\BankDetailChange), which is where the salary goes. (A month's salary is approved by the director
+    // or an admin: see admin_only.)
     'director_strict' => [
         'firm.office-attendance*',
-        'payroll.approve', 'payroll.unapprove', 'payroll.bonus.approve', 'payroll.bonus.unapprove',
+        'payroll.unapprove', 'payroll.bonus.approve', 'payroll.bonus.unapprove',
         'employees.bank-changes.approve', 'employees.bank-changes.reject',
     ],
 
@@ -60,6 +61,8 @@ return [
     // Routes (by name) only admins and the director can use, whatever access a user has.
     'admin_only' => [
         'company.store', 'company.update', 'company.destroy', 'recently-deleted.*',
+        // Approving a month's salary: the director or an admin (undoing it stays the director's, director_strict).
+        'payroll.approve',
         // Every employee's details with Aadhar, PAN and bank numbers in full.
         'employees.export-full',
         // Employee codes: an admin asks, the director approves.
