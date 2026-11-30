@@ -90,7 +90,7 @@ class EnforceRoleAccess
             return $next($request);
         }
 
-        if (($request->isMethod('DELETE') || $request->input('action') === 'delete') && ! in_array($route, self::STAFF_DELETES, true)) {
+        if (($request->isMethod('DELETE') || $request->input('action') === 'delete') && ! in_array($route, self::STAFF_DELETES, true) && ! PageAccess::mayDelete($user, (string) $route)) {
             if ($request->expectsJson()) {
                 abort(403, __('Only admins can delete.'));
             }

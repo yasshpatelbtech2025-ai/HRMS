@@ -45,8 +45,15 @@ class SalaryStatement
      *
      * @return array<string, array{0: string, 1: string, 2: string|list<string>}>
      */
-    public static function columns(bool $otherEarnings = false, bool $otherDeductions = false): array
+    public static function columns(bool $otherEarnings = false, bool $otherDeductions = false, bool $daramic = false): array
     {
+        // Daramic's sheet has Canteen, Travelling and LWF after ESIC (the canteen and travelling salary adjustments, and LWF).
+        $daramicColumns = $daramic ? [
+            'canteen' => ['Canteen', 'Deductions', 'money'],
+            'travelling' => ['Travelling', 'Deductions', 'money'],
+            'lwf' => ['LWF', 'Deductions', 'money'],
+        ] : [];
+
         return [
             'sl' => ['Sl No', '', 'sl'],
             'name' => ['Employee Name', '', 'text'],
@@ -67,9 +74,10 @@ class SalaryStatement
             'total_earnings' => [$otherEarnings ? 'Total Earnings(K+L+M+N+O+P)' : 'Total Earnings(K+L+M+N+O)', 'Earnings', ['gross', 'bonus', 'leave', 'overtime', 'ph_wages', ...($otherEarnings ? ['other_earnings'] : [])]],
             'pf' => ['PF Ded', 'Deductions', 'money'],
             'esi' => ['ESIC Ded', 'Deductions', 'money'],
+        ] + $daramicColumns + [
             'pt' => ['PT Ded', 'Deductions', 'money'],
         ] + ($otherDeductions ? ['other_deductions' => ['Other deductions', 'Deductions', 'money']] : []) + [
-            'total_deductions' => ['Tot Deduction', 'Deductions', ['pf', 'esi', 'pt', ...($otherDeductions ? ['other_deductions'] : [])]],
+            'total_deductions' => ['Tot Deduction', 'Deductions', ['pf', 'esi', ...array_keys($daramicColumns), 'pt', ...($otherDeductions ? ['other_deductions'] : [])]],
             'net' => ['Net Salary', '', 'net'],
             'eps' => ['Employer EPS (8.33%)', 'Employer Contribution', 'money'],
             'epf' => ['Employer EPF (3.67%)', 'Employer Contribution', 'money'],
@@ -84,7 +92,16 @@ class SalaryStatement
     public static function for(SalarySheet $sheet): array
     {
         $sheet->loadMissing(['company', 'payslips.employee']);
-        $rows = $sheet->payslips->sortBy(fn (Payslip $p) => $p->employee->employee_code)->values()->map(function (Payslip $p, int $i) {
+        $daramic = (bool) preg_match('/daramic/i', (string) $sheet->company->establishment_name);
+        // Daramic: canteen and travelling adjustments and LWF in columns of their own (else in "Other deductions").
+        $deductionColumn = fn (array $line) => match (true) {
+            ! $daramic => null,
+            explode(':', $line['key'])[0] === 'lwf' => 'lwf',
+            explode(':', $line['key'])[0] === 'adjustment' && stripos((string) $line['label'], 'canteen') !== false => 'canteen',
+            explode(':', $line['key'])[0] === 'adjustment' && stripos((string) $line['label'], 'travel') !== false => 'travelling',
+            default => null,
+        };
+        $rows = $sheet->payslips->sortBy(fn (Payslip $p) => $p->employee->employee_code)->values()->map(function (Payslip $p, int $i) use ($deductionColumn) {
             $row = ['sl' => $i + 1, 'uuid' => $p->uuid, 'name' => $p->employee->full_name, 'code' => $p->employee->employee_code,
                 'paid_days' => (float) ($p->attendance['paid_days'] ?? 0),
                 'lop' => (float) ($p->attendance['lop'] ?? 0) + (float) ($p->attendance['unpaid_leave'] ?? 0),
@@ -93,7 +110,7 @@ class SalaryStatement
             ];
             foreach ([[$p->earnings, self::EARNINGS, 'other_earnings'], [$p->deductions, self::DEDUCTIONS, 'other_deductions'], [$p->employer, self::EMPLOYER, null]] as [$lines, $map, $other]) {
                 foreach ($lines as $line) {
-                    $column = $map[explode(':', $line['key'])[0]] ?? $other;
+                    $column = ($other === 'other_deductions' ? $deductionColumn($line) : null) ?? $map[explode(':', $line['key'])[0]] ?? $other;
                     if ($column) {
                         $row[$column] = round(($row[$column] ?? 0) + (float) $line['amount'], 2);
                     }
@@ -108,7 +125,7 @@ class SalaryStatement
             return $row;
         });
 
-        $columns = self::columns($rows->contains(fn ($r) => ($r['other_earnings'] ?? 0) != 0), $rows->contains(fn ($r) => ($r['other_deductions'] ?? 0) != 0));
+        $columns = self::columns($rows->contains(fn ($r) => ($r['other_earnings'] ?? 0) != 0), $rows->contains(fn ($r) => ($r['other_deductions'] ?? 0) != 0), $daramic);
         $totals = [];
         foreach ($columns as $key => [, , $kind]) {
             if (! in_array($kind, ['sl', 'text'], true)) {
