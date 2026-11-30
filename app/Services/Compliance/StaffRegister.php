@@ -54,6 +54,29 @@ class StaffRegister
     /**
      * @return array<string, mixed>
      */
+    /**
+     * The employee's gross rate of wage as per the salary structure (Form 14's wage rate, also on Form 15): per month,
+     * or per day for daily wages. Basic + DA, HRA, conveyance, special, washing, leave, other gross elements and bonus.
+     *
+     * @return array{total: float, per: string}
+     */
+    public static function wageRate(Employee $e): array
+    {
+        $daily = $e->pay_frequency === 'daily';
+        $column = $daily ? 'daily' : 'monthly';
+        $gross = $e->salaryElements->whereIn('element', config('employee.gross_salary_elements'));
+        $flatDaily = $daily && $gross->isEmpty() ? (float) $e->daily_rate : 0.0;
+        $element = fn (string $key) => (float) ($e->salaryElements->firstWhere('element', $key)?->{$column} ?? ($key === 'basic' ? $flatDaily : 0));
+        $named = ['basic', 'da', 'hra', 'conveyance', 'special_allowance', 'washing_allowance', 'leave', 'bonus_amount', 'bonus'];
+        $other = $gross->whereNotIn('element', $named)->sum(fn ($x) => (float) $x->{$column});
+        $bonus = $element('bonus_amount') + $element('basic') * (float) ($e->salaryElements->firstWhere('element', 'bonus')?->monthly ?? 0) / 100;
+
+        return [
+            'total' => round($element('basic') + $element('da') + $element('hra') + $element('conveyance') + $element('special_allowance') + $element('washing_allowance') + $element('leave') + $other + $bonus, 2),
+            'per' => $daily ? 'per day' : 'per month',
+        ];
+    }
+
     private function row(Employee $e, int $sr, CarbonImmutable $month, ?Payslip $p, ?array $grid, ?SalarySheet $sheet): array
     {
         $family = $e->familyMembers->keyBy('relation');
@@ -114,7 +137,7 @@ class StaffRegister
             'rate_basic' => $element('basic'), 'rate_da' => $element('da'), 'rate_basic_da' => $basicDa, 'rate_hra' => $element('hra'),
             'rate_conveyance' => $element('conveyance'), 'rate_special' => $element('special_allowance'), 'rate_washing' => $element('washing_allowance'),
             'rate_leave' => $element('leave'), 'rate_bonus' => round($bonusRate, 2), 'rate_other' => round($otherRate, 2),
-            'rate_total' => round($basicDa + $element('hra') + $element('conveyance') + $element('special_allowance') + $element('washing_allowance') + $element('leave') + $otherRate + $bonusRate, 2),
+            'rate_total' => self::wageRate($e)['total'],
             'ot_normal_rate' => round($hourly, 2), 'ot_rate' => round($hourly * 2, 2),
 
             // Earnings, deductions and employer share from the payslip (null when no salary is generated).
