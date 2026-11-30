@@ -62,6 +62,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\QueryController;
 use App\Http\Controllers\RecentlyDeletedController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\InterviewLetterController;
 use App\Http\Controllers\ResumeController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SeparationController;
@@ -499,10 +500,17 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
     });
 
     // Recruitment › Resume: candidates' resumes, read into their details and found again by any of them.
+    Route::controller(InterviewLetterController::class)->prefix('interview')->group(function () {
+        Route::get('/', 'index')->name('interview.index');
+        Route::post('letter', 'letter')->name('interview.letter');
+    });
+
     Route::controller(ResumeController::class)->prefix('recruitment')->group(function () {
         Route::get('/', 'index')->name('recruitment.index');
         Route::post('/', 'store')->name('recruitment.store');
         Route::post('bulk', 'bulk')->name('recruitment.bulk');
+        Route::post('candidates', 'candidates')->name('recruitment.candidates');
+        Route::get('candidates/template', 'candidatesTemplate')->name('recruitment.candidates.template');
         Route::get('{resume}', 'show')->whereUuid('resume')->name('recruitment.show');
         Route::get('{resume}/edit', 'edit')->whereUuid('resume')->name('recruitment.edit');
         Route::put('{resume}', 'update')->whereUuid('resume')->name('recruitment.update');

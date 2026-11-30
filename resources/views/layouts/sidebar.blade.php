@@ -12,7 +12,7 @@
         null => [['dashboard', 'Dashboard', 'home']],
         // Order is fixed (tests/Feature/SidebarTest): Company, Attendance, Employee, ...
         'Organisation' => [['company', 'Company', 'building'], ['firm', 'Firm', 'briefcase']],
-        'People' => [['attendance', 'Attendance', 'calendar'], ['employees', 'Employees', 'users'], ['recruitment', 'Recruitment', 'user-plus']],
+        'People' => [['attendance', 'Attendance', 'calendar'], ['employees', 'Employees', 'users'], ['recruitment', 'Recruitment', 'user-plus'], ['interview', 'Interview', 'mail']],
         'Compliance' => [['compliance', 'Compliance', 'shield'], ['documents', 'Documents', 'document']],
         'Money' => [['payroll', 'Payroll', 'wallet'], ['pf', 'PF', 'receipt'], ['finance', 'Finance', 'banknotes']],
         'Insights' => [['reports', 'Reports', 'chart']],

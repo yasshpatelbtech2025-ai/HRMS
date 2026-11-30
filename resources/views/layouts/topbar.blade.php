@@ -6,8 +6,8 @@
     </button>
 
     @php $currentCompany = \App\Support\CurrentCompany::get(); @endphp
-    {{-- Not on Recruitment: resumes belong to no client company. --}}
-    @unless (request()->routeIs('recruitment.*'))
+    {{-- Not on Recruitment or Interview: candidates belong to no client company. --}}
+    @unless (request()->routeIs('recruitment.*', 'interview.*'))
     {{-- Company picker: most work is per client company, so it is always visible.
          The list loads on first open (prefetched on hover/focus). --}}
     <div x-data="{

@@ -55,6 +55,8 @@ return [
         'pf.index',
         // Candidates' resumes: their phone numbers, addresses and dates of birth.
         'recruitment.index',
+        // Interview call letters to candidates.
+        'interview.index',
         'configs.recently-deleted', 'configs.activity-log', 'configs.menu',
     ],
 

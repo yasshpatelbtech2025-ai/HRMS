@@ -55,6 +55,11 @@ return [
         '' => 'Resume',
     ],
 
+    // Outreach to candidates (not tied to employees or payroll): the interview call letter, every detail typed in.
+    'interview' => [
+        '' => 'Interview',
+    ],
+
     'compliance' => [
         'to-do' => 'To Do List',
         '' => 'Forms',
