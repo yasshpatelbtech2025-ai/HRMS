@@ -26,11 +26,18 @@ class CompanyRequest extends FormRequest
             'state' => ['nullable', 'string', 'max:255'],
             'country' => ['nullable', 'string', 'max:255'],
             'pincode' => ['nullable', 'digits:6'],
+            // Default forms (Compliance › Print forms): sent only with the checklist, so other saves keep them.
+            'default_forms' => ['sometimes', 'nullable', 'array'],
+            'default_forms.*' => [\Illuminate\Validation\Rule::in(\App\Services\Compliance\ComplianceForms::printable()->flatMap(fn ($act) => array_keys($act['forms']))->all())],
         ];
     }
 
     protected function prepareForValidation(): void
     {
+        // The checklist was on the form: nothing ticked clears the defaults.
+        if ($this->boolean('default_forms_shown')) {
+            $this->merge(['default_forms' => array_values(array_unique((array) $this->input('default_forms', []))) ?: null]);
+        }
         if (is_string($this->input('gst_no'))) {
             $this->merge(['gst_no' => strtoupper(str_replace(' ', '', $this->input('gst_no')))]);
         }

@@ -30,6 +30,28 @@ use Illuminate\Support\Collection;
 class ComplianceForms
 {
     /**
+     * The forms that can be printed (Print forms, and a company's Default forms): act key => the act with only
+     * its built forms (a register page with a PDF, or a fixed document).
+     *
+     * @return \Illuminate\Support\Collection<string, array>
+     */
+    public static function printable(): \Illuminate\Support\Collection
+    {
+        return collect(config('compliance.acts'))
+            ->map(fn ($act) => ['forms' => collect($act['forms'] ?? [])
+                ->filter(fn ($f) => (isset($f['view']) && ! ($f['no_pdf'] ?? false)) || isset($f['document']))->all()] + $act)
+            ->filter(fn ($act) => $act['forms']);
+    }
+
+    /** The company's default forms that still exist, in the order of the list. @return list<string> */
+    public static function defaultsFor(?\App\Models\Company $company): array
+    {
+        $keys = self::printable()->flatMap(fn ($act) => array_keys($act['forms']))->all();
+
+        return array_values(array_intersect($keys, (array) ($company?->default_forms ?? [])));
+    }
+
+    /**
      * Forms that can be emailed to the employee they are about (Print forms › Email), by view: a wage slip
      * ('slip': the month's slips cut down to the employee's own) or a form made out for one employee.
      */

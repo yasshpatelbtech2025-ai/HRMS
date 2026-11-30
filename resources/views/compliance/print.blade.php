@@ -11,13 +11,16 @@
     @php
         $select = 'w-full rounded-md border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500';
         $btn = 'w-full rounded-md px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50';
+        // The company's default forms (Company › Edit › Default forms): ticked, listed and printed first.
+        $defaults = \App\Services\Compliance\ComplianceForms::defaultsFor($company);
         $items = $acts->flatMap(fn ($act, $actKey) => collect($act['forms'])->map(fn ($f, $key) => [
-            'key' => $key, 'act' => $act['label'], 'title' => $f['title'],
+            'key' => $key, 'act' => $act['label'], 'title' => $f['title'], 'default' => in_array($key, $defaults, true),
             'url' => $company ? route('compliance.forms.show', [$company, $key]) : null,
             'document' => isset($f['document']),
             // A wage slip or a form made out for one employee: can be emailed to the employees (Email below).
             'email' => isset(\App\Services\Compliance\ComplianceForms::EMAILABLE[$f['view'] ?? '']),
-        ]))->values();
+        ]))->sortBy(fn ($i) => $i['default'] ? 0 : 1)->values();
+        $titles = $acts->flatMap(fn ($act) => collect($act['forms'])->map(fn ($f) => [$act['label'], $f['title']]));
     @endphp
 
     <script src="{{ asset('js/pdf-lib-1.17.1.min.js') }}"></script>
@@ -48,7 +51,7 @@
             const fileName = (i, item) => `${String(i + 1).padStart(2, '0')}. ${item.act} - ${item.title}`.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 150) + '.pdf';
 
             return {
-                items, picked: [], busy: false, done: 0, total: 0, failed: [],
+                items, picked: items.filter((i) => i.default).map((i) => i.key), busy: false, done: 0, total: 0, failed: [],
                 emailTo: '', sending: false, mailNote: '', mailError: '', noEmail: [],
                 get emailable() { return this.items.filter((i) => i.email && this.picked.includes(i.key)); },
                 get notEmailable() { return this.items.filter((i) => ! i.email && this.picked.includes(i.key)); },
@@ -70,7 +73,7 @@
                     finally { this.sending = false; }
                 },
                 get count() { return this.picked.length; },
-                actItems(act) { return this.items.filter((i) => i.act === act).map((i) => i.key); },
+                actItems(act) { return this.items.filter((i) => i.act === act && ! i.default).map((i) => i.key); },
                 actAll(act) { const keys = this.actItems(act); return keys.every((k) => this.picked.includes(k)); },
                 toggleAct(act) { const keys = this.actItems(act); this.picked = this.actAll(act) ? this.picked.filter((k) => ! keys.includes(k)) : [...new Set([...this.picked, ...keys])]; },
                 toggleAll() { this.picked = this.picked.length === this.items.length ? [] : this.items.map((i) => i.key); },
@@ -207,8 +210,26 @@
                     <button type="button" @click="toggleAll()" class="text-sm font-medium text-brand-700 hover:underline"
                             x-text="picked.length === items.length ? @js(__('Clear all')) : @js(__('Select all'))"></button>
                 </div>
+                @if ($company && $defaults)
+                    <fieldset class="border-b border-gray-200 bg-brand-50/40 px-4 py-3">
+                        <legend class="sr-only">{{ __('Default forms') }}</legend>
+                        <p class="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm font-bold uppercase text-gray-800">
+                            {{ __('Default forms') }}
+                            <a href="{{ route('company.index') }}" class="text-xs font-medium normal-case text-brand-700 hover:underline">{{ __('Change in Company › Edit') }}</a>
+                        </p>
+                        <div class="grid grid-cols-1 gap-x-4 gap-y-1 ps-6 sm:grid-cols-2 xl:grid-cols-3">
+                            @foreach ($defaults as $key)
+                                <label class="flex items-start gap-2 text-sm text-gray-700">
+                                    <input type="checkbox" value="{{ $key }}" x-model="picked" class="mt-0.5 rounded border-gray-300 text-brand-600">
+                                    <span>{{ $titles[$key][1] }} <span class="text-xs text-gray-500">· {{ $titles[$key][0] }}</span></span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </fieldset>
+                    <p class="px-4 pt-3 text-xs font-medium uppercase tracking-wide text-gray-500">{{ __('Other forms') }}</p>
+                @endif
                 @if ($company)
-                    @foreach ($acts as $actKey => $act)
+                    @foreach ($acts->map(fn ($act) => ['forms' => array_diff_key($act['forms'], array_flip($defaults))] + $act)->filter(fn ($act) => $act['forms']) as $actKey => $act)
                         <fieldset class="border-b border-gray-100 px-4 py-3 last:border-b-0">
                             <legend class="sr-only">{{ $act['title'] }}</legend>
                             <label class="mb-2 flex items-center gap-2 text-sm font-bold uppercase text-gray-800">

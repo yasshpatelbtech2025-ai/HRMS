@@ -132,6 +132,39 @@
             @endforeach
         </div>
 
+        {{-- Default forms: ticked first (and listed at the top) on Compliance › Print forms for this company. --}}
+        @php
+            $printable = \App\Services\Compliance\ComplianceForms::printable();
+            $defaults = $mine ? (array) old('default_forms', []) : (array) ($company->default_forms ?? []);
+        @endphp
+        <input type="hidden" name="default_forms_shown" value="1">
+        <fieldset class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4" x-data="{ open: {{ $defaults ? 'true' : 'false' }} }">
+            <legend class="block pt-2 text-sm font-medium text-gray-700 lg:float-left">{{ __('Default forms') }}</legend>
+            <div class="mt-1 lg:col-span-3 lg:mt-0">
+                <p class="text-xs text-gray-500">
+                    {{ __('The forms this company prints. On Compliance › Print forms they are ticked and listed first; the rest stay below to add.') }}
+                    <button type="button" class="ms-1 font-medium text-brand-700 hover:underline" x-on:click="open = ! open"
+                            x-text="open ? @js(__('Hide list')) : @js(__('Choose forms (:count ticked)', ['count' => count($defaults)]))"></button>
+                </p>
+                <div x-show="open" x-cloak class="mt-2 max-h-80 space-y-3 overflow-y-auto rounded-md border border-gray-200 p-3">
+                    @foreach ($printable as $act)
+                        <div>
+                            <p class="mb-1 text-xs font-bold uppercase text-gray-700">{{ $act['title'] }}</p>
+                            <div class="grid gap-1 sm:grid-cols-2">
+                                @foreach ($act['forms'] as $key => $form)
+                                    <label class="flex items-start gap-2 text-sm text-gray-700">
+                                        <input type="checkbox" name="default_forms[]" value="{{ $key }}" @checked(in_array($key, $defaults, true)) class="mt-0.5 rounded border-gray-300 text-primary focus:ring-primary">
+                                        <span>{{ $form['title'] }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+                <x-input-error class="mt-2" :messages="$error('default_forms')" />
+            </div>
+        </fieldset>
+
         @if (isset($team) && $team->isNotEmpty())
             {{-- Team access: who can work on this company (admin and director see every company). --}}
             @php

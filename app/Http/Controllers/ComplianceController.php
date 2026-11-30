@@ -41,10 +41,7 @@ class ComplianceController extends Controller
     {
         $companies = Company::with('parent')->orderBy('establishment_name')->get();
         $company = $companies->firstWhere('uuid', $request->query('company')) ?? $companies->first();
-        $acts = collect(config('compliance.acts'))
-            ->map(fn ($act) => ['forms' => collect($act['forms'] ?? [])
-                ->filter(fn ($f) => (isset($f['view']) && ! ($f['no_pdf'] ?? false)) || isset($f['document']))->all()] + $act)
-            ->filter(fn ($act) => $act['forms']);
+        $acts = ComplianceForms::printable();
 
         return view('compliance.print', [
             'companies' => $companies,

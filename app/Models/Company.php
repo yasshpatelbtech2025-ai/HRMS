@@ -41,7 +41,14 @@ class Company extends Model
         'state',
         'country',
         'pincode',
+        // Compliance › Print forms ticks these first for the company (form keys of config/compliance.php).
+        'default_forms',
     ];
+
+    protected function casts(): array
+    {
+        return ['default_forms' => 'array'];
+    }
 
     public function uniqueIds(): array
     {
