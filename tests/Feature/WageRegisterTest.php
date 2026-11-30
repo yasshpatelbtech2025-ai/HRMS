@@ -270,8 +270,8 @@ class WageRegisterTest extends TestCase
         $helper = $this->employee('Helper', 513.50, ['basic' => 13039, 'hra' => 3982.33]);
         $fitter->position->update(['skill_category' => 'SK']);
         $helper->position->update(['skill_category' => 'USK']);
-        $fitter->forceFill(['employee_code' => 'A020002', 'first_name' => 'Mahesh', 'middle_name' => null, 'last_name' => 'Thakor'])->save();
-        $helper->forceFill(['employee_code' => 'A020003', 'first_name' => 'Tushar', 'middle_name' => null, 'last_name' => 'Makvana'])->save();
+        $fitter->forceFill(['date_of_joining' => '2026-04-01', 'employee_code' => 'A020002', 'first_name' => 'Mahesh', 'middle_name' => null, 'last_name' => 'Thakor'])->save();
+        $helper->forceFill(['date_of_joining' => '2026-04-01', 'employee_code' => 'A020003', 'first_name' => 'Tushar', 'middle_name' => null, 'last_name' => 'Makvana'])->save();
         foreach ([[$fitter, []], [$helper, [2, 3, 4, 5, 7]]] as [$employee, $absent]) {
             $result = $this->calculate($employee->fresh(['shift', 'salaryElements', 'position']), $this->attendance($absent));
             Payslip::create([

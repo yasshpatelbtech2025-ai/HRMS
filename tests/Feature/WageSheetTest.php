@@ -146,4 +146,31 @@ class WageSheetTest extends TestCase
         }
         $this->assertSame('Total', $cell('C7'));
     }
+
+    public function test_a_salary_adjustment_has_its_own_column_headed_with_its_name(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create(['establishment_name' => 'GNAL']);
+        $sheet = SalarySheet::create(['company_id' => $company->id, 'month' => '2026-10-01', 'generated_at' => now()]);
+        foreach ([['Haresh', 'G001', [['key' => 'adjustment:a', 'label' => 'Uniform Recovery', 'amount' => 300], ['key' => 'adjustment:b', 'label' => 'Canteen Deduction', 'amount' => 450], ['key' => 'loan', 'label' => 'Loan', 'amount' => 1000]]],
+            ['Dharmesh', 'G002', [['key' => 'adjustment:c', 'label' => 'canteen deduction ', 'amount' => 200]]]] as [$name, $code, $deductions]) {
+            $employee = Employee::factory()->create(['company_id' => $company->id, 'first_name' => $name, 'last_name' => 'P', 'employee_code' => $code]);
+            Payslip::create([
+                'salary_sheet_id' => $sheet->id, 'company_id' => $company->id, 'employee_id' => $employee->id, 'month' => '2026-10-01', 'pay_frequency' => 'monthly',
+                'attendance' => ['paid_days' => 30], 'earnings' => [['key' => 'basic', 'label' => 'BASIC', 'amount' => 15000]],
+                'deductions' => [['key' => 'pf', 'label' => 'PF', 'amount' => 1800], ...$deductions], 'employer' => [],
+                'gross_earnings' => 15000, 'total_deductions' => 1800 + collect($deductions)->sum('amount'), 'net_pay' => 0,
+            ]);
+        }
+
+        $table = \App\Services\Payroll\WageSheet::table($sheet);
+        // Named as entered in Salary adjustments, one column each (the same name once); a loan stays in Other Deductions.
+        $this->assertSame(['PF', 'PT', 'Employee ESIC (0.75%)', 'PF Adjustment', 'LWF', 'Uniform Recovery', 'Canteen Deduction', 'Other Deductions', 'Total Deduction'], $table['groups']['Deductions']);
+        $headings = array_merge(...array_values($table['groups']));
+        $at = fn (string $heading) => array_search($heading, $headings, true);
+        $this->assertSame([300.0, 450.0, 1000.0], [$table['lines'][0][$at('Uniform Recovery')], $table['lines'][0][$at('Canteen Deduction')], $table['lines'][0][$at('Other Deductions')]]);
+        $this->assertSame([0.0, 200.0, 0.0], [$table['lines'][1][$at('Uniform Recovery')], $table['lines'][1][$at('Canteen Deduction')], $table['lines'][1][$at('Other Deductions')]]);
+        $this->assertEquals(650, $table['totals'][$at('Canteen Deduction')]);
+        $this->get(route('payroll.wage-sheet', $sheet))->assertOk();
+    }
 }
