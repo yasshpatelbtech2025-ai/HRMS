@@ -80,6 +80,14 @@ class BankDetailChange extends Model
         $change = self::pending()->firstOrNew(['employee_id' => $employee->getKey()]);
         $change->fill(['old' => $old, 'new' => $new, 'status' => 'pending', 'requested_by' => $user->getKey()])->save();
         Activity::record('updated', $employee, __('Bank account change sent to the director for approval'));
+        \App\Support\Intimate::approvers(
+            __('Bank account change for approval: :name', ['name' => $employee->full_name]),
+            [
+                __(':user changed the bank account of :name (:code, :company).', ['user' => $user->name, 'name' => $employee->full_name, 'code' => $employee->employee_code, 'company' => $employee->company?->establishment_name]),
+                __('The salary keeps going to the old account until the director approves the new one.'),
+            ],
+            route('employees.bank-changes'), __('Review bank changes'),
+        );
 
         return $employee->heldBankChange = $change;
     }

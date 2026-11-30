@@ -48,6 +48,13 @@ class BonusController extends Controller
         $company = Company::where('uuid', $data['company'])->firstOrFail();
         $sheet = $this->bonus->generate($company, (int) $data['fy'], $request->user());
         $count = $sheet->entries()->count();
+        if ($count) {
+            \App\Support\Intimate::approvers(
+                __('Bonus for approval: :company — :fy', ['company' => $company->establishment_name, 'fy' => $data['fy'].'-'.substr((string) ($data['fy'] + 1), -2)]),
+                [__(':user worked out the bonus of :company for :count employee(s). It is waiting for the director\'s approval.', ['user' => $request->user()->name, 'company' => $company->establishment_name, 'count' => $count])],
+                route('payroll.bonus', ['company' => $company->uuid]), __('Review the bonus'),
+            );
+        }
 
         return back()->with('status', $count
             ? trans_choice('Bonus worked out for :count employee.|Bonus worked out for :count employees.', $count)
@@ -66,6 +73,11 @@ class BonusController extends Controller
     {
         $data = $request->validate(['paid_on' => ['nullable', 'date']], [], ['paid_on' => 'date paid']);
         $this->bonus->approve($sheet, $request->user(), $data['paid_on'] ?? null);
+        \App\Support\Intimate::approvers(
+            __('Bonus approved: :company', ['company' => $sheet->company->establishment_name]),
+            [__(':user approved the bonus sheet of :company.', ['user' => $request->user()->name, 'company' => $sheet->company->establishment_name])],
+            route('payroll.bonus', ['company' => $sheet->company->uuid]), __('View the bonus'),
+        );
 
         return back()->with('status', __('Bonus sheet approved.'));
     }

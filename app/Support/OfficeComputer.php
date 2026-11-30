@@ -111,7 +111,14 @@ class OfficeComputer
         // One request at a time: a newer computer replaces the older request.
         $pending?->update(['status' => 'replaced', 'decided_at' => now()]);
 
-        return DeviceRequest::create(['user_id' => $user->id, 'token_hash' => $hash, 'name' => self::label($request), 'ip' => $request->ip(), 'status' => DeviceRequest::PENDING]);
+        $ask = DeviceRequest::create(['user_id' => $user->id, 'token_hash' => $hash, 'name' => self::label($request), 'ip' => $request->ip(), 'status' => DeviceRequest::PENDING]);
+        \App\Support\Intimate::approvers(
+            __('Office computer for approval: :name', ['name' => $user->name]),
+            [__(':name signed in from a new computer (:device, IP :ip) and asked for it to be their office computer. It is waiting for the director\'s approval.', ['name' => $user->name, 'device' => $ask->name, 'ip' => $ask->ip])],
+            route('firm.office-attendance'), __('Review the request'),
+        );
+
+        return $ask;
     }
 
     public static function approve(DeviceRequest $ask, User $director): void
