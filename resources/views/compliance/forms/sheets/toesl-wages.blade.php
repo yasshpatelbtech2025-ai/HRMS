@@ -23,7 +23,7 @@
     'columns' => [
         ['Sr. No', 'n'], ['Sr. No. in Employee register', 'sr'], ['Name', 'name'], ['Employe ID No', 'code'], ['Designation', 'designation'],
         ['Catagory (SK/SSK/USK)', null], ['Minimum Wages rate per month', fn ($r) => (float) ($r['employee']->position?->minimum_wage ?? 0) ?: '', 'money'],
-        ['No. of Days Worked', 'present', 'num', true], ['OT Hrs worked', 'ot_hours', 'num', true], ['PH Working Hours', null],
+        ['No. of Paid Days', 'paid_days', 'num', true], ['OT Hrs worked', 'ot_hours', 'num', true], ['PH Working Hours', null],
         ['Actual Earned Minimum Wages', 'basic_da', 'money', true],
         ['Basic + DA', 'rate_basic_da', 'money'], ['HRA', 'rate_hra', 'money'], ['Conveyance', 'rate_conveyance', 'money'],
         ['Basic + DA', 'basic_da', 'money', true], ['HRA', 'hra', 'money', true], ['Conveyance', 'conveyance', 'money', true], ['Payment Overtime', 'overtime', 'money', true],

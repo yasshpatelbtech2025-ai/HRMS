@@ -155,7 +155,7 @@ class ComplianceFormsTest extends TestCase
             'lc-form-20' => [['year' => 2026], ['Form 20', 'Leave Card', '0001', 'Gopal Bhat', '2026', '2', '0.1', '01-09-2026', '30-09-2026']],
             'lc-form-27' => [[], ['Form 27', 'Experience Certificate of Contract Employee', 'PI Industry', 'Gopal Bhat', '101209880378', '0001', '01-07-2026', 'Till date']],
             // TOESL set.
-            'toesl-wages' => [$september, ['Wages Sheet', 'From 01-09-2026 To 30-09-2026 (Monthly)', 'Highly Skilled', 'Gopal Bhat', '959.29', '1,918.58']],
+            'toesl-wages' => [$september, ['Wages Sheet', 'From 01-09-2026 To 30-09-2026 (Monthly)', 'Highly Skilled', 'No. of Paid Days', 'Gopal Bhat', '959.29', '1,918.58']],
             'toesl-attendance' => [$september, ['ATTENDANCE REGISTER', 'PI Industry', 'Total Payable days', 'Gopal Bhat', 'Total']],
             // Other acts.
             'form-25-half-yearly' => [['month' => 'december', 'year' => 2026], ['Form No. 25', 'Half Yearly Return', 'December, 2026', 'PI Industry', 'Srympex', 'Bharuch', '2']],
