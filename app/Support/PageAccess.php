@@ -78,6 +78,18 @@ class PageAccess
         return self::settable($user) && ($user->role === 'user' || $editor->isDirector());
     }
 
+    /**
+     * Deletes the director can give a user one by one (Company › User access › Page access): route => label.
+     * Users otherwise never delete; admins and the director always may. Kept in the user's permissions under "grants".
+     */
+    public const GRANTS = ['finance.destroy' => 'Delete invoices'];
+
+    /** Whether the login may make this delete: the director and admins always, a user when the director gave it. */
+    public static function mayDelete(User $user, string $route): bool
+    {
+        return $user->isAdmin() || (isset(self::GRANTS[$route]) && in_array($route, (array) ($user->permissions['grants'] ?? []), true));
+    }
+
     /** The login's level on a tab. */
     public static function levelOnTab(User $user, string $tab): string
     {

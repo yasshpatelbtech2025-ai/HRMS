@@ -36,7 +36,7 @@
         <div class="mx-auto" style="max-width: 190mm; min-width: 160mm;">@include('finance._invoice')</div>
     </div>
 
-    @if ($canWrite)
+    @if ($canWrite && \App\Support\PageAccess::mayDelete(auth()->user(), 'finance.destroy'))
         <form method="POST" action="{{ route('finance.destroy', $invoice) }}" class="mt-6" onsubmit="return confirm(@js(__('Delete invoice :no?', ['no' => $invoice->invoice_no])))">
             @csrf @method('DELETE')
             <button class="text-sm font-medium text-red-700 hover:underline">{{ __('Delete this invoice') }}</button>

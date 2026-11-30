@@ -166,10 +166,19 @@ class UserAccessController extends Controller
         $data = $request->validate([
             'levels' => ['required', 'array'],
             'levels.*' => [Rule::in(array_keys(PageAccess::LEVELS))],
+            'grants' => ['nullable', 'array'],
+            'grants.*' => [Rule::in(array_keys(PageAccess::GRANTS))],
         ]);
         // Only what differs from a tab's default (for this role) is kept, so new tabs get their default.
         $permissions = $tabs->mapWithKeys(fn ($tab) => [$tab => $data['levels'][$tab] ?? PageAccess::default($tab, $user)])
             ->reject(fn ($level, $tab) => $level === PageAccess::default($tab, $user))->all();
+        // Deletes given to a user one by one (admins may delete anyway); only the director gives or takes them.
+        $grants = $user->role === 'user' && $request->user()->isDirector()
+            ? array_values(array_unique($data['grants'] ?? []))
+            : (array) ($user->permissions['grants'] ?? []);
+        if ($user->role === 'user' && $grants) {
+            $permissions['grants'] = $grants;
+        }
         $user->forceFill(['permissions' => $permissions ?: null])->save();
 
         return redirect()->route('company.user-access')->with('status', __('Page access updated for :name.', ['name' => $user->name]));

@@ -19,7 +19,7 @@
                 @if ($user->isAdmin())
                     {{ __('Choose what :name can open; as an admin they have every page until you limit them here. Read only lets them look and print but not save, change or delete anything. On the pages they can open they see every company, and what only the director does (approving salary, bonus and bank account changes) stays yours.', ['name' => $user->name]) }}
                 @else
-                    {{ __('Choose what :name can open. Read only lets them look and print but not save or change anything. Whatever they can open, they only see the companies ticked for them, and they can never delete.', ['name' => $user->name]) }}
+                    {{ __('Choose what :name can open. Read only lets them look and print but not save or change anything. Whatever they can open, they only see the companies ticked for them, and they cannot delete anything you have not allowed under Extra permissions.', ['name' => $user->name]) }}
                 @endif
             </p>
         </div>
@@ -82,6 +82,25 @@
                 </section>
             @endforeach
         </div>
+
+        {{-- Deletes the director gives this user one by one (PageAccess::GRANTS); admins may delete anyway. --}}
+        @if ($user->role === 'user' && auth()->user()->isDirector())
+            <section class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">
+                <header class="border-b border-gray-100 px-4 py-3">
+                    <h3 class="text-sm font-semibold text-gray-900">{{ __('Extra permissions') }}</h3>
+                    <p class="text-xs text-gray-500">{{ __('Users cannot delete anything unless you allow it here. They also need Read & write on the page. Anything deleted goes to Recently deleted and can be restored.') }}</p>
+                </header>
+                <div class="space-y-2 px-4 py-3">
+                    @foreach (\App\Support\PageAccess::GRANTS as $grant => $label)
+                        <label class="flex items-center gap-2 text-sm text-gray-800">
+                            <input type="checkbox" name="grants[]" value="{{ $grant }}" @checked(in_array($grant, (array) ($user->permissions['grants'] ?? []), true))
+                                   class="rounded border-gray-300 text-brand-600 focus:ring-brand-500">
+                            {{ __($label) }}
+                        </label>
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         <div class="flex justify-end">
             <x-primary-button>{{ __('Save page access') }}</x-primary-button>
