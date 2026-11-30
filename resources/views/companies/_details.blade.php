@@ -10,6 +10,7 @@
         __('PO No') => $company->po_no,
         __('PT No') => $company->pt_no,
         __('Bank narration code') => $company->bank_narration_code,
+        __('Client org code') => $company->org_code,
         __('Contract') => $company->contract,
         __('Organization size') => trans_choice('{0} No employees|{1} 1 employee|[2,*] :count employees', $company->employees_count),
         __('Address') => collect([$company->address_line_1, $company->address_line_2, $company->village, $company->city, $company->taluka, $company->district, $company->state, $company->country])->filter()->implode(', '),

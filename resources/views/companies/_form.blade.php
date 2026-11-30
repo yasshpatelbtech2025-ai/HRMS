@@ -96,6 +96,16 @@
         </div>
 
         <div class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
+            <label for="{{ $modal }}-org_code" class="block pt-2 text-sm font-medium text-gray-700">{{ __('Client org code') }}</label>
+            <div class="mt-1 lg:col-span-3 lg:mt-0">
+                <x-text-input id="{{ $modal }}-org_code" name="org_code" class="block w-full uppercase" maxlength="20"
+                              :value="$value('org_code')" placeholder="A02" autocomplete="off" />
+                <p class="mt-1 text-xs text-gray-500">{{ __('The site\'s code with the principal employer (TOESL\'s Org. Code), shown on Payroll › OT details.') }}</p>
+                <x-input-error class="mt-2" :messages="$error('org_code')" />
+            </div>
+        </div>
+
+        <div class="lg:grid lg:grid-cols-4 lg:items-start lg:gap-4">
             <label for="{{ $modal }}-contract" class="block pt-2 text-sm font-medium text-gray-700">{{ __('Contract') }}</label>
             <div class="mt-1 lg:col-span-3 lg:mt-0">
                 <x-text-input id="{{ $modal }}-contract" name="contract" list="company-contracts" class="block w-full"

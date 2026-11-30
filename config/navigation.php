@@ -77,6 +77,7 @@ return [
         'loans' => 'Loan',
         'tds' => 'TDS',
         'bonus' => 'Bonus',
+        'ot-details' => 'OT details',
     ],
 
     // Money › PF: the month's PF sheet and ECR file.

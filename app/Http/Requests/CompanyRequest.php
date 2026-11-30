@@ -15,6 +15,7 @@ class CompanyRequest extends FormRequest
             'po_no' => ['nullable', 'string', 'max:50'],
             'pt_no' => ['nullable', 'string', 'max:30', 'regex:~^[0-9A-Z/-]+$~'],
             'bank_narration_code' => ['nullable', 'string', 'max:12', 'regex:~^[A-Z0-9]+$~'],
+            'org_code' => ['nullable', 'string', 'max:20'],
             'contract' => ['nullable', 'string', 'max:100'],
             'address_line_1' => ['nullable', 'string', 'max:255'],
             'address_line_2' => ['nullable', 'string', 'max:255'],

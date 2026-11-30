@@ -53,6 +53,7 @@ use App\Http\Controllers\Payroll\SalaryAdvanceController;
 use App\Http\Controllers\Payroll\SalaryGenerateController;
 use App\Http\Controllers\Payroll\SalaryRevisionController;
 use App\Http\Controllers\Payroll\SalaryStructureController;
+use App\Http\Controllers\Payroll\OtDetailsController;
 use App\Http\Controllers\Payroll\TdsController;
 use App\Http\Controllers\PayrollSettingController;
 use App\Http\Controllers\PfController;
@@ -391,6 +392,11 @@ Route::middleware(['auth', 'verified', 'throttle:app'])->group(function () {
             Route::get('template/{company}', 'template')->name('payroll.structure.template');
             Route::get('uploads/{upload}', 'download')->name('payroll.structure.download');
             Route::delete('uploads/{upload}', 'destroy')->name('payroll.structure.destroy');
+        });
+
+        Route::controller(OtDetailsController::class)->prefix('ot-details')->group(function () {
+            Route::get('/', 'index')->name('payroll.ot-details');
+            Route::get('{report}', 'download')->name('payroll.ot-details.download');
         });
 
         Route::controller(TdsController::class)->prefix('tds')->group(function () {

@@ -29,6 +29,7 @@ class Company extends Model
         'po_no',
         'pt_no',
         'bank_narration_code',
+        'org_code',
         'contract',
         'parent_company_id',
         'address_line_1',
