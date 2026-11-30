@@ -105,7 +105,9 @@ class WageSheetTest extends TestCase
     public function test_daramic_downloads_its_own_wage_sheet(): void
     {
         $this->actingAs(User::factory()->create());
-        $company = Company::factory()->create(['establishment_name' => 'Daramic Battery Separator India Pvt Ltd']);
+        $company = Company::factory()->create(['establishment_name' => 'Daramic Battery Separator India Pvt Ltd', 'contract' => 'Direct']);
+        // On the wage register like the TOESL sites, but not one: its own sheet, not the TOESL one.
+        \App\Models\PayrollSetting::create(['company_id' => $company->id, 'calculation_method' => 'wage_register']);
         $fitter = \App\Models\Position::factory()->for($company)->create(['name' => 'Fitter']);
         $employee = Employee::factory()->create(['company_id' => $company->id, 'first_name' => 'Rahul', 'middle_name' => null, 'last_name' => 'Valand', 'position_id' => $fitter->id,
             'date_of_joining' => '2024-07-01', 'account_number' => '137401513416', 'ifsc_code' => 'ICIC0001374', 'bank_name' => 'ICICI Bank']);
