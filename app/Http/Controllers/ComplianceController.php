@@ -10,11 +10,13 @@ use App\Models\ComplianceFormValue;
 use App\Models\ComplianceRegisterEntry;
 use App\Models\Employee;
 use App\Models\MedicalExamination;
+use App\Jobs\SendComplianceForms;
 use App\Services\Compliance\ComplianceForms;
+use App\Services\Compliance\FormPdf;
 use App\Support\TableExport;
-use Dompdf\Dompdf;
-use Dompdf\Options;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -29,9 +31,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class ComplianceController extends Controller
 {
-    /** Forms laid out in landscape when printed or saved as PDF. */
-    private const LANDSCAPE = ['form-29', 'form-32', 'id-card-register', 'bonus-form-a', 'bonus-form-c'];
-
     public function __construct(private ComplianceForms $forms) {}
 
     /**
@@ -341,29 +340,75 @@ class ComplianceController extends Controller
     /** Whether a form prints sideways: the older forms by name, the state sets by their definition. */
     private function landscape(string $view, array $data): bool
     {
-        return in_array($view, self::LANDSCAPE, true) || ($data['layout']['landscape'] ?? false);
+        return FormPdf::landscape($view, $data['layout'] ?? []);
     }
 
     private function pdf(array $data, string $view): Response
     {
-        $html = view('compliance.forms.document', $data + ['printing' => true, 'pdf' => true, 'autoPrint' => false, 'landscape' => $this->landscape($view, $data)])->render();
-        $headers = ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.Str::slug($data['title']).'-'.Str::slug($data['company']->establishment_name).'.pdf"'];
-        // Chrome prints it as the Print button does: A4, scaled to fit the page. Dompdf when Chrome is not there.
-        if (\App\Support\ChromePdf::available() && ! app()->runningUnitTests()) {
-            try {
-                return response(\App\Support\ChromePdf::fromHtml($html, 'form'), 200, $headers);
-            } catch (\RuntimeException $e) {
-                report($e);
+        return response(app(FormPdf::class)->render($data, $this->landscape($view, $data)), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.FormPdf::filename($data['title'], $data['company']->establishment_name).'"',
+        ]);
+    }
+
+    /**
+     * Print forms › Email: the ticked wage slips and per-employee forms, each employee getting their own as PDFs
+     * in one email (SendComplianceForms). One employee, or every employee of the company with an email address
+     * (for wage slips only: those paid that month).
+     */
+    public function email(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'company' => ['required', 'uuid'],
+            'forms' => ['required', 'array', 'min:1', 'max:20'],
+            'forms.*' => ['required', 'string', 'distinct'],
+            'to' => ['required', 'string'],
+            'month' => ['nullable', 'date_format:Y-m'],
+            'year' => ['nullable', 'integer', 'between:2000,2100'],
+        ]);
+        $company = Company::where('uuid', $data['company'])->firstOrFail();
+        $forms = collect($data['forms'])->filter(fn ($key) => $this->emailMode($key) !== null)->values();
+        if ($forms->isEmpty()) {
+            throw ValidationException::withMessages(['forms' => __('None of the ticked forms can be emailed to employees. Wage slips and the forms made out for one employee can.')]);
+        }
+        $month = $this->forms->month($request->duplicate(['month' => $data['month'] ?? null]));
+
+        $employees = Employee::where('company_id', $company->id)->orderBy('employee_code');
+        if ($data['to'] !== 'all') {
+            $employees->where('uuid', $data['to']);
+        } elseif ($forms->every(fn ($key) => $this->emailMode($key) === 'slip')) {
+            $employees->whereHas('payslips', fn ($q) => $q->where('company_id', $company->id)->whereDate('month', $month));
+        }
+        $employees = $employees->get();
+        if ($data['to'] !== 'all' && $employees->isEmpty()) {
+            throw ValidationException::withMessages(['to' => __('That employee is not in :company.', ['company' => $company->establishment_name])]);
+        }
+        [$sendable, $noEmail] = $employees->partition(fn (Employee $e) => filled(trim((string) $e->email)));
+
+        foreach ($sendable as $employee) {
+            SendComplianceForms::dispatch($company->id, $employee->id, $forms->all(), $month->format('Y-m'), $data['year'] ?? $this->forms->year($request), $request->user()->id);
+        }
+
+        return response()->json([
+            'message' => $sendable->isEmpty()
+                ? __('Nothing was sent: no email address for :who.', ['who' => $data['to'] === 'all' ? __('these employees') : $employees->first()->full_name])
+                : trans_choice('{1} Emailing :forms to :name. It goes out within a minute.|[2,*] Emailing :forms to :count employees, each their own. They go out within a few minutes.', $sendable->count(), [
+                    'forms' => $forms->map(fn ($key) => $this->definition($key)[1]['title'])->implode(', '), 'name' => $sendable->first()->full_name, 'count' => $sendable->count(),
+                ]),
+            'sent' => $sendable->count(),
+            'noEmail' => $noEmail->map(fn (Employee $e) => trim($e->employee_code.' '.$e->full_name))->values(),
+        ]);
+    }
+
+    /** 'slip', 'employee' or null: whether (and how) a form can be emailed to an employee (ComplianceForms::EMAILABLE). */
+    private function emailMode(string $form): ?string
+    {
+        foreach (config('compliance.acts') as $definition) {
+            if (isset($definition['forms'][$form]['view'])) {
+                return ComplianceForms::EMAILABLE[$definition['forms'][$form]['view']] ?? null;
             }
         }
-        $dompdf = new Dompdf((new Options)->set('isRemoteEnabled', false)->set('defaultFont', 'DejaVu Sans'));
-        $dompdf->loadHtml($html);
-        $dompdf->setPaper('A4', $this->landscape($view, $data) ? 'landscape' : 'portrait');
-        $dompdf->render();
 
-        return response($dompdf->output(), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.Str::slug($data['title']).'-'.Str::slug($data['company']->establishment_name).'.pdf"',
-        ]);
+        return null;
     }
 }

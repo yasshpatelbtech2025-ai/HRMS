@@ -29,7 +29,36 @@ use Illuminate\Support\Collection;
  */
 class ComplianceForms
 {
+    /**
+     * Forms that can be emailed to the employee they are about (Print forms › Email), by view: a wage slip
+     * ('slip': the month's slips cut down to the employee's own) or a form made out for one employee.
+     */
+    public const EMAILABLE = [
+        'gj-form-19' => 'slip', 'lc-form-5' => 'slip', 'mp-form-xii' => 'slip',
+        'gj-form-15-service' => 'employee', 'mp-form-xv' => 'employee', 'lc-form-27' => 'employee',
+        'gratuity-form-f' => 'employee', 'pf-form-10c' => 'employee', 'pf-form-19' => 'employee', 'pf-form-11' => 'employee', 'pf-form-2' => 'employee',
+    ];
+
     public function __construct(private MonthlyAttendance $attendance, private StaffRegister $staff) {}
+
+    /**
+     * A form's data for one employee only, to email to them: null when there is nothing of theirs on it
+     * (no wage slip that month).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function forEmployee(string $view, Company $company, Employee $employee, Request $request): ?array
+    {
+        $request = $request->duplicate(array_merge($request->query(), ['employee' => $employee->uuid]));
+        $data = $this->build($view, $company, $request);
+        if ((self::EMAILABLE[$view] ?? null) === 'slip') {
+            $data['rows'] = collect($data['rows'] ?? [])->filter(fn ($r) => $r['payslip'] && $r['employee']?->is($employee))->values();
+
+            return $data['rows']->isEmpty() ? null : $data;
+        }
+
+        return ($data['employee'] ?? null)?->is($employee) ? $data : null;
+    }
 
     /**
      * @return array<string, mixed> data for the form's view

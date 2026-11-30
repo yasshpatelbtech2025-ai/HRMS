@@ -570,4 +570,52 @@ class ComplianceFormsTest extends TestCase
         $page->assertSee(e($print), false);
         $this->get($print)->assertOk();
     }
+
+    public function test_print_forms_emails_each_employee_only_their_own_wage_slip(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->employee->update(['email' => 'gopal@example.com']);
+        $other = Employee::factory()->create(['company_id' => $this->company->id, 'shift_id' => $this->employee->shift_id, 'first_name' => 'Ravi', 'last_name' => 'Patel',
+            'employee_code' => '0002', 'date_of_joining' => '2026-07-01', 'pay_frequency' => 'daily', 'daily_rate' => 700, 'email' => 'ravi@example.com']);
+        $other->attendances()->create(['company_id' => $this->company->id, 'punched_at' => '2026-09-01 09:00', 'work_date' => '2026-09-01', 'type' => 'in']);
+        $other->attendances()->create(['company_id' => $this->company->id, 'punched_at' => '2026-09-01 18:00', 'work_date' => '2026-09-01', 'type' => 'out']);
+        app(PunchProcessor::class)->process($other->fresh('shift'), CarbonImmutable::parse('2026-09-01'), CarbonImmutable::parse('2026-09-01'));
+        $this->post(route('payroll.generate'), ['company_id' => $this->company->id, 'salary_month' => '2026-09']);
+        $noEmail = Employee::factory()->create(['company_id' => $this->company->id, 'employee_code' => '0003', 'first_name' => 'Mohan', 'last_name' => 'Das', 'email' => null]);
+
+        // The page offers it once a wage slip is ticked.
+        $this->get(route('compliance.print', ['company' => $this->company->uuid]))->assertOk()
+            ->assertSee('Email to')->assertSee('All employees (each gets their own)')->assertSee('0003 - Mohan Das (no email)');
+
+        // The wage slip, cut down to each employee's own.
+        $forms = app(\App\Services\Compliance\ComplianceForms::class);
+        $request = \Illuminate\Http\Request::create('/', 'GET', ['month' => '2026-09']);
+        $own = $forms->forEmployee('gj-form-19', $this->company, $this->employee, $request);
+        $this->assertCount(1, $own['rows']);
+        $this->assertTrue($own['rows'][0]['employee']->is($this->employee));
+        $this->assertNull($forms->forEmployee('gj-form-19', $this->company, $noEmail, $request)); // not paid in September
+
+        // All: each employee paid that month with an email gets one email with their slip; the one without an email is named.
+        $send = ['company' => $this->company->uuid, 'forms' => ['gj-form-19', 'gj-form-13'], 'month' => '2026-09', 'year' => 2026];
+        $this->postJson(route('compliance.print.email'), $send + ['to' => 'all'])->assertOk()->assertJson(['sent' => 2]);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\ComplianceFormsMail::class, 2);
+        foreach (['gopal@example.com' => 'gopal-bhat', 'ravi@example.com' => 'ravi-patel'] as $to => $slug) {
+            \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\ComplianceFormsMail::class, fn ($mail) => $mail->hasTo($to)
+                && count($mail->files) === 1 && $mail->files[0]['name'] === "form-19-wage-slip-{$slug}.pdf" && str_starts_with($mail->files[0]['pdf'], '%PDF'));
+        }
+
+        // One employee; one without an email is not sent anything.
+        $this->postJson(route('compliance.print.email'), $send + ['to' => $other->uuid])->assertOk()->assertJson(['sent' => 1]);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\ComplianceFormsMail::class, 3);
+        $this->postJson(route('compliance.print.email'), $send + ['to' => $noEmail->uuid])->assertOk()->assertJson(['sent' => 0, 'noEmail' => ['0003 Mohan Das']]);
+
+        // Registers only (everyone's data): refused. An employee of another company: refused.
+        $this->postJson(route('compliance.print.email'), ['forms' => ['gj-form-13'], 'to' => 'all'] + $send)->assertStatus(422)->assertJsonValidationErrors('forms');
+        $stranger = Employee::factory()->create(['email' => 'x@example.com']);
+        $this->postJson(route('compliance.print.email'), $send + ['to' => $stranger->uuid])->assertStatus(422)->assertJsonValidationErrors('to');
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\ComplianceFormsMail::class, 3);
+
+        // The demo login sends no email.
+        $this->actingAs(User::factory()->create(['is_demo' => true]))->postJson(route('compliance.print.email'), $send + ['to' => 'all'])->assertForbidden();
+    }
 }

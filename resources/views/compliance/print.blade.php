@@ -15,6 +15,8 @@
             'key' => $key, 'act' => $act['label'], 'title' => $f['title'],
             'url' => $company ? route('compliance.forms.show', [$company, $key]) : null,
             'document' => isset($f['document']),
+            // A wage slip or a form made out for one employee: can be emailed to the employees (Email below).
+            'email' => isset(\App\Services\Compliance\ComplianceForms::EMAILABLE[$f['view'] ?? '']),
         ]))->values();
     @endphp
 
@@ -47,6 +49,26 @@
 
             return {
                 items, picked: [], busy: false, done: 0, total: 0, failed: [],
+                emailTo: '', sending: false, mailNote: '', mailError: '', noEmail: [],
+                get emailable() { return this.items.filter((i) => i.email && this.picked.includes(i.key)); },
+                get notEmailable() { return this.items.filter((i) => ! i.email && this.picked.includes(i.key)); },
+                // Each employee gets their own wage slip / forms (never anyone else's), sent in the background.
+                async email() {
+                    if (! this.emailable.length || ! this.emailTo || this.sending) return;
+                    this.sending = true; this.mailNote = ''; this.mailError = ''; this.noEmail = [];
+                    const f = this.$refs.filters;
+                    try {
+                        const r = await fetch(@js(route('compliance.print.email')), {
+                            method: 'POST', credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
+                            body: JSON.stringify({ company: @js($company?->uuid), forms: this.emailable.map((i) => i.key), to: this.emailTo, month: f.month.value, year: f.year.value }),
+                        });
+                        const data = await r.json().catch(() => ({}));
+                        if (! r.ok) { this.mailError = data.errors ? Object.values(data.errors).flat().join(' ') : (data.message || @js(__('Could not send. Try again.'))); return; }
+                        this.mailNote = data.message; this.noEmail = data.noEmail || [];
+                    } catch (e) { this.mailError = @js(__('Could not send. Check the connection and try again.')); }
+                    finally { this.sending = false; }
+                },
                 get count() { return this.picked.length; },
                 actItems(act) { return this.items.filter((i) => i.act === act).map((i) => i.key); },
                 actAll(act) { const keys = this.actItems(act); return keys.every((k) => this.picked.includes(k)); },
@@ -155,6 +177,28 @@
                         <ul class="list-disc ps-5"><template x-for="title in failed" :key="title"><li x-text="title"></li></template></ul>
                     </div>
                 </div>
+                @if ($company && ! auth()->user()?->is_demo && \App\Support\CompanyAccess::canWrite('compliance.print.email'))
+                    {{-- Email: the ticked wage slips / per-employee forms, each employee getting only their own. --}}
+                    <div class="space-y-2 border-t border-gray-200 pt-4" x-show="emailable.length" x-cloak>
+                        <label class="block text-sm font-medium text-gray-700" for="bundle-email-to">{{ __('Email to') }}</label>
+                        <select id="bundle-email-to" x-model="emailTo" class="{{ $select }}">
+                            <option value="">{{ __('-- Choose --') }}</option>
+                            <option value="all">{{ __('All employees (each gets their own)') }}</option>
+                            @foreach ($employees as $option)
+                                <option value="{{ $option->uuid }}">{{ $option->employee_code }} - {{ $option->full_name }}{{ filled(trim((string) $option->email)) ? '' : ' ('.__('no email').')' }}</option>
+                            @endforeach
+                        </select>
+                        <p class="text-xs text-gray-500">{{ __('Sends') }} <span x-text="emailable.map((i) => i.title).join(', ')"></span>{{ __(', for the month above, as PDFs.') }}
+                            <template x-if="notEmailable.length"><span>{{ __('Registers are not emailed.') }}</span></template></p>
+                        <button type="button" @click="email()" :disabled="! emailTo || sending" class="{{ $btn }} border border-brand-600 bg-white text-brand-700 hover:bg-brand-50" x-text="sending ? @js(__('Sending…')) : @js(__('Email'))"></button>
+                        <p x-show="mailNote" x-cloak class="rounded-md bg-green-50 p-2 text-sm text-green-800" role="status" x-text="mailNote"></p>
+                        <p x-show="mailError" x-cloak class="rounded-md bg-red-50 p-2 text-sm text-red-700" role="alert" x-text="mailError"></p>
+                        <div x-show="noEmail.length" x-cloak class="rounded-md bg-amber-50 p-2 text-sm text-amber-800">
+                            {{ __('No email address, not sent:') }}
+                            <ul class="list-disc ps-5"><template x-for="name in noEmail" :key="name"><li x-text="name"></li></template></ul>
+                        </div>
+                    </div>
+                @endif
             </aside>
 
             <section class="rounded-lg bg-white shadow-sm ring-1 ring-gray-200">

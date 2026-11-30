@@ -31,7 +31,7 @@ return [
     ],
 
     // What the shared demo login may not do: send email (it would go from the firm's real mail accounts).
-    'not_for_demo' => ['employees.letters.email', 'payroll.payslips.email', 'payroll.salaries.email', 'firm.test-mail'],
+    'not_for_demo' => ['employees.letters.email', 'payroll.payslips.email', 'payroll.salaries.email', 'firm.test-mail', 'compliance.print.email'],
 
     // Company › Office computer: every admin and user sets their own (never the director, who signs in anywhere).
     'own_computer' => ['company.office-computer*'],
