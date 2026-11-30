@@ -44,6 +44,10 @@ class WageSheet
         if (\App\Models\PayrollSetting::firstOrNew(['company_id' => $sheet->company_id])->usesWageRegister()) {
             return ToeslWageSheet::download($sheet);
         }
+        // Daramic gets its own sheet, laid out as theirs.
+        if (DaramicWageSheet::applies($sheet)) {
+            return DaramicWageSheet::download($sheet);
+        }
         ['groups' => $groups, 'lines' => $lines, 'totals' => $totals, 'width' => $width] = self::table($sheet);
 
         $company = $sheet->company;

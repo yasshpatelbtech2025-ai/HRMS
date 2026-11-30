@@ -101,4 +101,47 @@ class WageSheetTest extends TestCase
         $this->assertEquals(52, $total['Payable Day']);
         $this->assertEmpty($total['Basic Per Day']);
     }
+
+    public function test_daramic_downloads_its_own_wage_sheet(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $company = Company::factory()->create(['establishment_name' => 'Daramic Battery Separator India Pvt Ltd']);
+        $fitter = \App\Models\Position::factory()->for($company)->create(['name' => 'Fitter']);
+        $employee = Employee::factory()->create(['company_id' => $company->id, 'first_name' => 'Rahul', 'middle_name' => null, 'last_name' => 'Valand', 'position_id' => $fitter->id,
+            'date_of_joining' => '2024-07-01', 'account_number' => '137401513416', 'ifsc_code' => 'ICIC0001374', 'bank_name' => 'ICICI Bank']);
+        $employee->forceFill(['employee_code' => 'SS1797'])->save();
+        $employee->salaryElements()->create(['element' => 'basic', 'daily' => 534.5, 'monthly' => 13897, 'yearly' => 166764]);
+        $employee->salaryElements()->create(['element' => 'hra', 'daily' => 298.57, 'monthly' => 7762.82, 'yearly' => 93153.84]);
+        \App\Models\EmployeeCodeChange::create(['employee_id' => $employee->id, 'old_code' => 'SS0882', 'new_code' => 'SS1797', 'status' => 'approved']);
+        $sheet = SalarySheet::create(['company_id' => $company->id, 'month' => '2026-10-01', 'generated_at' => now()]);
+        Payslip::create(['salary_sheet_id' => $sheet->id, 'company_id' => $company->id, 'employee_id' => $employee->id, 'month' => '2026-10-01', 'pay_frequency' => 'monthly',
+            'attendance' => ['paid_days' => 29, 'ot_hours' => 32, 'days_in_month' => 31],
+            'earnings' => [['key' => 'basic', 'label' => 'BASIC', 'amount' => 13000.42], ['key' => 'hra', 'label' => 'HRA', 'amount' => 7261.99], ['key' => 'bonus_amount', 'label' => 'BONUS', 'amount' => 1082.93], ['key' => 'overtime', 'label' => 'OVERTIME', 'amount' => 4276]],
+            'deductions' => [['key' => 'pf', 'label' => 'PF', 'amount' => 1560], ['key' => 'esi', 'label' => 'ESI', 'amount' => 129.57], ['key' => 'pt', 'label' => 'PT', 'amount' => 200],
+                ['key' => 'adjustment:1', 'label' => 'Canteen Deduction', 'amount' => 350], ['key' => 'adjustment:2', 'label' => 'Travelling Deduction', 'amount' => 350]],
+            'employer' => [['key' => 'employer_epf', 'amount' => 1690], ['key' => 'employer_esi', 'amount' => 561.48]],
+            'gross_earnings' => 25621.34, 'total_deductions' => 2589.57, 'net_pay' => 23032]);
+
+        $path = tempnam(sys_get_temp_dir(), 'dar').'.xlsx';
+        file_put_contents($path, $this->get(route('payroll.wage-sheet', $sheet))->assertOk()->streamedContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $cell = function (string $ref) use ($xml): string {
+            preg_match('~<c r="'.$ref.'"[^>]*?(?:/>|>(.*?)</c>)~s', $xml, $m);
+
+            return html_entity_decode(strip_tags(preg_replace('~<f>.*?</f>~', '', $m[1] ?? '')));
+        };
+
+        $this->assertStringContainsString('<sheet name="Oct 26"', $zip->getFromName('xl/workbook.xml'));
+        $this->assertSame(['Form 17 Register of wages', '46296', 'Payable   Day', 'Travelling', 'Canteen', 'Billing'], array_map($cell, ['A1', 'E4', 'H5', 'AA5', 'AB5', 'AP5']));
+        $this->assertSame(['1', 'SS0882', 'Rahul Valand', 'SS1797', 'Fitter', '29', '534.5', '298.57', '13000.42', '7261.99', '1082.93', '32', '4276'],
+            array_map($cell, ['A6', 'B6', 'C6', 'D6', 'F6', 'H6', 'I6', 'J6', 'M6', 'N6', 'Q6', 'U6', 'V6']));
+        $this->assertSame(['1560', '200', '129.57', '350', '350', '1690', '561.48', '23032', '31', '137401513416', 'RAHUL VALAND'],
+            array_map($cell, ['X6', 'Y6', 'Z6', 'AA6', 'AB6', 'AH6', 'AI6', 'AL6', 'AM6', 'AQ6', 'AZ6']));
+        foreach (['<f>SUM(I6:K6)</f>', '<f>M6+V6</f>', '<f>SUM(X6:AD6)</f>', '<f>W6+AH6+AI6+AJ6</f>', '<f>AK6*8.33%</f>', '<f>SUM(AP6:AP6)</f>'] as $formula) {
+            $this->assertStringContainsString($formula, $xml);
+        }
+        $this->assertSame('Total', $cell('C7'));
+    }
 }
