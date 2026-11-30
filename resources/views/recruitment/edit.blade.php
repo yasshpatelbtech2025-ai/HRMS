@@ -26,7 +26,7 @@
     <div class="mb-5">
         <a href="{{ route('recruitment.show', $resume) }}" class="text-13 text-ink-3 hover:text-ink hover:underline">← {{ __('Back to the resume') }}</a>
         <h2 class="mt-1 text-2xl font-bold text-ink">{{ __('Edit: :name', ['name' => $resume->name ?: $resume->original_name]) }}</h2>
-        <p class="mt-0.5 text-sm text-ink-3">{{ __('Correct anything read wrongly from :file. Empty rows are left out.', ['file' => $resume->original_name]) }}</p>
+        <p class="mt-0.5 text-sm text-ink-3">{{ $resume->hasFile() ? __('Correct anything read wrongly from :file. Empty rows are left out.', ['file' => $resume->original_name]) : __('Change any detail. Empty rows are left out.') }}</p>
     </div>
 
     @if ($errors->any())
@@ -98,6 +98,10 @@
                 {!! $field('designation', __('Designation'), 'text', ['maxlength' => 100]) !!}
                 {!! $field('current_company', __('Current / last company'), 'text', ['maxlength' => 150]) !!}
                 {!! $field('experience_years', __('Experience (years)'), 'number', ['min' => 0, 'max' => 60, 'step' => '0.1']) !!}
+                {!! $field('current_ctc', __('Current CTC (in lakhs)'), 'number', ['min' => 0, 'max' => 999, 'step' => '0.01']) !!}
+                {!! $field('expected_ctc', __('Expected CTC (in lakhs)'), 'number', ['min' => 0, 'max' => 999, 'step' => '0.01']) !!}
+                {!! $field('notice_period', __('Notice period'), 'text', ['maxlength' => 60]) !!}
+                {!! $field('resume_link', __('Resume link'), 'url', ['maxlength' => 500]) !!}
             </div>
             <div class="mt-5 space-y-3">
                 <p class="{{ $label }}">{{ __('Jobs') }}</p>

@@ -29,18 +29,24 @@
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2 print:hidden">
+            @if ($resume->hasFile())
             <a href="{{ route('recruitment.file', $resume) }}" @if ($resume->opensInBrowser()) target="_blank" rel="noopener" @endif class="{{ $button }}">
                 <x-icon name="document" class="size-4" />{{ $resume->opensInBrowser() ? __('View the file') : __('Download the file') }}
             </a>
+            @elseif ($resume->resume_link)
+            <a href="{{ $resume->resume_link }}" target="_blank" rel="noopener noreferrer" class="{{ $button }}"><x-icon name="document" class="size-4" />{{ __('Open the resume link') }}</a>
+            @endif
             @if ($resume->opensInBrowser())
                 <a href="{{ route('recruitment.file', [$resume, 'download' => 1]) }}" class="{{ $button }}"><x-icon name="download" class="size-4" />{{ __('Download') }}</a>
             @endif
             @if ($canEdit)
                 <a href="{{ route('recruitment.edit', $resume) }}" class="inline-flex items-center gap-2 rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"><x-icon name="pencil" class="size-4" />{{ __('Edit details') }}</a>
+                @if ($resume->hasFile())
                 <form method="POST" action="{{ route('recruitment.reread', $resume) }}" data-confirm="{{ __('Read the file again? The details read from it are replaced (your corrections too); the notes stay.') }}">
                     @csrf
                     <button class="{{ $button }}"><x-icon name="undo" class="size-4" />{{ __('Read again') }}</button>
                 </form>
+                @endif
             @endif
             @can('delete-records')
                 <form method="POST" action="{{ route('recruitment.destroy', $resume) }}" data-confirm="{{ __('Delete the resume of :name? It can be restored for 30 days from Settings › Recently deleted.', ['name' => $resume->name ?: $resume->original_name]) }}">
@@ -175,10 +181,19 @@
                 @endif
             </x-ui.card>
 
+            <x-ui.card :title="__('Job and pay')">
+                <dl class="divide-y divide-line">
+                    {!! $row(__('Current CTC'), $resume->current_ctc !== null ? __(':amount lakhs', ['amount' => rtrim(rtrim(number_format($resume->current_ctc, 2), '0'), '.')]) : null) !!}
+                    {!! $row(__('Expected CTC'), $resume->expected_ctc !== null ? __(':amount lakhs', ['amount' => rtrim(rtrim(number_format($resume->expected_ctc, 2), '0'), '.')]) : null) !!}
+                    {!! $row(__('Notice period'), $resume->notice_period) !!}
+                    {!! $row(__('Current location'), $resume->city) !!}
+                </dl>
+            </x-ui.card>
+
             <x-ui.card :title="__('The file')">
                 <dl class="divide-y divide-line">
-                    {!! $row(__('File'), $resume->original_name) !!}
-                    {!! $row(__('Type'), strtoupper($resume->file_type).($size ? ' · '.$size : '')) !!}
+                    {!! $row(__('File'), $resume->hasFile() ? $resume->original_name : ($resume->resume_link ?: __('No resume file (added from the candidates sheet)'))) !!}
+                    {!! $row(__('Type'), $resume->hasFile() ? strtoupper($resume->file_type).($size ? ' · '.$size : '') : null) !!}
                     {!! $row(__('Reading'), __(Resume::STATUSES[$resume->read_status] ?? $resume->read_status)) !!}
                     {!! $row(__('Added'), $resume->created_at->format('d M Y, h:i A').($resume->uploader ? ' · '.$resume->uploader->name : '')) !!}
                     @if ($resume->updated_at->gt($resume->created_at->addMinute()))

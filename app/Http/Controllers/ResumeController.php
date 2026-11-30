@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Models\Resume;
+use App\Support\Resumes\CandidateSheet;
 use App\Support\Resumes\ResumeImport;
+use App\Support\XlsxTemplate;
 use App\Support\Resumes\ResumeParser;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -168,6 +170,10 @@ class ResumeController extends Controller
             'experience_years' => ['nullable', 'numeric', 'between:0,60'],
             'current_company' => ['nullable', 'string', 'max:150'],
             'designation' => ['nullable', 'string', 'max:100'],
+            'current_ctc' => ['nullable', 'numeric', 'between:0,999'],
+            'expected_ctc' => ['nullable', 'numeric', 'between:0,999'],
+            'notice_period' => ['nullable', 'string', 'max:60'],
+            'resume_link' => ['nullable', 'url', 'max:500'],
             'skills' => ['nullable', 'string', 'max:5000'],
             'objective' => ['nullable', 'string', 'max:2000'],
             'hobbies' => ['nullable', 'string', 'max:300'],
@@ -228,11 +234,47 @@ class ResumeController extends Controller
         return redirect()->route('recruitment.show', $resume)->with('status', __('Resume of :name saved.', ['name' => $resume->name ?: $resume->original_name]));
     }
 
+    /**
+     * Upload candidates: the Candidates Data Upload Excel, one candidate a row, with any resume files it names
+     * (App\Support\Resumes\CandidateSheet). Only that template is taken.
+     */
+    public function candidates(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'sheet' => ['required', 'file', 'max:5120', 'mimes:xlsx'],
+            'files' => ['nullable', 'array', 'max:200'],
+            'files.*' => ['file', 'max:'.ResumeImport::MAX_KB],
+        ], ['sheet.mimes' => __('Upload the Candidates Data Upload template as an Excel (.xlsx) file.')], ['sheet' => 'candidates sheet']);
+
+        $files = collect(Arr::wrap($request->file('files')))->mapWithKeys(fn (UploadedFile $f) => [$f->getClientOriginalName() => $f->getRealPath()])->all();
+        try {
+            $result = CandidateSheet::import($request->file('sheet')->getRealPath(), 'xlsx', $files, $request->user());
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['sheet' => $e->getMessage()]);
+        }
+
+        $message = trans_choice('{0} No new candidate was added.|{1} 1 candidate added.|[2,*] :count candidates added.', count($result['added']), ['count' => count($result['added'])]);
+        if ($result['already']) {
+            $message .= ' '.trans_choice('{1} 1 was already in Recruitment.|[2,*] :count were already in Recruitment.', count($result['already']), ['count' => count($result['already'])]);
+        }
+        $redirect = redirect()->route('recruitment.index')->with('status', $message);
+
+        return $result['problems'] ? $redirect->with('error', implode(' ', array_slice($result['problems'], 0, 10))) : $redirect;
+    }
+
+    /** The Candidates Data Upload template, as the firm's own sheet. */
+    public function candidatesTemplate(): StreamedResponse
+    {
+        $xlsx = XlsxTemplate::make('candidates-upload.xlsx', [['name' => 'Sheet1', 'rows' => '', 'last' => 'M1']]);
+
+        return response()->streamDownload(fn () => print ($xlsx), 'Candidates Data Upload.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
     /** Opens the file in the browser (PDFs and photos), or downloads it (Word files, or with ?download=1). */
     public function file(Request $request, Resume $resume): StreamedResponse
     {
         $disk = Storage::disk(config('filesystems.employee_files'));
-        abort_unless($disk->exists($resume->path), 404, __('The file of this resume is missing.'));
+        abort_unless($resume->hasFile() && $disk->exists($resume->path), 404, __('The file of this resume is missing.'));
         $headers = ['Content-Type' => Resume::MIME_TYPES[$resume->file_type] ?? 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store'];
 
         return $request->boolean('download') || ! $resume->opensInBrowser()
@@ -243,6 +285,9 @@ class ResumeController extends Controller
     /** Reads the file again (after the reading has been improved, say): the details are replaced, the notes kept. */
     public function reread(Resume $resume): RedirectResponse
     {
+        if (! $resume->hasFile()) {
+            return back()->with('error', __('This candidate has no resume file to read.'));
+        }
         try {
             ResumeImport::reread($resume);
         } catch (InvalidArgumentException $e) {

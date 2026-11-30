@@ -36,6 +36,10 @@
                             class="inline-flex items-center gap-2 rounded-md bg-brand-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">
                         <x-icon name="upload" class="size-4" />{{ __('Upload resumes') }}
                     </button>
+                    <button type="button" x-on:click="$dispatch('open-modal', 'upload-candidates')"
+                            class="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink shadow-hairline hover:bg-sunken">
+                        <x-icon name="upload" class="size-4" />{{ __('Upload candidates (Excel)') }}
+                    </button>
                 @endif
             </div>
         </div>
@@ -154,7 +158,7 @@
                                 <td class="px-4 py-3">
                                     <a href="{{ route('recruitment.show', $resume) }}" class="font-medium text-ink hover:text-primary hover:underline">{{ $resume->name ?: __('(no name read)') }}</a>
                                     <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
-                                        <span class="rounded bg-sunken px-1.5 py-0.5 font-mono uppercase ring-1 ring-line">{{ $resume->file_type }}</span>
+                                        <span class="rounded bg-sunken px-1.5 py-0.5 font-mono uppercase ring-1 ring-line">{{ $resume->file_type ?: __('Sheet') }}</span>
                                         @if ($resume->read_status !== 'read')<span class="rounded bg-warn-soft px-1.5 py-0.5 font-medium text-warn">{{ __(\App\Models\Resume::STATUSES[$resume->read_status]) }}</span>@endif
                                         @if ($resume->applied_for)<span>{{ __('For :post', ['post' => $resume->applied_for]) }}</span>@endif
                                     </span>
@@ -196,7 +200,9 @@
                                 <td class="px-4 py-3">
                                     <x-row-menu>
                                         <a href="{{ route('recruitment.show', $resume) }}" role="menuitem" class="flex items-center gap-2 rounded-[5px] px-2.5 py-1.5 text-sm text-ink hover:bg-sunken"><x-icon name="eye" class="size-4 text-ink-3" />{{ __('Open') }}</a>
+@if ($resume->hasFile())
                                         <a href="{{ route('recruitment.file', $resume) }}" @if ($resume->opensInBrowser()) target="_blank" rel="noopener" @endif role="menuitem" class="flex items-center gap-2 rounded-[5px] px-2.5 py-1.5 text-sm text-ink hover:bg-sunken"><x-icon name="document" class="size-4 text-ink-3" />{{ $resume->opensInBrowser() ? __('View the file') : __('Download the file') }}</a>
+                                        @endif
                                         @if ($canAdd)
                                             <a href="{{ route('recruitment.edit', $resume) }}" role="menuitem" class="flex items-center gap-2 rounded-[5px] px-2.5 py-1.5 text-sm text-ink hover:bg-sunken"><x-icon name="pencil" class="size-4 text-ink-3" />{{ __('Edit details') }}</a>
                                         @endif
@@ -232,5 +238,6 @@
 
     @if ($canAdd)
         @include('recruitment._upload')
+        @include('recruitment._candidates')
     @endif
 </x-app-layout>

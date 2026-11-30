@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
 #[Fillable([
     'name', 'phone', 'alternate_phone', 'email', 'date_of_birth', 'gender', 'marital_status', 'languages', 'address', 'city', 'state',
     'pincode', 'applied_for', 'qualification', 'qualification_level', 'education', 'experience_years', 'current_company', 'designation',
-    'experience', 'skills', 'objective', 'hobbies', 'details', 'notes',
+    'experience', 'skills', 'objective', 'hobbies', 'details', 'notes', 'current_ctc', 'expected_ctc', 'notice_period', 'resume_link',
 ])]
 class Resume extends Model
 {
@@ -50,7 +50,7 @@ class Resume extends Model
             'experience' => 'array',
             'details' => 'array',
             'sections' => 'array',
-            'experience_years' => 'float',
+            'experience_years' => 'float', 'current_ctc' => 'float', 'expected_ctc' => 'float',
             'size' => 'integer',
         ];
     }
@@ -99,7 +99,15 @@ class Resume extends Model
     /** When the record is finally removed (30 days after deletion), so is the file. */
     public function pruning(): void
     {
-        Storage::disk(config('filesystems.employee_files'))->delete($this->path);
+        if ($this->path) {
+            Storage::disk(config('filesystems.employee_files'))->delete($this->path);
+        }
+    }
+
+    /** Whether a resume file was added (a candidate from the Candidates sheet may have none, or only a link). */
+    public function hasFile(): bool
+    {
+        return filled($this->path);
     }
 
     public function age(): ?int
@@ -127,7 +135,7 @@ class Resume extends Model
     /** PDFs and photos open in the browser; Word files are downloaded. */
     public function opensInBrowser(): bool
     {
-        return in_array($this->file_type, ['pdf', 'jpg', 'png'], true);
+        return $this->hasFile() && in_array($this->file_type, ['pdf', 'jpg', 'png'], true);
     }
 
     /**

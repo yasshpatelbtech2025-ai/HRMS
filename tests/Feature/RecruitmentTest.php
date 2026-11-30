@@ -185,6 +185,67 @@ class RecruitmentTest extends TestCase
         $this->get(route('employees.index'))->assertOk()->assertSee($picker, false); // the rest keep it
     }
 
+    /** A filled-in Candidates Data Upload sheet (the template with these rows under its headings). */
+    private function candidatesSheet(array $rows, bool $template = true): \Illuminate\Http\UploadedFile
+    {
+        $xml = '';
+        foreach ($rows as $i => $row) {
+            $n = $i + 2;
+            $xml .= \App\Support\XlsxTemplate::row($n, implode('', array_map(fn ($v, $k) => \App\Support\XlsxTemplate::cell(\App\Support\XlsxTemplate::letter($k + 1).$n, 0, $v), $row, array_keys($row))));
+        }
+        $xlsx = \App\Support\XlsxTemplate::make('candidates-upload.xlsx', [['name' => 'Sheet1', 'rows' => $xml, 'last' => 'M'.(count($rows) + 1)]]);
+        if (! $template) { // another sheet: no Expected CTC / Notice Period headings
+            $path = $this->dir.DIRECTORY_SEPARATOR.'other.xlsx';
+            $writer = \App\Support\SheetImport::writer();
+            $writer->openToFile($path);
+            $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues(['Name', 'Mobile', 'Email']));
+            $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues(['Asha', '9876543210', 'asha@example.com']));
+            $writer->close();
+
+            return new \Illuminate\Http\UploadedFile($path, 'other.xlsx', null, null, true);
+        }
+
+        return \Illuminate\Http\UploadedFile::fake()->createWithContent('candidates.xlsx', $xlsx);
+    }
+
+    public function test_candidates_are_uploaded_from_the_firms_excel_template_only(): void
+    {
+        $this->actingAs($this->admin);
+        $this->get(route('recruitment.index'))->assertOk()->assertSee('Upload candidates (Excel)')->assertSee('Download the template');
+        // The template: the firm's headings, in order.
+        $path = tempnam(sys_get_temp_dir(), 'tpl').'.xlsx';
+        file_put_contents($path, $this->get(route('recruitment.candidates.template'))->assertOk()->streamedContent());
+        $this->assertSame(array_values(\App\Support\Resumes\CandidateSheet::COLUMNS), \App\Support\SheetImport::sheets($path, 'xlsx', array_values(\App\Support\Resumes\CandidateSheet::COLUMNS))[0]['found']);
+
+        $resume = new \Illuminate\Http\UploadedFile($this->sampleDocx('ramesh.docx'), 'ramesh.docx', null, null, true);
+        $this->post(route('recruitment.candidates'), ['sheet' => $this->candidatesSheet([
+            ['Ramesh Kumar Patel', '+91 98250 12345', 'ramesh@example.com', 'B.E. Mechanical', '4.5', 'AutoCAD, SolidWorks', 'Lechler India', 'Fitter', '3.2', '4', '30 days', 'Bharuch', 'ramesh.docx'],
+            ['Asha Mehta', '9876543210', 'asha@example.com', 'B.Com', '2 years', 'Tally; Excel', 'GNAL', 'Accountant', '2.4', '3', 'Immediate', 'Dahej', 'https://drive.example.com/asha.pdf'],
+            ['Vikas Rao', '9000000001', '', 'ITI', '1', '', '', '', '', '', '', 'Ankleshwar', 'vikas.pdf'],
+            ['', '', '', '', '', '', '', '', '', '', '', '', ''],
+        ]), 'files' => [$resume]])->assertRedirect(route('recruitment.index'))->assertSessionHasNoErrors()
+            ->assertSessionHas('status', '3 candidates added.')->assertSessionHas('error', fn ($e) => str_contains($e, 'vikas.pdf'));
+
+        $ramesh = Resume::where('email', 'ramesh@example.com')->sole();
+        $this->assertTrue($ramesh->hasFile());
+        $this->assertSame(['Ramesh Kumar Patel', '9825012345', 'Fitter', 'Lechler India', 4.5, 3.2, 4.0, '30 days', 'Bharuch', "AutoCAD\nSolidWorks"],
+            [$ramesh->name, $ramesh->phone, $ramesh->designation, $ramesh->current_company, $ramesh->experience_years, $ramesh->current_ctc, $ramesh->expected_ctc, $ramesh->notice_period, $ramesh->city, $ramesh->skills]);
+        $asha = Resume::where('email', 'asha@example.com')->sole();
+        $this->assertFalse($asha->hasFile());
+        $this->assertSame(['https://drive.example.com/asha.pdf', 2.0, "Tally\nExcel"], [$asha->resume_link, $asha->experience_years, $asha->skills]);
+        $this->get(route('recruitment.show', $asha))->assertOk()->assertSee('Open the resume link')->assertSee('2.4 lakhs')->assertSee('Immediate')->assertDontSee('Read again');
+        $this->get(route('recruitment.file', $asha))->assertNotFound();
+        $this->post(route('recruitment.reread', $asha))->assertSessionHas('error');
+        $this->get(route('recruitment.index'))->assertOk()->assertSee('Asha Mehta');
+
+        // The same candidates again: not added twice.
+        $this->post(route('recruitment.candidates'), ['sheet' => $this->candidatesSheet([['Asha M', '98765 43210', '', '', '', '', '', '', '', '', '', '', '']])])
+            ->assertSessionHas('status', 'No new candidate was added. 1 was already in Recruitment.');
+        // Any other sheet is refused.
+        $this->post(route('recruitment.candidates'), ['sheet' => $this->candidatesSheet([], false)])->assertSessionHasErrors('sheet');
+        $this->assertSame(3, Resume::count());
+    }
+
     public function test_only_resume_files_are_taken(): void
     {
         $this->actingAs($this->admin);
