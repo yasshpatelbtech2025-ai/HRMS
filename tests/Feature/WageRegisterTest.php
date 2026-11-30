@@ -261,6 +261,68 @@ class WageRegisterTest extends TestCase
         ], PayrollInvoiceLines::for($this->company, $this->month)['lines']);
     }
 
+    public function test_the_wage_sheet_download_is_the_toesl_wages_sheet(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->company->update(['establishment_name' => 'Amneal Pharma - TOESL']);
+        $sheet = SalarySheet::create(['company_id' => $this->company->id, 'month' => '2026-09-01', 'generated_at' => now(), 'paid_date' => '2026-10-04']);
+        $fitter = $this->employee('Fitter', 534.50, ['basic' => 17285, 'hra' => 10370.93, 'conveyance' => 3982.33]);
+        $helper = $this->employee('Helper', 513.50, ['basic' => 13039, 'hra' => 3982.33]);
+        $fitter->position->update(['skill_category' => 'SK']);
+        $helper->position->update(['skill_category' => 'USK']);
+        $fitter->forceFill(['employee_code' => 'A020002', 'first_name' => 'Mahesh', 'middle_name' => null, 'last_name' => 'Thakor'])->save();
+        $helper->forceFill(['employee_code' => 'A020003', 'first_name' => 'Tushar', 'middle_name' => null, 'last_name' => 'Makvana'])->save();
+        foreach ([[$fitter, []], [$helper, [2, 3, 4, 5, 7]]] as [$employee, $absent]) {
+            $result = $this->calculate($employee->fresh(['shift', 'salaryElements', 'position']), $this->attendance($absent));
+            Payslip::create([
+                'salary_sheet_id' => $sheet->id, 'company_id' => $this->company->id, 'employee_id' => $employee->id, 'month' => '2026-09-01',
+                'pay_frequency' => 'monthly', 'attendance' => $result['attendance'], 'earnings' => $result['earnings'], 'deductions' => $result['deductions'],
+                'employer' => $result['employer'], 'gross_earnings' => $result['gross'], 'total_deductions' => $result['deduction_total'], 'net_pay' => $result['net'],
+            ]);
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'ws').'.xlsx';
+        file_put_contents($path, $this->get(route('payroll.wage-sheet', $sheet))->assertOk()->streamedContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path));
+        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $workbook = $zip->getFromName('xl/workbook.xml');
+        $cell = function (string $ref) use ($xml): string {
+            preg_match('~<c r="'.$ref.'"[^>]*?(?:/>|>(.*?)</c>)~s', $xml, $m);
+
+            return strip_tags($m[1] ?? '');
+        };
+
+        // The sheet's own top: title, the half-year's minimum wages by category (from the positions), site, period.
+        $this->assertSame('Wages Sheet', $cell('A1'));
+        $this->assertSame('Rate of minimum Wage and since the Date- From 01-04-2026  To 30-09-2026', $cell('A2'));
+        $this->assertSame('Site Name :Amneal Pharma', $cell('A3'));
+        $this->assertSame(['', '13897', '', '13351'], [$cell('O4'), $cell('S4'), $cell('Z4'), $cell('AG4')]);
+        $this->assertSame('Wage Period From :- 01 Sep 2026 To 30 Sep 2026', $cell('AC7'));
+        $this->assertSame('30', $cell('AM7'));
+        $this->assertSame('Employer Share', $cell('AG9'));
+        $this->assertSame('PF Adjustment 13%', $cell('AI10'));
+
+        // A row per employee, in code order: category, minimum wage a month, days, PH hours, rates, earnings, formulas, employer share.
+        $this->assertSame(['1', '1', 'Mahesh Thakor', 'A020002', 'Fitter', 'SK', '13897', '30', '0', '8'],
+            array_map($cell, ['A11', 'B11', 'C11', 'D11', 'E11', 'F11', 'G11', 'H11', 'I11', 'J11']));
+        $this->assertSame(['17285', '10370.93', '3982.33', '17285', '1328', '1157.62'], array_map($cell, ['L11', 'M11', 'N11', 'O11', 'S11', 'T11']));
+        $this->assertStringContainsString('<f>SUM(O11:U11)</f>', $xml);
+        $this->assertStringContainsString('<f>SUM(W11:AD11)</f>', $xml);
+        $this->assertStringContainsString('<f>V11-AE11</f>', $xml);
+        $this->assertSame(['1800', '139.6', '200', '1950', '604.92', '46299'], array_map($cell, ['W11', 'X11', 'Z11', 'AG11', 'AH11', 'AM11'])); // 04-10-2026
+        $this->assertSame(['A020003', 'USK', '13351'], array_map($cell, ['D12', 'F12', 'G12']));
+        $this->assertStringNotContainsString('<row r="13"', $xml);
+
+        // Prints as theirs: A4 landscape fitted to the page, headings repeated, page numbers; the headings blue.
+        $this->assertStringContainsString('<pageSetup paperSize="9" scale="35" orientation="landscape"/>', $xml);
+        $this->assertStringContainsString('<pageSetUpPr fitToPage="1"/>', $xml);
+        $this->assertStringContainsString('Page &amp;P of &amp;N', $xml);
+        $this->assertStringContainsString("'TOESL Sep 2026'!\$1:\$10", $workbook);
+        $this->assertStringContainsString("'TOESL Sep 2026'!\$A\$1:\$AN\$16", $workbook);
+        $this->assertStringContainsString('<a:accent5><a:srgbClr val="4BACC6"/>', $zip->getFromName('xl/theme/theme1.xml'));
+    }
+
     public function test_the_method_is_chosen_per_company_in_configs(): void
     {
         $this->actingAs(User::factory()->create());

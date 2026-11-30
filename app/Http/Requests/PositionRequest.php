@@ -19,6 +19,7 @@ class PositionRequest extends FormRequest
             'name' => ['required', 'string', 'max:255', Rule::unique('positions')->where('company_id', $companyId)->whereNull('deleted_at')->ignore($position)],
             'details' => ['required', 'string', 'max:255'],
             'minimum_wage' => ['nullable', 'numeric', 'min:0', 'max:99999'],
+            'skill_category' => ['nullable', Rule::in(array_keys(\App\Models\Position::SKILLS))],
             'is_active' => ['required', 'boolean'],
         ];
     }

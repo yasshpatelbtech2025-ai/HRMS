@@ -11,10 +11,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['company_id', 'name', 'details', 'minimum_wage', 'is_active'])]
+#[Fillable(['company_id', 'name', 'details', 'minimum_wage', 'skill_category', 'is_active'])]
 class Position extends Model
 {
     use Auditable, BelongsToCompany, HasFactory, HasUuids, Trashable;
+
+    /** Skill categories under the Minimum Wages Act, as the TOESL wages sheet shows them. */
+    public const SKILLS = ['HSK' => 'Highly skilled', 'SK' => 'Skilled', 'SSK' => 'Semi-skilled', 'USK' => 'Unskilled'];
 
     protected function casts(): array
     {

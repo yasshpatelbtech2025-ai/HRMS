@@ -48,6 +48,16 @@
             <p class="mt-1 text-xs text-gray-500">{{ __('For companies on the wage register: the monthly advance bonus is Bonus % × this × 26, pro-rated to paid days.') }}</p>
         </x-form-row>
 
+        <x-form-row :label="__('Skill category')" for="{{ $modal }}-skill_category" :messages="$error('skill_category')">
+            <select id="{{ $modal }}-skill_category" name="skill_category" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500">
+                <option value="">—</option>
+                @foreach (\App\Models\Position::SKILLS as $code => $label)
+                    <option value="{{ $code }}" @selected($value('skill_category') === $code)>{{ $code }} — {{ __($label) }}</option>
+                @endforeach
+            </select>
+            <p class="mt-1 text-xs text-gray-500">{{ __('Shown on the TOESL wages sheet (Category, and the minimum wage of each category at the top).') }}</p>
+        </x-form-row>
+
         <x-form-row :label="__('Is active')" required :messages="$error('is_active')">
             <div class="flex gap-6 pt-2 text-sm text-gray-700">
                 <label class="inline-flex items-center gap-2"><input type="radio" name="is_active" value="1" @checked($active === '1') class="text-brand-600 focus:ring-brand-500"> {{ __('Active') }}</label>

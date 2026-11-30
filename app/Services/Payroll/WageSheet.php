@@ -33,8 +33,17 @@ class WageSheet
     /** Earning keys with columns of their own; every other salary element gets one only when someone has it. */
     private const MAIN = ['basic', 'hra', 'conveyance'];
 
+    /** The headings' blue, as on the TOESL wages sheet (Excel's light "Aqua, Accent 5" under the group names). */
+    public const HEADING_FILL = 'DBEEF4';
+
+    public const GROUP_FILL = 'B7DEE8';
+
     public static function download(SalarySheet $sheet): StreamedResponse
     {
+        // A company whose salary follows the wage register (Amneal) gets the TOESL wages sheet, laid out and printing as theirs.
+        if (\App\Models\PayrollSetting::firstOrNew(['company_id' => $sheet->company_id])->usesWageRegister()) {
+            return ToeslWageSheet::download($sheet);
+        }
         ['groups' => $groups, 'lines' => $lines, 'totals' => $totals, 'width' => $width] = self::table($sheet);
 
         $company = $sheet->company;
@@ -176,8 +185,8 @@ class WageSheet
     {
         return response()->streamDownload(function () use ($groups, $lines, $totals, $company, $firm, $sheet, $width) {
             $bold = (new Style)->withFontBold(true);
-            $head = (new Style)->withFontBold(true)->withShouldWrapText(true)->withBackgroundColor('F2F2F2')->withCellAlignment(CellAlignment::CENTER);
-            $group = (new Style)->withFontBold(true)->withBackgroundColor('D9D9D9')->withCellAlignment(CellAlignment::CENTER);
+            $head = (new Style)->withFontBold(true)->withShouldWrapText(true)->withBackgroundColor(self::HEADING_FILL)->withCellAlignment(CellAlignment::CENTER);
+            $group = (new Style)->withFontBold(true)->withBackgroundColor(self::GROUP_FILL)->withCellAlignment(CellAlignment::CENTER);
 
             $writer = SheetImport::writer(function (Options $options) use ($groups, $width) {
                 $options->mergeCells(0, 1, $width - 1, 1);
