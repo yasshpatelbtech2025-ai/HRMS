@@ -177,6 +177,14 @@ class RecruitmentTest extends TestCase
         $this->assertDatabaseHas('activity_log', ['event' => 'created', 'subject_type' => Resume::class]);
     }
 
+    public function test_recruitment_pages_have_no_company_picker(): void
+    {
+        $this->actingAs($this->admin);
+        $picker = 'action="'.route('context.company').'"';
+        $this->get(route('recruitment.index'))->assertOk()->assertDontSee($picker, false);
+        $this->get(route('employees.index'))->assertOk()->assertSee($picker, false); // the rest keep it
+    }
+
     public function test_only_resume_files_are_taken(): void
     {
         $this->actingAs($this->admin);

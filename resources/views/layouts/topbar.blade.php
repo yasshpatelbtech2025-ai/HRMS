@@ -6,6 +6,8 @@
     </button>
 
     @php $currentCompany = \App\Support\CurrentCompany::get(); @endphp
+    {{-- Not on Recruitment: resumes belong to no client company. --}}
+    @unless (request()->routeIs('recruitment.*'))
     {{-- Company picker: most work is per client company, so it is always visible.
          The list loads on first open (prefetched on hover/focus). --}}
     <div x-data="{
@@ -75,6 +77,7 @@
             </ul>
         </div>
     </div>
+    @endunless
 
     <div class="min-w-0 flex-1">
         <x-global-search />
