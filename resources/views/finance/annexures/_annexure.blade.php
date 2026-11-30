@@ -3,7 +3,9 @@
     $money = fn ($n) => number_format((float) $n, 2);
     $num = fn ($x) => \App\Services\Finance\MasterInvoice::number($x);
     $manpower = $annexure->type === 'manpower';
-    $rate = \App\Services\Finance\MasterInvoice::percent((float) $v['service_rate']);
+    // The Service Charge line: an amount typed in; an older annexure's "@ x%".
+    $hasService = ($v['service_amount'] ?? '') !== '' || $v['service_rate'] > 0;
+    $serviceLabel = ($v['service_amount'] ?? '') !== '' ? __('Service Charge') : __('Service Charge@:rate', ['rate' => \App\Services\Finance\MasterInvoice::percent((float) $v['service_rate'])]);
 @endphp
 <div class="inv">
     <h1>{{ $annexure->title }}</h1>
@@ -31,8 +33,8 @@
                     <tr class="free"><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>
                 @endfor
                 <tr class="sum"><td></td><td>{{ __('Total') }}</td><td class="c">{{ rtrim(rtrim(number_format($t['days'], 2, '.', ''), '0'), '.') }}</td><td class="n">{{ $money($t['total']) }}</td><td></td></tr>
-                @if ($v['service_rate'] > 0)
-                    <tr><td></td><td>{{ __('Service Charge@:rate', ['rate' => $rate]) }}</td><td></td><td class="n">{{ $money($t['service']) }}</td><td></td></tr>
+                @if ($hasService)
+                    <tr><td></td><td>{{ $serviceLabel }}</td><td></td><td class="n">{{ $money($t['service']) }}</td><td></td></tr>
                     <tr class="sum grand"><td></td><td>{{ __('Total') }}</td><td></td><td class="n">{{ $money($t['grand']) }}</td><td></td></tr>
                 @endif
             </tbody>
@@ -42,8 +44,8 @@
                 @foreach ($v['rows'] as $i => $r)
                     <tr><td class="c">{{ $i + 1 }}</td><td>{{ $r['description'] }}</td><td class="n">{{ $num($r['amount']) !== null ? $money($num($r['amount'])) : $r['amount'] }}</td></tr>
                 @endforeach
-                @if ($v['service_rate'] > 0)
-                    <tr><td></td><td>{{ __('Service Charge@:rate', ['rate' => $rate]) }}</td><td class="n">{{ $money($t['service']) }}</td></tr>
+                @if ($hasService)
+                    <tr><td></td><td>{{ $serviceLabel }}</td><td class="n">{{ $money($t['service']) }}</td></tr>
                 @endif
                 <tr class="sum grand"><td></td><td>{{ __('Total Amounts') }}</td><td class="n">{{ $money($t['grand']) }}</td></tr>
             </tbody>

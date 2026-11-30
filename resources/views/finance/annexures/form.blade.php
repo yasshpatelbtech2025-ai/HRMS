@@ -18,7 +18,9 @@
             'rows' => $rows ?: [$ax::ROW[$type]],
             // The extra lines (arrears …), with blank ones to fill: three at least.
             'extras' => array_pad(array_values(array_map(fn ($r) => array_map('strval', (array) $r + $ax::EXTRA), (array) old('v.extras', $values['extras']))), $ax::FREE_ROWS, $ax::EXTRA),
-            'service_rate' => (string) old('v.service_rate', $values['service_rate'] ?: ''),
+            // The Service Charge, typed in as an amount; an older annexure's "@ x%" comes in as the amount it made.
+            'service_amount' => (string) old('v.service_amount', ($values['service_amount'] ?? '') !== '' ? $values['service_amount']
+                : ((float) ($values['service_rate'] ?? 0) > 0 ? (string) $ax::totals($values, $type)['service'] : '')),
         ];
         $action = $annexure ? route('finance.annexures.update', $annexure) : route('finance.annexures.store');
     @endphp
@@ -31,7 +33,7 @@
                     {{ __('Filled in from :file: check it, pick the company and month, then save.', ['file' => $uploaded]) }}
                 @elseif ($fromSalary !== null)
                     {{ __(':n employees filled in from the :month salary of :company: check and change what you need.', ['n' => count($fromSalary), 'month' => $month->format('F Y'), 'company' => $company->establishment_name]) }}
-                    @if (\App\Services\Finance\Annexure::wwss($company)){{ __('CTC includes :n% added for WWSS.', ['n' => \App\Services\Finance\Annexure::WWSS_ADD]) }}@endif
+                    {{ __('CTC as on the wage sheet: the gross pay plus the employer PF and ESIC. Type the Service Charge at the end.') }}
                 @elseif ($company && $month && $type === 'manpower' && ! $annexure)
                     {{ __('No salary generated for :month yet: type the employees.', ['month' => $month->format('F Y')]) }}
                 @elseif (! $annexure)
@@ -171,12 +173,14 @@
         @endif
 
         <section class="rounded-lg bg-white p-5 shadow-sm ring-1 ring-gray-200 lg:max-w-md">
-            <label class="mb-3 flex items-center justify-between gap-2 text-sm text-gray-700">{{ __('Service charge %') }}
-                <input name="v[service_rate]" x-model="service_rate" inputmode="decimal" placeholder="0" class="w-24 rounded-md border-gray-300 text-right text-sm shadow-sm focus:border-primary focus:ring-primary">
+            <label class="mb-3 flex items-center justify-between gap-2 text-sm text-gray-700">{{ __('Service charge (₹)') }}
+                <input name="v[service_amount]" x-model="service_amount" inputmode="decimal" placeholder="0.00" class="w-36 rounded-md border-gray-300 text-right text-sm shadow-sm focus:border-primary focus:ring-primary">
+                <input type="hidden" name="v[service_rate]" value="0">
             </label>
+            <p class="-mt-2 mb-3 text-xs text-gray-500">{{ __('Typed in: it prints as the Service Charge line after the Total.') }}</p>
             <dl class="space-y-1 text-sm tabular-nums">
                 <div class="flex justify-between font-semibold"><dt>{{ __('Total') }}</dt><dd x-text="fmt(totals().total)"></dd></div>
-                <div class="flex justify-between" x-show="n(service_rate) > 0"><dt x-text="'Service Charge @ ' + n(service_rate) + '%'"></dt><dd x-text="fmt(totals().service)"></dd></div>
+                <div class="flex justify-between" x-show="n(service_amount) > 0"><dt>{{ __('Service Charge') }}</dt><dd x-text="fmt(totals().service)"></dd></div>
                 <div class="flex justify-between border-t border-gray-200 pt-2 text-base font-bold"><dt>{{ __('Grand total') }}</dt><dd x-text="'₹' + fmt(totals().grand)"></dd></div>
             </dl>
         </section>
@@ -193,7 +197,7 @@
             const tag = (row) => ({ ...row, _id: ++id });
             const empty = state.type === 'manpower' ? { code: '', name: '', days: '', ctc: '', remarks: '' } : { description: '', amount: '' };
             return {
-                rows: state.rows.map(tag), extras: state.extras.map(tag), service_rate: state.service_rate,
+                rows: state.rows.map(tag), extras: state.extras.map(tag), service_amount: state.service_amount,
                 n(v) { const x = parseFloat(String(v ?? '').replace(/[,\s₹]/g, '')); return isNaN(x) ? 0 : x; },
                 round(v) { return Math.round(v * 100) / 100; },
                 fmt(v) { return v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
@@ -203,7 +207,7 @@
                 totals() {
                     const rows = this.rows.reduce((s, r) => s + this.n(state.type === 'manpower' ? r.ctc : r.amount), 0);
                     const total = this.round(rows + this.extras.reduce((s, r) => s + this.n(r.amount), 0));
-                    const service = this.round(total * this.n(this.service_rate) / 100);
+                    const service = this.round(this.n(this.service_amount));
                     return { total, service, grand: this.round(total + service) };
                 },
             };

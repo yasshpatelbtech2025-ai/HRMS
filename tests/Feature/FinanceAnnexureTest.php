@@ -35,11 +35,12 @@ class FinanceAnnexureTest extends TestCase
 
         $this->assertSame([['code' => 'SS0001', 'name' => $employee->full_name, 'days' => '27', 'ctc' => '28463.45', 'remarks' => '']], Annexure::fromSalary($company, \Carbon\CarbonImmutable::parse('2026-10-01')));
 
-        // A WWSS company: 4% more on each CTC (28463.45 × 1.04).
+        // A WWSS company too: the CTC as on the wage sheet, nothing added (the margin is the Service Charge typed at the end).
         $company->update(['establishment_name' => 'Micron Semiconductor - WWSS']);
-        $this->assertSame('29601.99', Annexure::fromSalary($company, \Carbon\CarbonImmutable::parse('2026-10-01'))[0]['ctc']);
+        $this->assertSame('28463.45', Annexure::fromSalary($company, \Carbon\CarbonImmutable::parse('2026-10-01'))[0]['ctc']);
         $this->actingAs(User::factory()->create());
-        $this->get(route('finance.annexures.create', ['company' => $company->uuid, 'month' => '2026-10', 'type' => 'manpower']))->assertOk()->assertSee('CTC includes 4% added for WWSS.');
+        $this->get(route('finance.annexures.create', ['company' => $company->uuid, 'month' => '2026-10', 'type' => 'manpower']))->assertOk()
+            ->assertSee('CTC as on the wage sheet')->assertSee('Service charge (₹)')->assertDontSee('added for WWSS');
         $company->update(['establishment_name' => 'Micron Semiconductor Technology India Pvt Ltd, Sanand']);
 
         $this->actingAs(User::factory()->create());
@@ -68,6 +69,18 @@ class FinanceAnnexureTest extends TestCase
             ->assertSee('padding: 36mm 14mm 12mm', false);
         $this->assertStringContainsString('spreadsheetml', $this->get(route('finance.annexures.download', $annexure))->assertOk()->headers->get('Content-Type'));
         $this->get(route('finance.annexures.edit', $annexure))->assertOk()->assertSee('Wage Arrears for the month of Sep 26');
+        // An annexure saved before keeps its Service Charge@4%; on its edit page that becomes the amount it made.
+        $this->get(route('finance.annexures.edit', $annexure))->assertOk()->assertSee('service_amount', false)->assertSee('2072.66', false);
+
+        // The Service Charge typed in as an amount: the last line, "Service Charge", then the Total.
+        $this->put(route('finance.annexures.update', $annexure), ['company' => $company->uuid, 'type' => 'manpower', 'month' => '2026-10', 'title' => 'Annexure - 1', 'site' => '',
+            'v' => ['rows' => [['name' => 'Chavda Chetanbhai Shivabhai', 'days' => '27', 'ctc' => '28463.45']], 'service_rate' => '0', 'service_amount' => '2,500']])->assertSessionHasNoErrors();
+        $annexure->refresh();
+        $this->assertEquals([28463.45, 2500, 30963.45], array_values(array_intersect_key(Annexure::totals($annexure->values, 'manpower'), array_flip(['total', 'service', 'grand']))));
+        $this->get(route('finance.annexures.show', $annexure))->assertOk()->assertSeeInOrder(['Total', '28,463.45', 'Service Charge', '2,500.00', 'Total', '30,963.45'])->assertDontSee('Service Charge@');
+        $this->put(route('finance.annexures.update', $annexure), ['company' => $company->uuid, 'type' => 'manpower', 'title' => 'Annexure - 1',
+            'v' => ['rows' => [['name' => 'A', 'ctc' => '1']], 'service_amount' => 'abc']])->assertSessionHasErrors('v.service_amount');
+
         $this->delete(route('finance.annexures.destroy', $annexure))->assertRedirect(route('finance.annexures'));
         $this->assertSoftDeleted($annexure);
     }

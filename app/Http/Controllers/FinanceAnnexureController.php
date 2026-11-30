@@ -137,8 +137,8 @@ class FinanceAnnexureController extends Controller
         }
         $label = fn (string $text, $amount, $days = '') => $manpower ? ['', $text, $days, $amount, ''] : ['', $text, $amount];
         $rows[] = $label('Total', $money($t['total']), $manpower ? $t['days'] : '');
-        if ($v['service_rate'] > 0) {
-            $rows[] = $label('Service Charge @'.MasterInvoice::percent($v['service_rate']), $money($t['service']));
+        if (($v['service_amount'] ?? '') !== '' || $v['service_rate'] > 0) {
+            $rows[] = $label(($v['service_amount'] ?? '') !== '' ? 'Service Charge' : 'Service Charge @'.MasterInvoice::percent($v['service_rate']), $money($t['service']));
             $rows[] = $label($manpower ? 'Total' : 'Total Amounts', $money($t['grand']));
         }
         $name = Str::slug($annexure->title.' '.($annexure->site ?? '').' '.$annexure->month?->format('M Y')) ?: 'annexure';
@@ -186,7 +186,8 @@ class FinanceAnnexureController extends Controller
             'v.rows' => ['array', 'max:500'], 'v.rows.*' => ['array'], 'v.rows.*.*' => $cell,
             'v.extras' => ['array', 'max:50'], 'v.extras.*' => ['array'], 'v.extras.*.*' => $cell,
             'v.service_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
-        ], [], ['v.service_rate' => 'service charge']);
+            'v.service_amount' => ['nullable', 'string', 'max:30', fn ($attribute, $value, $fail) => filled($value) && MasterInvoice::number($value) === null ? $fail(__('The service charge must be an amount.')) : null],
+        ], [], ['v.service_rate' => 'service charge', 'v.service_amount' => 'service charge']);
 
         $values = Annexure::normalize($data['v'], $data['type']);
         $errors = [];
