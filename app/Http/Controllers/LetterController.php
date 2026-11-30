@@ -53,6 +53,7 @@ class LetterController extends Controller
     public function print(Request $request): View
     {
         $data = $this->letterData($request);
+        $this->intimateLetterhead($data, $request);
 
         return view('employees.letters.print', [
             // What the Email button sends back, to make the same letter as a PDF.
@@ -86,8 +87,37 @@ class LetterController extends Controller
             'employee_id' => $data['employee']?->id, 'blank' => $data['blank'], 'letterhead' => $data['letterhead'], 'stamp' => $data['stamp'],
             'edits' => array_map(fn ($text) => (string) $text, $mail['edits'] ?? []),
         ], $mail['to'], $mail['subject'] ?? null, $mail['message'] ?? null, $request->user()->id);
+        $this->intimateLetterhead($data, $request, $mail['to']);
 
         return response()->json(['message' => __('The letter is being emailed to :email as a PDF. It goes out within a minute.', ['email' => implode(', ', $mail['to'])])]);
+    }
+
+    /**
+     * A letter made on the Srympex letterhead (printed or emailed): the director and the admins are told who made
+     * which letter, for whom. Letters without the letterhead are not.
+     *
+     * @param  array{letter: string, employee: ?Employee, blank: bool, letterhead: bool, stamp: bool}  $data
+     * @param  list<string>|null  $to  the addresses it was emailed to (null: printed)
+     */
+    private function intimateLetterhead(array $data, Request $request, ?array $to = null): void
+    {
+        if (! $data['letterhead']) {
+            return;
+        }
+        $title = \App\Support\Letters::LETTERS[$data['letter']]['title'] ?? 'Letter';
+        $employee = $data['employee'];
+        $for = $employee ? $employee->full_name.' ('.$employee->employee_code.', '.$employee->company?->establishment_name.')' : __('a blank letter (not for an employee in the HRMS)');
+
+        \App\Support\Intimate::approvers(
+            __(':letter on letterhead: :name', ['letter' => $title, 'name' => $employee?->full_name ?? __('blank letter')]),
+            [
+                $to
+                    ? __(':user emailed the :letter for :for on the Srympex letterhead to :to.', ['user' => $request->user()->name, 'letter' => $title, 'for' => $for, 'to' => implode(', ', $to)])
+                    : __(':user generated the :letter for :for on the Srympex letterhead.', ['user' => $request->user()->name, 'letter' => $title, 'for' => $for]),
+                $data['stamp'] ? __('With the firm\'s stamp and signature.') : null,
+            ],
+            route('employees.letters', array_filter(['letter' => $data['letter'], 'employee' => $employee?->uuid])), __('Open Letters'),
+        );
     }
 
     /**
