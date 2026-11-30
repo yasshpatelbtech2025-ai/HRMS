@@ -95,6 +95,15 @@ class EmployeeController extends Controller
         $files = $request->uploads() + ($joining?->storedFiles() ?? []);
         $employee = $save(new Employee, $request->safe()->except('joining_form'), $files);
         $joining?->markAdded($employee);
+        $employee->loadMissing(['company', 'position']);
+        \App\Support\Intimate::approvers(
+            __('New employee joined: :name — :company', ['name' => $employee->full_name, 'company' => $employee->company?->establishment_name]),
+            [
+                __(':user added :name (employee id :code) to :company:joining.', ['user' => $request->user()->name, 'name' => $employee->full_name, 'code' => $employee->employee_code, 'company' => $employee->company?->establishment_name, 'joining' => $joining ? ' '.__('from the joining form') : '']),
+                collect([$employee->position?->name ? __('Designation: :d', ['d' => $employee->position->name]) : null, $employee->date_of_joining ? __('Date of joining: :d', ['d' => $employee->date_of_joining->format('d-m-Y')]) : null, $employee->phone ? __('Mobile: :m', ['m' => $employee->phone]) : null])->filter()->implode(' · ') ?: null,
+            ],
+            route('employees.show', $employee), __('View the employee'),
+        );
 
         return redirect()->route('employees.index')->with('status', __('Employee :name added with employee id :code.', [
             'name' => $employee->full_name, 'code' => $employee->employee_code,

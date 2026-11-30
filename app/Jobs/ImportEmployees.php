@@ -109,6 +109,12 @@ class ImportEmployees implements ShouldQueue
                 }
             });
             $run->update(['status' => 'done', 'imported' => count($rows), 'errors' => $notes ?: null, 'finished_at' => now()]);
+            $company = \App\Models\Company::find($run->company_id);
+            \App\Support\Intimate::approvers(
+                __('Employees imported: :count — :company', ['count' => count($rows), 'company' => $company?->establishment_name]),
+                [__(':user imported :count employee(s) into :company from :file.', ['user' => \App\Models\User::find($run->user_id)?->name, 'count' => count($rows), 'company' => $company?->establishment_name, 'file' => $run->original_name])],
+                route('employees.index', ['company' => $company?->uuid]), __('View the employees'),
+            );
             Activity::record('bulk', $run, __('Imported :count employee(s) from :file', ['count' => count($rows), 'file' => $run->original_name]));
         } finally {
             @unlink($local);
