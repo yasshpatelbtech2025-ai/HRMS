@@ -11,7 +11,7 @@
         @foreach (array_chunk($pairs, 2) as $pair)
             <tr>
                 @foreach ($pair as [$label, $value])
-                    <td class="label">{{ $label }}</td><td class="sep">:</td><td>{{ filled($value) ? $value : '' }}</td>
+                    <td class="label{{ mb_strlen($label) > 45 ? ' long' : '' }}">{{ $label }}</td><td class="sep">:</td><td>{{ filled($value) ? $value : '' }}</td>
                 @endforeach
             </tr>
         @endforeach

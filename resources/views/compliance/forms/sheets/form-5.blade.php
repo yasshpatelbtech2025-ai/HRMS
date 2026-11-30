@@ -20,7 +20,7 @@
         <tr><td class="no">7.</td><td class="label">Referred by:&mdash;</td><td></td><td></td></tr>
         <tr><td></td><td class="label">(a) Name and address of the factory</td><td class="sep">:</td><td>{!! $dots($company->establishment_name.($address ? ', '.$address : '')) !!}</td></tr>
         <tr><td></td><td class="label">(b) Name of the manager</td><td class="sep">:</td><td>{!! $dots(null) !!}</td></tr>
-        <tr><td class="no">8.</td><td class="label">Manufacturing process in which young person is proposed to be employed</td><td class="sep">:</td><td>{!! $dots($x?->detail('process') ?? $e?->subDepartment?->name) !!}</td></tr>
+        <tr><td class="no">8.</td><td class="label long">Manufacturing process in which young person is proposed to be employed</td><td class="sep">:</td><td>{!! $dots($x?->detail('process') ?? $e?->subDepartment?->name) !!}</td></tr>
     </table>
     <p class="text" style="text-indent: 50px; margin-top: 16px;">
         I certify that I have personally examined the named person whose identification marks are {!! $dots($x?->detail('identification_marks'), 200) !!}

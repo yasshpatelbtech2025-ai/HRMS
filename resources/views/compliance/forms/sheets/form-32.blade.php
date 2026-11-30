@@ -11,7 +11,7 @@
     <h1>Health Register</h1>
     <br>
     <table class="fields" style="max-width: 760px;">
-        <tr><td class="no">1.</td><td class="label">Serial Number in the Register of adult Workers</td><td class="sep">:</td><td>{!! $value($e?->employee_code) !!}</td></tr>
+        <tr><td class="no">1.</td><td class="label long">Serial Number in the Register of adult Workers</td><td class="sep">:</td><td>{!! $value($e?->employee_code) !!}</td></tr>
         <tr><td class="no">2.</td><td class="label">Name of Worker</td><td class="sep">:</td><td>{!! $value($e?->full_name) !!}</td></tr>
         <tr><td class="no">3.</td><td class="label">Sex</td><td class="sep">:</td><td>{!! $value($e?->gender?->label()) !!}</td></tr>
         <tr><td class="no">4.</td><td class="label">Date of birth / Age</td><td class="sep">:</td><td>{!! $value($e?->date_of_birth ? $e->date_of_birth->format('d-m-Y').' / '.F::age($e).' Years' : null) !!}</td></tr>

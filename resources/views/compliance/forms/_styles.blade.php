@@ -17,8 +17,12 @@
     .sheet table.reg tr.colno td { font-weight: 600; background: #fafafa; }
     .sheet table.reg td.money { white-space: nowrap; }
     .sheet table.info td { padding: 5px 6px 5px 0; vertical-align: top; text-align: left; font-size: 16px; }
-    .sheet table.info td.label { width: 28%; }
-    .sheet table.info td.sep { width: 2%; }
+    /* Label : value. The label column is as wide as its labels (a long one wraps at 20em), the colon right after it,
+       and the value takes the rest; with two pairs on a row, the two values share the width evenly. */
+    .sheet table.info td.label { width: 1%; white-space: nowrap; padding-right: 4px; }
+    .sheet table.info td.label.long { white-space: normal; width: 20em; min-width: 20em; }
+    .sheet table.info td.sep { width: 1%; white-space: nowrap; padding: 5px 8px 5px 2px; }
+    .sheet table.info td.sep + td { width: 50%; padding-right: 18px; }
     .sheet .small { font-size: 13px; }
     .sheet td.nw { white-space: nowrap; }
     .sheet .scroll-x { overflow-x: auto; }
@@ -30,7 +34,8 @@
     .sheet .card14 { max-width: 900px; margin: 0 auto; padding: 32px 40px; border: 1px solid #d5d5d5; }
     .sheet .card14 table.reg td { text-align: left; padding: 9px 14px; font-size: 15px; }
     .sheet .card14 table.reg td.num { text-align: center; font-weight: 600; width: 6%; }
-    .sheet .card14 table.reg td.value { font-weight: 700; }
+    .sheet .card14 table.reg td.value { font-weight: 700; width: 38%; }
+    .sheet .card14 table.reg { table-layout: fixed; }
     .sheet .card14 .head td { border: none !important; padding: 8px 12px; font-size: 14px; }
     .sheet .card14 .head strong { font-size: 15px; }
 
@@ -40,9 +45,12 @@
     .sheet .cert.full { max-width: none; padding: 32px; }
     .sheet .cert .sub { margin-bottom: 4px; }
     .sheet .cert table.fields td { padding: 4px 0; vertical-align: top; text-align: left; border: none; }
-    .sheet .cert table.fields td.no { width: 36px; }
-    .sheet .cert table.fields td.label { width: 42%; }
+    .sheet table.fields td.sep { padding-left: 4px; padding-right: 6px; white-space: nowrap; }
+    .sheet .cert table.fields td.no { width: 36px; min-width: 36px; white-space: nowrap; padding-right: 8px; }
+    .sheet .cert table.fields td.label { width: 1%; white-space: nowrap; padding-right: 4px; }
+    .sheet .cert table.fields td.label.long { white-space: normal; width: 22em; min-width: 22em; }
     .sheet .cert table.fields td.sep { width: 24px; text-align: center; }
+    .sheet .cert table.fields td.sep + td { width: 100%; }
     .sheet .cert .dots { display: inline-block; min-width: 180px; border-bottom: 1px dotted #070707; padding: 0 6px; font-weight: 600; }
     .sheet .cert p.text { line-height: 2.1; }
     .sheet .cert .photo { float: right; width: 110px; height: 130px; border: 1px solid #070707; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; margin: 0 0 12px 16px; }
