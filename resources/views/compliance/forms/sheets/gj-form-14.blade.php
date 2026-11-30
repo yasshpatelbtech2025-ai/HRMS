@@ -7,7 +7,7 @@
         <h1>Employment Card</h1>
         <table class="info">
             <tr><td class="label">Name and address of contractor</td><td class="sep">:</td><td><strong>{{ $contractor }}</strong></td></tr>
-            <tr><td class="label">Name and address of establishment in/under which contract is carried on</td><td class="sep">:</td><td><strong>{{ $establishment }}</strong></td></tr>
+            <tr><td class="label long">Name and address of establishment in/under which contract is carried on</td><td class="sep">:</td><td><strong>{{ $establishment }}</strong></td></tr>
             <tr><td class="label">Nature of work and location of work</td><td class="sep">:</td><td><strong>{{ $location }}</strong></td></tr>
             <tr><td class="label">Name and address of principal employer</td><td class="sep">:</td><td><strong>{{ $establishment }}</strong></td></tr>
         </table>

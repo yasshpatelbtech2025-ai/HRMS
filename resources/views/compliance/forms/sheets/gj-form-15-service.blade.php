@@ -14,7 +14,7 @@
         'Name and address of the workman' => trim(($e->full_name ?? '').($e->exists ? ', '.\App\Services\Compliance\ComplianceForms::residence($e) : ''), ', '),
         'Age or date of birth' => $e->date_of_birth?->format('d-m-Y'), 'Identification marks' => '', "Father's / Husband's name" => $e->exists ? \App\Services\Compliance\ComplianceForms::guardian($e) : '',
     ] as $label => $value)
-        <tr><td class="label">{{ $label }}</td><td class="sep">:</td><td>{{ $value }}</td></tr>
+        <tr><td class="label{{ mb_strlen($label) > 45 ? ' long' : '' }}">{{ $label }}</td><td class="sep">:</td><td>{{ $value }}</td></tr>
     @endforeach
 </table>
 <table class="reg">

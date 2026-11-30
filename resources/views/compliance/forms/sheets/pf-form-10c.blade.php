@@ -27,10 +27,10 @@
     <p style="text-align: center;">Read the instructions before filling up this form</p>
     <p style="text-align: center; font-weight: 700;">WITHDRAWAL BENEFIT IS NOT ADMISSIBLE IF MEMBERSHIP IS LESS THAN 180 DAYS EXCLUDING NON CONTRIBUTING PERIOD</p>
     <table class="fields">
-        <tr><td class="no">1.</td><td class="label">Name of the Member (In Block Letters)<br>Name of the claimant(s)</td><td class="sep">:</td><td><strong>{{ mb_strtoupper($e->name_as_per_uan ?: $e->full_name) }}</strong><br>{!! $value('claimant') !!}</td></tr>
+        <tr><td class="no">1.</td><td class="label long">Name of the Member (In Block Letters)<br>Name of the claimant(s)</td><td class="sep">:</td><td><strong>{{ mb_strtoupper($e->name_as_per_uan ?: $e->full_name) }}</strong><br>{!! $value('claimant') !!}</td></tr>
         <tr><td class="no">2.</td><td class="label">Date of Birth (dd/mm/yyyy)</td><td class="sep">:</td><td>{{ $e->date_of_birth?->format('d/m/Y') }}</td></tr>
         <tr><td class="no">3.</td><td class="label">Father's Name<br>Husband's Name (if applicable)</td><td class="sep">:</td><td>{{ $father }}<br>{{ $female ? ($family['spouse']->full_name ?? '') : '' }}</td></tr>
-        <tr><td class="no">4.</td><td class="label">Name &amp; Address of the Establishment in which the member was last employed</td><td class="sep">:</td><td>{{ $company->establishment_name }}{{ $address ? ', '.$address : '' }}</td></tr>
+        <tr><td class="no">4.</td><td class="label long">Name &amp; Address of the Establishment in which the member was last employed</td><td class="sep">:</td><td>{{ $company->establishment_name }}{{ $address ? ', '.$address : '' }}</td></tr>
         <tr><td class="no">5.</td><td class="label">Code No. &amp; Account No.</td><td class="sep">:</td><td>
             Region / Off Code {!! $value('region_code', 'text', 90) !!} &nbsp; Estt. Code No. {!! $value('estt_code', 'text', 110) !!} &nbsp; A/c No. {!! $value('account_no', 'text', 110) !!}
         </td></tr>

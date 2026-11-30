@@ -53,7 +53,7 @@
         'Date of appointment.' => $employee->date_of_joining?->format('d-m-Y'),
         'Permanent address.' => \App\Services\Compliance\ComplianceForms::address($employee->address('permanent')),
     ] as $label => $value)
-        <tr><td style="width:4%">{{ $loop->iteration }}.</td><td class="label">{{ $label }}</td><td class="sep">:</td><td>{{ $value }}</td></tr>
+        <tr><td style="width:4%">{{ $loop->iteration }}.</td><td class="label{{ mb_strlen($label) > 45 ? ' long' : '' }}">{{ $label }}</td><td class="sep">:</td><td>{{ $value }}</td></tr>
     @endforeach
 </table>
 <table class="info" style="margin-top: 10px;">

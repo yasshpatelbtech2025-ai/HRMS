@@ -19,11 +19,11 @@
         <tr><td class="label">2) Factory / Institution Email Address</td><td class="sep">:</td><td>{{ $primary['email'] ?? '' }}</td></tr>
         <tr><td class="label">3) Factory / Institution Mobile Number</td><td class="sep">:</td><td>{{ $primary['mobile'] ?? '' }}</td></tr>
         <tr><td class="label">4) Name of the Owner / Employer</td><td class="sep">:</td><td>{{ $owner }}</td></tr>
-        <tr><td class="label">5) Nature of Established Factory / Institution</td><td class="sep">:</td><td>{{ $firm?->establishment_category ?? '' }}</td></tr>
+        <tr><td class="label long">5) Nature of Established Factory / Institution</td><td class="sep">:</td><td>{{ $firm?->establishment_category ?? '' }}</td></tr>
         <tr><td class="label">6) Address of the Factory / Institution</td><td class="sep">:</td><td>{{ $firmAddress }}</td></tr>
-        <tr><td class="label">7) Total number of employees registered in the institution as on {{ $ending->format('d-m-Y') }}</td><td class="sep">:</td><td><strong>{{ $count }}</strong></td></tr>
-        <tr><td class="label">8) (i) Employees / Workers Share @ Rs. 6.00 per Employee / Worker</td><td class="sep">:</td><td>{{ number_format($count * 6, 2) }}</td></tr>
-        <tr><td class="label">(ii) Employer / Owner Share @ Rs. 12.00 per Employee / Worker</td><td class="sep">:</td><td>{{ number_format($count * 12, 2) }}</td></tr>
+        <tr><td class="label long">7) Total number of employees registered in the institution as on {{ $ending->format('d-m-Y') }}</td><td class="sep">:</td><td><strong>{{ $count }}</strong></td></tr>
+        <tr><td class="label long">8) (i) Employees / Workers Share @ Rs. 6.00 per Employee / Worker</td><td class="sep">:</td><td>{{ number_format($count * 6, 2) }}</td></tr>
+        <tr><td class="label long">(ii) Employer / Owner Share @ Rs. 12.00 per Employee / Worker</td><td class="sep">:</td><td>{{ number_format($count * 12, 2) }}</td></tr>
     </table>
     <p><strong>9) Details of total fund to be paid to the Welfare Commissioner:</strong></p>
     <table class="reg">

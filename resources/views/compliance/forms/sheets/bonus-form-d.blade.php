@@ -8,7 +8,7 @@
 <p class="sub">(See rule 5)</p>
 <p class="caption">Annual Return-Bonus paid to employees for the accounting year ending on the {{ $yearEnd->format('jS F Y') }}</p>
 <table class="info">
-    <tr><td style="width:4%">1.</td><td class="label">Name of the establishment and is complete postal address</td><td class="sep">:</td><td>{{ $company->establishment_name }}{{ $address ? ', '.$address : '' }}</td></tr>
+    <tr><td style="width:4%">1.</td><td class="label long">Name of the establishment and is complete postal address</td><td class="sep">:</td><td>{{ $company->establishment_name }}{{ $address ? ', '.$address : '' }}</td></tr>
     <tr><td>2.</td><td>Nature of the Industry</td><td>:</td><td></td></tr>
     <tr><td>3.</td><td>Name of the Employer</td><td>:</td><td>{{ $contractor }}</td></tr>
     <tr><td>4.</td><td>Total Number of employees</td><td>:</td><td>{{ $totalEmployees }}</td></tr>
