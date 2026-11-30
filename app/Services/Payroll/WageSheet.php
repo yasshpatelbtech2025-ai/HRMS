@@ -90,7 +90,10 @@ class WageSheet
         // Deductions without a column of their own (advance, loan, TDS, others) go in "Other Deductions" when anyone has one.
         $known = ['pf', 'pt', 'esi', 'lwf'];
         $isPfAdjustment = fn (string $k, array $l) => $k === 'vpf' || ($k === 'adjustment' && preg_match('/\bP\.?F\b/i', $l['label']));
-        $otherDeduction = fn (string $k, array $l) => ! in_array($k, $known, true) && ! $isPfAdjustment($k, $l);
+        // Lechler's sheet has a Canteen column next to ESIC: the month's canteen deductions (Payroll › Salary adjustments).
+        $hasCanteen = (bool) preg_match('/lechler/i', (string) $sheet->company->establishment_name);
+        $isCanteen = fn (string $k, array $l) => $hasCanteen && $k === 'adjustment' && stripos((string) $l['label'], 'canteen') !== false;
+        $otherDeduction = fn (string $k, array $l) => ! in_array($k, $known, true) && ! $isPfAdjustment($k, $l) && ! $isCanteen($k, $l);
         $hasOther = $payslips->contains(fn (Payslip $p) => $sum($p->deductions, $otherDeduction) > 0);
 
         $groups = [
@@ -99,12 +102,12 @@ class WageSheet
             'Earnings' => [...array_map($name, $elements), 'Gross Salary', 'Adv Bonus', 'Gross Salary With Advance', 'PF Gross', 'ESIC Gross'],
             'OT' => ['OT Per Hours', 'OT Hours', 'OT Earnings'],
             'PH' => ['PH', 'PH OT', 'PH Wages'],
-            'Deductions' => ['PF', 'PT', 'Employee ESIC (0.75%)', 'PF Adjustment', 'LWF', ...($hasOther ? ['Other Deductions'] : []), 'Total Deduction'],
+            'Deductions' => ['PF', 'PT', 'Employee ESIC (0.75%)', ...($hasCanteen ? ['Canteen'] : []), 'PF Adjustment', 'LWF', ...($hasOther ? ['Other Deductions'] : []), 'Total Deduction'],
             ' ' => ['Arrear', 'Net Payable', 'PF 13%', 'ESIC 3.25%', 'PF 13% Adjustment Claim in Invoice', 'CTC'],
             'Bank Details' => ['UAN', 'ESIC No', 'A/C No', 'IFSC Code', 'Bank Name', 'Contact No', 'Email ID', 'FIRST NAME', 'LAST NAME', 'NAME'],
         ];
 
-        $lines = $payslips->map(function (Payslip $p, int $i) use ($holidayDays, $elements, $sum, $key, $bonusKeys, $isPfAdjustment, $otherDeduction, $hasOther) {
+        $lines = $payslips->map(function (Payslip $p, int $i) use ($holidayDays, $elements, $sum, $key, $bonusKeys, $isPfAdjustment, $otherDeduction, $hasOther, $hasCanteen, $isCanteen) {
             $e = $p->employee;
             $a = $p->attendance;
             $isDaily = $p->pay_frequency === 'daily';
@@ -148,7 +151,7 @@ class WageSheet
                 $esi > 0 ? round($earned[0] + $sum($p->earnings, $key('da')) + $ot + $ph, 2) : 0,
                 round($otRate, 2), $otHours, $ot,
                 $phDays, $phOt, $ph,
-                $sum($p->deductions, $key('pf')), $sum($p->deductions, $key('pt')), $esi, $sum($p->deductions, $isPfAdjustment), $sum($p->deductions, $key('lwf')),
+                $sum($p->deductions, $key('pf')), $sum($p->deductions, $key('pt')), $esi, ...($hasCanteen ? [$sum($p->deductions, $isCanteen)] : []), $sum($p->deductions, $isPfAdjustment), $sum($p->deductions, $key('lwf')),
                 ...($hasOther ? [$sum($p->deductions, $otherDeduction)] : []), (float) $p->total_deductions,
                 $arrear, (float) $p->net_pay, $employerPf, $employerEsi, $employerOther ?: 0, round((float) $p->gross_earnings + (float) collect($p->employer)->sum('amount'), 2),
                 $e->uan_code, $e->ip_number, $e->account_number, $e->ifsc_code, $e->bank_name, $e->phone, $e->email,
