@@ -115,6 +115,9 @@ class LettersTest extends TestCase
     public function test_others_types_in_a_letter_for_someone_not_in_the_hrms(): void
     {
         $this->get(route('employees.letters'))->assertSee('Others (type in the company and details)');
+        // A switch at the top: a letter for an employee in the HRMS, or a new one with every detail typed in.
+        $this->get(route('employees.letters', ['letter' => 'offer']))->assertOk()->assertSeeInOrder(['Employee in the HRMS', 'New letter (not in the HRMS)', 'Letter'])
+            ->assertSee(e(route('employees.letters', ['letter' => 'offer', 'language' => 'en', 'company' => 'others'])), false);
         $this->get(route('employees.letters', ['company' => 'others', 'letter' => 'offer']))
             ->assertOk()->assertSee('not in the HRMS')->assertSee('Company name and place')->assertSee('name="others" value="1"', false)->assertDontSee('Himanshu');
 

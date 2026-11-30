@@ -20,6 +20,12 @@
 
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_1fr]">
         <aside class="self-start rounded-lg bg-white p-4 shadow-sm ring-1 ring-gray-200">
+            {{-- For an employee in the HRMS (filled in from their record), or a new letter for someone who is not: every detail typed in. --}}
+            @php $tab = fn (bool $on) => 'rounded px-2 py-1.5 text-center text-13 font-medium '.($on ? 'bg-surface text-ink shadow-hairline' : 'text-ink-2 hover:text-ink'); @endphp
+            <nav class="mb-4 grid grid-cols-2 gap-1 rounded-md bg-sunken p-1" aria-label="{{ __('Who the letter is for') }}">
+                <a href="{{ route('employees.letters', ['letter' => $letter, 'language' => $language]) }}" class="{{ $tab(! $others) }}" @if (! $others) aria-current="page" @endif>{{ __('Employee in the HRMS') }}</a>
+                <a href="{{ route('employees.letters', ['letter' => $letter, 'language' => $language, 'company' => 'others']) }}" class="{{ $tab($others) }}" @if ($others) aria-current="page" @endif>{{ __('New letter (not in the HRMS)') }}</a>
+            </nav>
             <form method="GET" action="{{ route('employees.letters') }}" class="space-y-4">
                 <div>
                     <label for="letter-type" class="block text-13 font-medium text-ink-2">{{ __('Letter') }}</label>
@@ -40,7 +46,7 @@
                     </select>
                 </div>
 
-                <div>
+                <div @class(['hidden' => $others])>
                     <label for="letter-company" class="block text-13 font-medium text-ink-2">{{ __('Company') }}</label>
                     <select id="letter-company" name="company" onchange="this.form.employee.value = ''; this.form.submit()" class="{{ $select }}">
                         <option value="">{{ __('-- Choose a company --') }}</option>
