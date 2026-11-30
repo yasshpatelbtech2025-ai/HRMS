@@ -177,6 +177,8 @@
                 </x-select-field>
                 @endif
                 <x-field name="date_of_joining" type="date" :label="__('Joining Date')" required :value="$e->date_of_joining" />
+                <x-select-field name="skill_category" :label="__('Category (Skilled / Semi-Skilled / Unskilled)')" :value="$e->skill_category" :placeholder="__('Select category')"
+                                :options="array_map(fn ($label) => __($label), \App\Models\Employee::SKILL_CATEGORIES)" />
                 @endunless
             </div>
         </x-form-section>

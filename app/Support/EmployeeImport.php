@@ -49,6 +49,7 @@ class EmployeeImport
         'branch_address' => ['Branch Address'],
         'micr_code' => ['MICR Code'],
         'designation' => ['Designation', 'Position'],
+        'skill_category' => ['Category (SK/SSK/USK)', 'Category', 'Skill Category', 'Skill'],
         'department' => ['Department'],
         'phone' => ['Personal Contact Number *', 'Parsonal Contact Number', 'Contact Number', 'Mobile', 'Mobile No', 'Phone'],
         'alternate_phone' => ['Emergency Contact', 'Alternate Phone', 'Alternate Number'],
@@ -173,6 +174,7 @@ class EmployeeImport
             'ifsc_code' => $value('ifsc_code') ? strtoupper(str_replace(' ', '', $value('ifsc_code'))) : null,
             'micr_code' => $value('micr_code'),
             'designation' => $value('designation'),
+            'skill_category' => self::skillCategory($value('skill_category')),
             'department' => $value('department'),
             'addresses' => array_filter([
                 'present' => $present ? ['address_line_1' => $present] : null,
@@ -271,5 +273,19 @@ class EmployeeImport
             'Blood Group' => config('employee.blood_groups'),
             'Dates' => ['DD/MM/YYYY', 'YYYY-MM-DD'],
         ];
+    }
+
+    /** A category as typed (SK, Skilled, semi skilled, USK, unskilled …) as its code; null when it is none of them. */
+    public static function skillCategory(?string $text): ?string
+    {
+        $t = preg_replace('/[^a-z]/', '', mb_strtolower((string) $text));
+
+        return match (true) {
+            $t === '' => null,
+            in_array($t, ['ssk', 'semiskilled', 'semi'], true) => 'SSK',
+            in_array($t, ['usk', 'unskilled', 'us'], true) => 'USK',
+            in_array($t, ['sk', 'skilled', 's'], true) => 'SK',
+            default => null,
+        };
     }
 }

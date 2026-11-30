@@ -70,6 +70,7 @@ class EmployeeRequest extends FormRequest
             // An employee changes company only by Transfer, which keeps each company's history.
             'company_id' => ['required', 'integer', new AccessibleCompany('id'), Rule::exists('companies', 'id')->whereNull('deleted_at'), ...($employee ? [Rule::in([$employee->company_id])] : [])],
             'date_of_joining' => ['required', 'date'],
+            'skill_category' => ['nullable', Rule::in(array_keys(\App\Models\Employee::SKILL_CATEGORIES))],
 
             // Addresses
             'permanent_address_is_present' => ['boolean'],

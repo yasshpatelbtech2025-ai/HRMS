@@ -207,6 +207,11 @@ class ImportEmployees implements ShouldQueue
                 ?? Department::query()->forceCreate(['company_id' => $companyId, 'name' => $data['department']]))->id;
         }
 
+        // No category on the row: whatever the employee has is kept.
+        if (blank($data['skill_category'] ?? null)) {
+            unset($data['skill_category']);
+        }
+
         return Arr::except($data, ['designation', 'department']);
     }
 }

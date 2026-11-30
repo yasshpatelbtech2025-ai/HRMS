@@ -121,7 +121,7 @@ class ToeslWageSheet
 
             return array_merge($r, [
                 'sr' => $i + 1,
-                'category' => $position?->skill_category,
+                'category' => $r['employee']->skill_category ?: $position?->skill_category, // the employee's, else their designation's
                 'minimum_wage' => (float) $position?->minimum_wage > 0 ? round((float) $position->minimum_wage * self::WORKING_DAYS, 2) : null,
                 'ph_hours' => (float) ($p->attendance['ph_hours'] ?? 0),
                 // PF adjustment: the employee's (VPF / a PF adjustment line) and what else the employer pays beyond PF, ESIC and LWF.

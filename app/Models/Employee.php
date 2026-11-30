@@ -163,6 +163,17 @@ class Employee extends Model
         return Attribute::get(fn () => collect([$this->first_name, $this->middle_name, $this->last_name])->filter()->implode(' '));
     }
 
+    /** Categories under the Minimum Wages Act: code => the word shown (the Category (SK/SSK/USK) column). */
+    public const SKILL_CATEGORIES = ['SK' => 'Skilled', 'SSK' => 'Semi-Skilled', 'USK' => 'Unskilled'];
+
+    /** The employee's category in words: their own, else their designation's (Employees › Positions). */
+    public function skillCategoryLabel(): ?string
+    {
+        $code = $this->skill_category ?: $this->position?->skill_category;
+
+        return $code ? (self::SKILL_CATEGORIES[$code] ?? \App\Models\Position::SKILLS[$code] ?? $code) : null;
+    }
+
     public function address(string $type): ?EmployeeAddress
     {
         return $this->addresses->firstWhere('type', $type);

@@ -189,6 +189,7 @@
                         <th class="px-4 py-3"><span class="sr-only">{{ __('Action') }}</span></th>
                         @if ($columns['date_of_birth'])<th class="px-4 py-3">{{ __('Date of Birth') }}</th>@endif
                         @if ($columns['designation'])<th class="px-4 py-3">{{ __('Designation') }}</th>@endif
+                        @if ($columns['category'])<th class="px-4 py-3">{{ __('Category (SK/SSK/USK)') }}</th>@endif
                         @if ($columns['joining_date'])<x-sort-header column="joining_date" class="px-4 py-3">{{ __('Joining Date') }}</x-sort-header>@endif
                         @if ($columns['gender'])<th class="px-4 py-3">{{ __('Gender') }}</th>@endif
                         @if ($columns['shift'])<x-sort-header column="shift" class="px-4 py-3">{{ __('Shift') }}</x-sort-header>@endif
@@ -267,15 +268,16 @@
                             </td>
                             @if ($columns['date_of_birth'])<td class="px-4 py-3 whitespace-nowrap">{{ $employee->date_of_birth?->toDateString() }}</td>@endif
                             @if ($columns['designation'])<td class="px-4 py-3">{{ $employee->position?->name }}</td>@endif
+                            @if ($columns['category'])<td class="px-4 py-3">{{ $employee->skillCategoryLabel() }}</td>@endif
                             @if ($columns['joining_date'])<td class="px-4 py-3 whitespace-nowrap">{{ $employee->date_of_joining?->toDateString() }}</td>@endif
                             @if ($columns['gender'])<td class="px-4 py-3">{{ $employee->gender?->label() }}</td>@endif
                             @if ($columns['shift'])<td class="px-4 py-3">{{ $employee->shift?->name }}</td>@endif
                         </tr>
                     @empty
                         @if ($filtering || $status || request('search'))
-                            <x-empty-state colspan="17" icon="search" :title="__('No employees match these filters.')">{{ __('Try a different search or clear the filters.') }}</x-empty-state>
+                            <x-empty-state colspan="18" icon="search" :title="__('No employees match these filters.')">{{ __('Try a different search or clear the filters.') }}</x-empty-state>
                         @else
-                            <x-empty-state colspan="17" icon="users" :title="__('No employees yet')">
+                            <x-empty-state colspan="18" icon="users" :title="__('No employees yet')">
                                 {{ __('Add your first employee to start tracking attendance, payroll and compliance.') }}
                                 <x-slot name="action"><a href="{{ route('employees.create') }}" class="inline-flex items-center gap-2 rounded-md bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-700">+ {{ __('Add employee') }}</a></x-slot>
                             </x-empty-state>

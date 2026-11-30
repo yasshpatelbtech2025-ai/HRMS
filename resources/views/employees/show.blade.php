@@ -102,6 +102,7 @@
             __('Department') => $e->department?->name,
             __('Sub Department') => $e->subDepartment?->name,
             __('Designation') => $e->position?->name,
+            __('Category') => $e->skillCategoryLabel(),
             __('Employee Type') => $e->employment_type?->label(),
             __('Pay Frequency') => (config('employee.pay_frequencies')[$e->pay_frequency] ?? '').($e->follows_company_basis ? ' ('.__('company default').')' : ''),
             __('Hourly Rate') => $e->hourly_rate,

@@ -85,6 +85,32 @@ class EmployeeFullExportTest extends TestCase
         $this->assertSame(['Asian Paints - WWSS'], array_keys($this->sheets($response->streamedContent())));
     }
 
+    public function test_the_category_is_next_to_the_designation_in_the_export_the_list_and_the_details(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $fitter = \App\Models\Position::factory()->for($this->rallis)->create(['name' => 'Fitter']);
+        $helper = \App\Models\Position::factory()->for($this->rallis)->create(['name' => 'Helper', 'skill_category' => 'USK']);
+        $dharmesh = Employee::where('employee_code', 'R001')->first();
+        $dharmesh->update(['position_id' => $fitter->id, 'skill_category' => 'SSK']);
+        $other = Employee::factory()->create(['company_id' => $this->rallis->id, 'first_name' => 'Mohan', 'employee_code' => 'R002', 'position_id' => $helper->id]);
+
+        // Full data: "Category (SK/SSK/USK)" right after Designation, the rows in words; none of their own: their designation's.
+        $sheet = $this->sheets($this->get(route('employees.export-full', ['company_id' => $this->rallis->id]))->assertOk()->streamedContent())['Rallis C44 Direct'];
+        $at = array_search('Designation', $sheet[0], true);
+        $this->assertSame('Category (SK/SSK/USK)', $sheet[0][$at + 1]);
+        $this->assertSame(['Fitter', 'Semi-Skilled'], array_slice(array_values(array_filter(array_slice($sheet, 1), fn ($r) => in_array('R001', $r, true)))[0], $at, 2));
+        $this->assertSame(['Helper', 'Unskilled'], array_slice(array_values(array_filter(array_slice($sheet, 1), fn ($r) => in_array('R002', $r, true)))[0], $at, 2));
+
+        // The list (a column next to Designation) and the employee's details.
+        $this->get(route('employees.index', ['company_id' => $this->rallis->id]))->assertOk()
+            ->assertSeeInOrder(['Designation', 'Category (SK/SSK/USK)'])->assertSeeInOrder(['Fitter', 'Semi-Skilled']);
+        $this->get(route('employees.show', $dharmesh))->assertOk()->assertSeeInOrder(['Designation', 'Fitter', 'Category', 'Semi-Skilled']);
+        $this->get(route('employees.edit', $dharmesh))->assertOk()->assertSee('name="skill_category"', false)->assertSee('Semi-Skilled');
+
+        // The import reads it as typed.
+        $this->assertSame(['SK', 'SSK', 'USK', 'USK', null, null], array_map([\App\Support\EmployeeImport::class, 'skillCategory'], ['Skilled', 'Semi Skilled', 'USK', 'un-skilled', '', 'Manager']));
+    }
+
     public function test_users_cannot_download_full_data(): void
     {
         $this->actingAs(User::factory()->user([$this->rallis])->create());

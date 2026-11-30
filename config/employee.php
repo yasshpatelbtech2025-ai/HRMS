@@ -102,6 +102,7 @@ return [
         'email' => ['Email', false],
         'date_of_birth' => ['Date Of Birth', true],
         'designation' => ['Designation', true],
+        'category' => ['Category (SK/SSK/USK)', true],
         'joining_date' => ['Joining Date', true],
         'gender' => ['Gender', false],
         'shift' => ['Shift', true],
