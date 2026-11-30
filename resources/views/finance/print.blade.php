@@ -13,7 +13,7 @@
         .bar { display: flex; gap: 8px; justify-content: flex-end; max-width: 210mm; margin: 16px auto; padding: 0 4px; font-family: system-ui, sans-serif; }
         .bar button, .bar label { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 6px; border: 1px solid #c7c7c7; background: #fff; cursor: pointer; display: flex; align-items: center; gap: 6px; }
         .bar button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-        .page { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: #fff; padding: 12mm 14mm; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+        .page { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: #fff; padding: 36mm 14mm 12mm; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
         body.lh .page { background: url('{{ asset('images/srympex-letterhead.png') }}') top center / 210mm 297mm repeat-y; padding-top: 36mm; padding-bottom: 41mm; }
         @page { size: A4 portrait; margin: 0; }
         @media print {
@@ -32,6 +32,6 @@
     <img class="lh-img" src="{{ asset('images/srympex-letterhead.png') }}" alt="">
     <div class="lh-flow"><div class="page">@include('finance._invoice')</div></div>
     {{-- A4 pages as the letters print: clear of the letterhead, no stray last page, a part-filled page centred. --}}
-    @include('partials.a4-pages', ['margins' => ['lh' => [36, 41], 'plain' => [12, 12]]])
+    @include('partials.a4-pages', ['margins' => ['lh' => [36, 41], 'plain' => [36, 12]]])
 </body>
 </html>

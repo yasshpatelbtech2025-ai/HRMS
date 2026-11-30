@@ -68,7 +68,8 @@ class FinanceInvoiceTest extends TestCase
             ->assertSeeInOrder(['TAX INVOICE', 'Bill To', 'Thermax Onsite Energy Solutions Limited', '24AADCT2702L1ZI', 'Invoice No', '26/27-400', '05-09-2026', 'SAC Code', '998519', 'HSN Code', '9985', 'MSME No', 'MH180010372', 'LUT No', 'AD270326115647Y', 'Service Category', 'Manpower Supplier'])
             ->assertSeeInOrder(['Sub Total', '4,85,193.00', 'Service Charges @ 8.5%', '41,241.41', 'Manpower Overtime Charges', 'Fitter', '75.37', '128.38', '9,676.00', 'Total', '5,46,196.41', 'IGST @ 18%', '98,315.35', 'Grand Total', '6,44,511.76'])
             ->assertSee('Rupees Six Lakh Forty Four Thousand Five Hundred Twelve Only');
-        $this->get(route('finance.print', $invoice))->assertOk()->assertSee('<body class="lh">', false)->assertSee('images/srympex-letterhead.png');
+        $this->get(route('finance.print', $invoice))->assertOk()->assertSee('<body class="lh">', false)->assertSee('images/srympex-letterhead.png')
+            ->assertSee('padding: 36mm 14mm 12mm', false); // plain paper keeps the letterhead's blank top
         $this->get(route('finance.print', [$invoice, 'paper' => 'plain']))->assertOk()->assertSee('<body class="">', false);
 
         $file = $this->get(route('finance.download', $invoice))->assertOk()->baseResponse->getFile()->getPathname();

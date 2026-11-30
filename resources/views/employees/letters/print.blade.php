@@ -23,7 +23,7 @@
         .bar { display: flex; gap: 8px; justify-content: flex-end; max-width: 210mm; margin: 16px auto; padding: 0 4px; font-family: system-ui, sans-serif; }
         .bar button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 6px; border: 1px solid #c7c7c7; background: #fff; cursor: pointer; }
         .bar button.primary { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-        .page { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: #fff; padding: 20mm 20mm 20mm; font-size: 11pt; line-height: 1.45; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+        .page { width: 210mm; min-height: 297mm; margin: 0 auto 24px; background: #fff; padding: 40mm 20mm 20mm; font-size: 11pt; line-height: 1.45; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
         .head { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid #1f3a68; padding-bottom: 8px; margin-bottom: 18px; }
         .head img { max-height: 60px; max-width: 200px; }
         .head .firm { margin-left: auto; text-align: right; font-size: 9pt; color: #333; }
@@ -73,7 +73,7 @@
         dialog.email .status.ok { color: #047857; }
         dialog.email .status.error { color: #b91c1c; }
         .bar label.toggle { display: flex; align-items: center; gap: 6px; font-size: 14px; background: #fff; border: 1px solid #c7c7c7; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
-        /* The Srympex letterhead: logo at the top, addresses at the foot, on every page. Off: plain A4 with 20 mm margins. */
+        /* The Srympex letterhead: logo at the top, addresses at the foot, on every page. Off: plain A4, the letterhead's header left blank (40 mm) and 20 mm at the sides and foot. */
         .lh-img { display: none; }
         body.lh .plain-only { display: none; }
         body.lh .page { font-size: 10.5pt; line-height: 1.36; background: url('{{ asset('images/srympex-letterhead.png') }}') top center / 210mm 297mm repeat-y; padding-top: 40mm; padding-bottom: 43mm; }
@@ -193,7 +193,7 @@
         };
         // A filled-in value the user can change on the page before printing; the same key changes together.
         $fill = fn ($text, ?string $key = null) => new \Illuminate\Support\HtmlString('<span class="fill" contenteditable="true" spellcheck="false"'.($key ? ' data-key="'.e($key).'"' : '').'>'.e((string) $text).'</span>');
-        // Without the letterhead a letter has no heading at all: just the letter, on A4 with 20 mm margins.
+        // Without the letterhead a letter has no heading at all: just the letter, on A4 with the letterhead's 40 mm blank at the top.
         $head = '';
     @endphp
 
@@ -209,6 +209,6 @@
         // Enter ends the edit instead of adding a line break inside a sentence.
         document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('span.fill')) { e.preventDefault(); e.target.blur(); } });
     </script>
-    @include('partials.a4-pages', ['margins' => ['lh' => [40, 43], 'plain' => [20, 20]]])
+    @include('partials.a4-pages', ['margins' => ['lh' => [40, 43], 'plain' => [40, 20]]])
 </body>
 </html>

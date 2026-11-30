@@ -63,7 +63,9 @@ class FinanceAnnexureTest extends TestCase
         $this->get(route('finance.annexures'))->assertOk()->assertSee('Annexure - 1')->assertSee('26/27-400');
         $this->get(route('finance.annexures.show', $annexure))->assertOk()
             ->assertSeeInOrder(['Annexure - 1', 'Site', 'Micron', 'Employee Name', 'Chavda Chetanbhai Shivabhai', '28,463.45', 'Wage Arrears', 'Total', '53', '51,816.45', 'Service Charge@4%', '2,072.66', '53,889.11']);
-        $this->get(route('finance.annexures.print', $annexure))->assertOk()->assertSee('srympex-letterhead.png', false)->assertSee('Annexure to invoice 26/27-400');
+        $this->get(route('finance.annexures.print', $annexure))->assertOk()->assertSee('srympex-letterhead.png', false)->assertSee('Annexure to invoice 26/27-400')
+            // Without the letterhead the top stays blank where the letterhead's header would be.
+            ->assertSee('padding: 36mm 14mm 12mm', false);
         $this->assertStringContainsString('spreadsheetml', $this->get(route('finance.annexures.download', $annexure))->assertOk()->headers->get('Content-Type'));
         $this->get(route('finance.annexures.edit', $annexure))->assertOk()->assertSee('Wage Arrears for the month of Sep 26');
         $this->delete(route('finance.annexures.destroy', $annexure))->assertRedirect(route('finance.annexures'));

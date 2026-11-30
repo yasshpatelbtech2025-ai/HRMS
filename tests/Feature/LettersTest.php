@@ -159,7 +159,9 @@ class LettersTest extends TestCase
             // The closing, stamp and signatory move to the next page together, never split over the footer.
             ->assertSee('class="sign" data-keep', false);
         $this->post(route('employees.letters.print'), ['letter' => 'offer', 'language' => 'en', 'employee' => $this->employee->uuid, 'v' => $values, 'paper' => 'plain'])
-            ->assertOk()->assertSee('<body class="">', false)->assertDontSee('class="head"', false);
+            ->assertOk()->assertSee('<body class="">', false)->assertDontSee('class="head"', false)
+            // Without the letterhead the top keeps the letterhead's blank space (40 mm), so the letter starts at the same place.
+            ->assertSee('padding: 40mm 20mm 20mm', false)->assertSee('plain\u0022:[40,20]', false);
     }
 
     public function test_a_letter_is_emailed_as_a_pdf_with_what_was_changed_on_the_page(): void
